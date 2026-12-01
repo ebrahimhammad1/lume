@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, existsSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,6 +34,26 @@ for (const image of images.images)
     (await assetHash(join(assets, image.file))) !== image.sha256
   )
     throw new Error('A Windows workload image failed its integrity check.');
+// When the runtime was prepared on Linux, the assets already hold the finished root
+// filesystem, manifest and per-target descriptor. The Windows runner's Docker speaks
+// Windows containers and cannot load or build Linux images, so there is nothing to do
+// here beyond verifying what arrived.
+if (process.argv.includes('--prebuilt-images') && existsSync(join(assets, 'manifest.json'))) {
+  const prebuilt = JSON.parse(await readFile(join(assets, 'manifest.json'), 'utf8'));
+  if (prebuilt.platform !== 'win32-x64' || !prebuilt.guest?.file)
+    throw new Error('The prebuilt Windows runtime is incomplete.');
+  if ((await assetHash(join(assets, prebuilt.guest.file))) !== prebuilt.guest.sha256)
+    throw new Error('The prebuilt Windows root filesystem failed its integrity check.');
+  for (const entry of prebuilt.images || [])
+    if (!Number.isSafeInteger(entry.size) || entry.size < 1)
+      throw new Error('A prebuilt Windows workload image size is invalid.');
+  const { fingerprint } = await runtimeInputs('win32-x64');
+  const descriptor = join(assets, `runtime-win32-x64-${fingerprint}.json`);
+  if (!existsSync(descriptor))
+    throw new Error('The prebuilt Windows runtime descriptor is missing.');
+  console.log(`Using the prebuilt Windows runtime: ${assets}`);
+  process.exit(0);
+}
 // The images were built on another machine, so the local daemon may not have them yet:
 // load each archive before asking docker about it. Loading an image that is already
 // present is a no-op, so this path stays correct when the images were just built too.

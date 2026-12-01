@@ -90,7 +90,7 @@ const [application] = await packager({
   dir: source,
   out: output,
   name: configuration.productName,
-  executableName: 'nod',
+  executableName: 'lume',
   appVersion: configuration.version,
   electronVersion,
   download: { checksums: electronChecksums },

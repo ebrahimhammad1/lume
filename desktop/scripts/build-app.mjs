@@ -189,7 +189,7 @@ const paths = await packager({
   dir: appSource,
   out: output,
   name: configuration.productName,
-  executableName: 'nod',
+  executableName: 'lume',
   appBundleId: 'dev.nod.desktop',
   appVersion: version,
   appCopyright: 'Copyright © 2026 n8n GmbH',

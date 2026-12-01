@@ -11,7 +11,7 @@ assert.equal(process.env.GITHUB_ACTIONS, 'true', 'Use a disposable GitHub runner
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const output = join(root, 'dist/windows');
 const installer = join(output, 'lume-Setup-x64.exe');
-const application = join(process.env.LOCALAPPDATA, 'Programs/nod/lume.exe');
+const application = join(process.env.LOCALAPPDATA, 'Programs/lume/lume.exe');
 const profile = join(process.env.APPDATA, 'nod/profiles/local');
 const log = join(profile, 'logs/startup.log');
 const wsl = join(process.env.SYSTEMROOT, 'System32/wsl.exe');

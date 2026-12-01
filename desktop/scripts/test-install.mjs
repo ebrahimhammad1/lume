@@ -157,7 +157,7 @@ async function build(source = '/Applications/Lume.app/Contents/Resources/engine'
     dir: sourceApp,
     out: output,
     name,
-    executableName: 'nod',
+    executableName: 'lume',
     appBundleId: bundleId,
     appVersion: configuration.version,
     electronVersion: desktop.devDependencies.electron,

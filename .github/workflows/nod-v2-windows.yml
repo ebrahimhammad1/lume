@@ -56,6 +56,17 @@ jobs:
           docker version || true
           df -h /
 
+      - name: Free up disk space
+        run: |
+          echo 'Disk before:'
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost || true
+          sudo docker image prune -af || true
+          sudo docker builder prune -af || true
+          sudo apt-get clean || true
+          echo 'Disk after:'
+          df -h /
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:

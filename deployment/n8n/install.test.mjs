@@ -390,7 +390,7 @@ async function windowsInstall(options = {}) {
     ...(options.legacyUpdateSource || options.badUpdateSource
       ? { updateSourceUrl: options.badUpdateSource ? 'https://attacker.invalid' : base }
       : {}),
-    installer: entry('nod-Setup-x64.exe', bytes.installer),
+    installer: entry('lume-Setup-x64.exe', bytes.installer),
     runtime: entry('lume-Runtime-win32-x64.tar.gz', bytes.runtime),
     ...options.manifest,
   };
@@ -419,7 +419,7 @@ async function windowsInstall(options = {}) {
       exitCode: options.exitCode || 0,
       redirects: { [alias]: redirect },
       files: {
-        [url('nod-Setup-x64.exe')]: served.installer.toString('base64'),
+        [url('lume-Setup-x64.exe')]: served.installer.toString('base64'),
         [url('lume-Runtime-win32-x64.tar.gz')]: served.runtime.toString('base64'),
         [url('release-win32-x64.json')]: Buffer.from(JSON.stringify(manifest)).toString('base64'),
       },

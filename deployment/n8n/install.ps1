@@ -7,7 +7,7 @@
   $ProgressPreference = 'SilentlyContinue'
   $releases = 'https://github.com/n8n-io/nod/releases'
   $legacyUpdateSource = 'https://internal.users.n8n.cloud/webhook/nod/desktop'
-  $files = [ordered]@{ installer = 'nod-Setup-x64.exe'; runtime = 'nod-Runtime-win32-x64.tar.gz' }
+  $files = [ordered]@{ installer = 'lume-Setup-x64.exe'; runtime = 'lume-Runtime-win32-x64.tar.gz' }
 
   $windows = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue
   if (-not [Environment]::Is64BitOperatingSystem -or [int]$windows.CurrentBuildNumber -lt 22000) {

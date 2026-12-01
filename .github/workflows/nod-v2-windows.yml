@@ -134,6 +134,12 @@ jobs:
         shell: pwsh
         run: pnpm install --frozen-lockfile --reporter=append-only
 
+      - name: Install the desktop dependencies
+        shell: pwsh
+        run: |
+          pnpm install --frozen-lockfile --dir desktop --reporter=append-only
+          if ($LASTEXITCODE -ne 0) { throw "desktop install failed with $LASTEXITCODE" }
+
       - name: Typecheck before building
         shell: pwsh
         run: pnpm run typecheck

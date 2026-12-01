@@ -658,7 +658,7 @@ async function verifyDelivery(tag, version) {
       const feed = update.feedUrl && (await get(update.feedUrl));
       if (
         feed &&
-        (!feed.ok || (await feed.json()).name !== `${sourceUrl ? 'nod' : 'Nod'} ${version}`)
+        (!feed.ok || ![`nod ${version}`, `Nod ${version}`, `lume ${version}`, `Lume ${version}`].includes((await feed.json()).name))
       )
         throw new Error('its update feed is unavailable');
     }
@@ -826,7 +826,7 @@ async function draftApp({ stageOnly = false } = {}) {
   const feed = JSON.parse(await readFile(join(output, 'update.json'), 'utf8'));
   if (
     feed.url !== `https://github.com/${releaseRepository}/releases/download/${tag}/${zip}` ||
-    feed.name !== `Nod ${version}` ||
+    feed.name !== `Lume ${version}` ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(feed.pub_date) ||
     !Number.isFinite(Date.parse(feed.pub_date)) ||
     new Date(feed.pub_date).toISOString().replace(/\.\d{3}Z$/, 'Z') !== feed.pub_date ||
@@ -861,7 +861,7 @@ async function draftApp({ stageOnly = false } = {}) {
   let release = await uploadDraft({
     repository: releaseRepository,
     tag,
-    title: `Nod v${version}`,
+    title: `Lume v${version}`,
     marker,
     notes: releaseNotes(),
     files: verifiedFiles,
@@ -871,7 +871,7 @@ async function draftApp({ stageOnly = false } = {}) {
     await uploadDraft({
       repository: releaseRepository,
       tag,
-      title: `Nod v${version}`,
+      title: `Lume v${version}`,
       marker,
       notes: releaseNotes(),
       files: [],
@@ -979,7 +979,7 @@ async function draftAll({ stageOnly = false } = {}) {
   )
     throw new Error('The Windows release does not match its source or native checks.');
   for (const [entry, name] of [
-    [metadata.installer, 'nod-Setup-x64.exe'],
+    [metadata.installer, 'lume-Setup-x64.exe'],
     [metadata.runtime, 'lume-Runtime-win32-x64.tar.gz'],
   ]) {
     if (
@@ -1048,7 +1048,7 @@ async function draftAll({ stageOnly = false } = {}) {
   const files = [
     ...appFiles.values(),
     ...linuxFiles,
-    ...['nod-Setup-x64.exe', 'lume-Runtime-win32-x64.tar.gz', 'release-win32-x64.json'].map((name) =>
+    ...['lume-Setup-x64.exe', 'lume-Runtime-win32-x64.tar.gz', 'release-win32-x64.json'].map((name) =>
       join(windows, name),
     ),
     sum,
@@ -1070,16 +1070,16 @@ async function draftAll({ stageOnly = false } = {}) {
     `https://github.com/${releaseRepository}/releases/download/${tag}/${file}`;
   if (verifiedFiles.length > 30)
     throw new Error('A desktop release must keep at most 30 assets for installed app updates.');
-  const details = `### Downloads\n\n- [Mac Intel](${download('nod-x64.dmg')})\n- [Mac ARM](${download('nod-arm64.dmg')})\n- [Windows](${download('nod-Setup-x64.exe')})\n- [Linux x64 Flatpak (preview)](https://nod.n8n.io/docs/get-started/install-desktop/#linux)\n\nMac requires macOS 14 or later. Windows requires Windows 11 with WSL 2. Linux needs Flatpak and a desktop secret store. A local Linux assistant also needs KVM. To install, follow the [install guide](https://nod.n8n.io/docs/get-started/install-desktop/). Mac and Windows apps update themselves and download their runtime on first launch. Linux includes the runtime; install the next bundle to update. Join all nod-linux-x64.flatpak.partNN files before installation, then check SHA256SUMS-linux-x64.\n\nMac builds use ${signingMode === 'self-signed' ? 'the internal signing certificate' : 'Developer ID signing and Apple notarization'}. Windows builds are signed by n8n GmbH. Linux bundle parts have checksums. Public releases include build provenance.\n\n${prepared.notes.trimEnd()}\n\n${marker}\n`;
+  const details = `### Downloads\n\n- [Mac Intel](${download('nod-x64.dmg')})\n- [Mac ARM](${download('nod-arm64.dmg')})\n- [Windows](${download('lume-Setup-x64.exe')})\n- [Linux x64 Flatpak (preview)](https://nod.n8n.io/docs/get-started/install-desktop/#linux)\n\nMac requires macOS 14 or later. Windows requires Windows 11 with WSL 2. Linux needs Flatpak and a desktop secret store. A local Linux assistant also needs KVM. To install, follow the [install guide](https://nod.n8n.io/docs/get-started/install-desktop/). Mac and Windows apps update themselves and download their runtime on first launch. Linux includes the runtime; install the next bundle to update. Join all nod-linux-x64.flatpak.partNN files before installation, then check SHA256SUMS-linux-x64.\n\nMac builds use ${signingMode === 'self-signed' ? 'the internal signing certificate' : 'Developer ID signing and Apple notarization'}. Windows builds are signed by n8n GmbH. Linux bundle parts have checksums. Public releases include build provenance.\n\n${prepared.notes.trimEnd()}\n\n${marker}\n`;
   const notes = publicReleaseNotes(
     prepared,
     details,
-    `## Get ${version}\n\n[Mac · Apple silicon](${download('nod-arm64.dmg')}) · [Mac · Intel](${download('nod-x64.dmg')}) · [Windows](${download('nod-Setup-x64.exe')}) · [Linux preview](https://nod.n8n.io/docs/get-started/install-desktop/#linux)`,
+    `## Get ${version}\n\n[Mac · Apple silicon](${download('nod-arm64.dmg')}) · [Mac · Intel](${download('nod-x64.dmg')}) · [Windows](${download('lume-Setup-x64.exe')}) · [Linux preview](https://nod.n8n.io/docs/get-started/install-desktop/#linux)`,
   );
   let release = await uploadDraft({
     repository: releaseRepository,
     tag,
-    title: `Nod v${version}`,
+    title: `Lume v${version}`,
     notes,
     marker,
     files: verifiedFiles,
@@ -1088,7 +1088,7 @@ async function draftAll({ stageOnly = false } = {}) {
     ...linuxFiles.map((file) => basename(file)),
     'nod-arm64.dmg',
     'nod-x64.dmg',
-    'nod-Setup-x64.exe',
+    'lume-Setup-x64.exe',
     'nod-arm64.zip',
     'nod-x64.zip',
     'release.json',

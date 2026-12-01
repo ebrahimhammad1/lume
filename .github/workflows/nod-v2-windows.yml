@@ -38,7 +38,7 @@ concurrency:
 jobs:
   runtime-images:
     name: Prepare runtime images (Linux)
-    if: github.repository == 'ebrahimhammad1/nod-windows10-experiment'
+    if: github.repository == 'ebrahimhammad1/lume'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

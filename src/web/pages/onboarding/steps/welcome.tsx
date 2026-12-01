@@ -13,7 +13,7 @@ function differentiators(local: boolean) {
     {
       icon: MousePointerClick,
       title: 'Gets tasks done',
-      text: 'Nod uses your apps and its own browser to complete tasks.',
+      text: 'Lume uses your apps and its own browser to complete tasks.',
     },
     {
       icon: Sparkles,
@@ -23,12 +23,12 @@ function differentiators(local: boolean) {
     {
       icon: LockKeyhole,
       title: `Runs on your ${local ? 'computer' : 'server'}`,
-      text: 'Nod works in a private workspace. Sign in with your AI provider or use your own key.',
+      text: 'Lume works in a private workspace. Sign in with your AI provider or use your own key.',
     },
     {
       icon: ShieldCheck,
       title: 'Keeps you in control',
-      text: 'Nod asks you before taking potentially dangerous actions.',
+      text: 'Lume asks you before taking potentially dangerous actions.',
     },
   ];
 }
@@ -56,9 +56,9 @@ export function Welcome({
   return (
     <section className="ob-step ob-welcome">
       <div className="ob-welcome-content">
-        <h1 className="ob-welcome-wordmark" aria-label="Nod">
+        <h1 className="ob-welcome-wordmark" aria-label="Lume">
           <NodGlyph size={48} mode="bounce" className="ob-welcome-mark" />
-          <span aria-hidden="true">Nod</span>
+          <span aria-hidden="true">Lume</span>
         </h1>
         <p className="ob-welcome-copy">An assistant that takes work off your plate.</p>
         <ul className="ob-welcome-points">
@@ -80,7 +80,7 @@ export function Welcome({
         </ul>
         {usageShared && (
           <p className="ob-welcome-usage">
-            Please keep usage data on so the Nod team can see where I get stuck.
+            Please keep usage data on so the Lume team can see where I get stuck.
             <br />
             <DataSharing className="ob-link" usage traces={traces?.enabled} />
           </p>
@@ -95,7 +95,7 @@ export function Welcome({
 export function WelcomeNote() {
   return (
     <p className="ob-welcome-note">
-      This is a preview version of Nod, developed by n8n
+      This is a preview version of Lume, developed by n8n
       <br />
       <a className="ob-link" href={legalLinks.terms} target="_blank" rel="noreferrer">
         Terms of Use

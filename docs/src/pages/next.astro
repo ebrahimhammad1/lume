@@ -31,9 +31,9 @@ const n8n = 'https://n8n.io';
 const installGuide = `${base}get-started/install-desktop/`;
 const benchmarkGuide = `${base}how-it-works/benchmarks/`;
 const fonts = 'https://n8n.io/assets/fonts/baumer/variable';
-const title = 'Nod · Your personal agent';
+const title = 'Lume · Your personal agent';
 const description =
-  'Nod is a personal agent that gets real-world jobs done. Open source, runs on Mac, Windows, Linux or your own server, with the model provider you choose.';
+  'Lume is a personal agent that gets real-world jobs done. Open source, runs on Mac, Windows, Linux or your own server, with the model provider you choose.';
 const url = 'https://nod.n8n.io/';
 const image = new URL(socialImage.src, Astro.site);
 const photo = { formats: ['webp'], fallbackFormat: 'jpg', quality: 80, alt: '', class: 'bg' } as const;
@@ -61,7 +61,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
     <meta property="og:image" content={image} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="n8n logo above Nod, the open source personal agent with its own computer." />
+    <meta property="og:image:alt" content="n8n logo above Lume, the open source personal agent with its own computer." />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
@@ -100,7 +100,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
           <div class="lp-hero-headline-frame lp-dot-grid-bg">
             <h1 class="lp-hero-headline">
               <span class="lp-hero-name"
-                >Meet <span class="lp-sr">Nod</span><span class="lp-wordmark" aria-hidden="true"
+                >Meet <span class="lp-sr">Lume</span><span class="lp-wordmark" aria-hidden="true"
                   >N<span class="lp-hero-glyph" id="heroGlyph"
                     ><svg viewBox="0 0 21 21" style="display:block;overflow:visible"
                       ><circle cx="9" cy="12" r="7.375" fill="none" stroke="#191919" stroke-width="3.25"></circle><g
@@ -157,7 +157,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
               />
               <span class="lp-video-play-icon"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5 2.5v11l9-5.5z"></path></svg></span>
             </button>
-            <video id="heroVideo" controls playsinline preload="none" poster={heroVideoPoster.src} width="1920" height="1080" aria-label="Nod demo video" hidden>
+            <video id="heroVideo" controls playsinline preload="none" poster={heroVideoPoster.src} width="1920" height="1080" aria-label="Lume demo video" hidden>
               <source src={demoAv1Small} media="(max-width: 719px)" type='video/mp4; codecs="av01.0.05M.10, mp4a.40.2"' />
               <source src={demoAv1} type='video/mp4; codecs="av01.0.08M.10, mp4a.40.2"' />
               <source src={demoHevcSmall} media="(max-width: 719px)" type='video/mp4; codecs="hvc1.1.6.L93.B0, mp4a.40.2"' />
@@ -173,7 +173,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
         <div class="lp-split-intro">
           <div class="lp-hard-ones-frame wide with-sub lp-dot-grid-bg">
             <h2>No nod, no action</h2>
-            <p class="lp-hard-ones-sub">In 678 test runs, Nod took zero actions without permission.</p>
+            <p class="lp-hard-ones-sub">In 678 test runs, Lume took zero actions without permission.</p>
           </div>
           <p class="lp-trust-stats-footnote"><a class="lp-stat-link" href={benchmarkGuide}>How we measured this</a></p>
         </div>
@@ -222,11 +222,11 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
             <h3 class="lp-claim-heading">Walk into every call prepared</h3>
             <div class="lp-claim-body">
               <p class="lp-claim-paragraph">
-                Every morning, Nod reads your threads, your calendar and the client's latest news, and writes a one-page brief
+                Every morning, Lume reads your threads, your calendar and the client's latest news, and writes a one-page brief
                 for each call.
               </p>
               <p class="lp-claim-paragraph">
-                Nod stores the brief on the computer or server that runs it. Your model service receives the information needed for the task.
+                Lume stores the brief on the computer or server that runs it. Your model service receives the information needed for the task.
               </p>
             </div>
           </div>
@@ -295,11 +295,11 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
             <h3 class="lp-claim-heading">Catch the question you missed</h3>
             <div class="lp-claim-body">
               <p class="lp-claim-paragraph">
-                Nod finds the question you never answered, like a client's pricing ask from last week, and drafts the reply
+                Lume finds the question you never answered, like a client's pricing ask from last week, and drafts the reply
                 from your own pricing sheet.
               </p>
               <p class="lp-claim-paragraph">
-                You decide what it may send. Nod checks each action against your request and rules, and asks when they don't cover it.
+                You decide what it may send. Lume checks each action against your request and rules, and asks when they don't cover it.
               </p>
             </div>
           </div>
@@ -356,10 +356,10 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
             <h3 class="lp-claim-heading">Hear about it when it matters</h3>
             <div class="lp-claim-body">
               <p class="lp-claim-paragraph">
-                Tell Nod to keep an eye on a client's pricing page. It checks every few hours and only speaks up when
+                Tell Lume to keep an eye on a client's pricing page. It checks every few hours and only speaks up when
                 something changes.
               </p>
-              <p class="lp-claim-paragraph">Each check uses the model service you choose. Nod shows estimated model costs in Usage.</p>
+              <p class="lp-claim-paragraph">Each check uses the model service you choose. Lume shows estimated model costs in Usage.</p>
             </div>
           </div>
           <div class="lp-panel-photo">
@@ -367,7 +367,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
             <div class="overlay"></div>
             <div class="lp-panel">
               <div class="nod-screen nod-watch-screen">
-                <div class="mac-note" data-at="500" role="img" aria-label="Notification from Nod: Brightline pricing changed">
+                <div class="mac-note" data-at="500" role="img" aria-label="Notification from Lume: Brightline pricing changed">
                   <div class="mac-note-icon">
                     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"
                       ><circle cx="16" cy="16" r="10" stroke="currentColor" stroke-width="4"></circle><circle
@@ -378,7 +378,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
                     >
                   </div>
                   <div class="mac-note-body">
-                    <div class="mac-note-head"><b>Nod</b><small>now</small></div>
+                    <div class="mac-note-head"><b>Lume</b><small>now</small></div>
                     <span>Brightline pricing changed: 3 plans from $1,500, was $1,200.</span>
                   </div>
                 </div>
@@ -421,7 +421,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
                           ><path
                             d="M6.474 1.106c.562-1.36 2.49-1.36 3.051 0l1.567 3.8 3.801 1.568c1.361.562 1.361 2.49 0 3.051l-3.8 1.567-1.568 3.801c-.561 1.361-2.49 1.361-3.05 0l-1.57-3.8-3.799-1.568c-1.36-.562-1.36-2.490 0-3.05l3.8-1.569zM8 1.585a.16.16 0 0 0-.084.022.14.14 0 0 0-.055.07l-1.686 4.09-.12.288-.288.12-4.09 1.686a.14.14 0 0 0-.07.055.16.16 0 0 0-.022.084q.002.052.022.084c.01.017.03.038.07.054l4.09 1.687.288.12.12.287 1.686 4.09a.14.14 0 0 0 .055.07.16.16 0 0 0 .084.023.16.16 0 0 0 .084-.023.14.14 0 0 0 .054-.07l1.687-4.09.119-.288.288-.12 4.09-1.686a.14.14 0 0 0 .07-.054.16.16 0 0 0 .023-.084.16.16 0 0 0-.023-.084.14.14 0 0 0-.07-.055l-4.09-1.686-.288-.12-.12-.288-1.686-4.090a.14.14 0 0 0-.054-.07A.16.16 0 0 0 8 1.585"
                           ></path></svg
-                        >Ask Nod</span
+                        >Ask Lume</span
                       >
                       <span class="nod-btn nod-btn-icon" aria-hidden="true"
                         ><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"
@@ -469,7 +469,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
       <section class="lp-hard-ones-heading">
         <div class="lp-hard-ones-frame with-sub lp-dot-grid-bg">
           <h2>Hand it the hard ones</h2>
-          <p class="lp-hard-ones-sub wide">Jobs that take an afternoon of tabs, logins and forms. Nod finishes them start to end.</p>
+          <p class="lp-hard-ones-sub wide">Jobs that take an afternoon of tabs, logins and forms. Lume finishes them start to end.</p>
         </div>
       </section>
 
@@ -531,7 +531,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
         <ol class="lp-feature-list single-col">
           <li>
             <span class="lp-number-badge"><span class="lp-circle-pink"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="m15.743 1-1.198 1.266L10.533 6.5l4.012 4.234L15.743 12H2.5v3.25H1V1zM2.5 10.5h9.756l-3.3-3.484-.49-.516.49-.516 3.3-3.484H2.5z"></path></svg></span></span>
-            <p><b>Managed hosting.</b> An always-on Nod, hosted for you.</p>
+            <p><b>Managed hosting.</b> An always-on Lume, hosted for you.</p>
           </li>
           <li>
             <span class="lp-number-badge"><span class="lp-circle-grey"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2.25 4.5c0 2.9 2.35 5.25 5.25 5.25h1c2.9 0 5.25-2.35 5.25-5.25V3.25h1.5V4.5a6.75 6.75 0 0 1-6.5 6.743V13.5h6V15H1.25v-1.5h6v-2.257A6.75 6.75 0 0 1 .75 4.5V3.25h1.5zM8.5.25a3.25 3.25 0 0 1 3.25 3.25v1A3.25 3.25 0 0 1 8.5 7.75h-1A3.25 3.25 0 0 1 4.25 4.5v-1A3.25 3.25 0 0 1 7.5.25zm-1 1.5A1.75 1.75 0 0 0 5.75 3.5v1c0 .966.784 1.75 1.75 1.75h1a1.75 1.75 0 0 0 1.75-1.75v-1A1.75 1.75 0 0 0 8.5 1.75z"></path></svg></span></span>
@@ -539,7 +539,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
           </li>
           <li>
             <span class="lp-number-badge"><span class="lp-circle-grey"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.568.75c-.36.441-.641.948-.825 1.5H3.25a1.5 1.5 0 0 0-1.5 1.5V4c0 .69.56 1.25 1.25 1.25h1.057l-.349.998-1.4 4.002H3.75v3.5H5v1.5H2.25v-3.5H.193l.349-.998 1.466-4.19A2.75 2.75 0 0 1 .25 4v-.25a3 3 0 0 1 3-3zm11.182 14.5h-8v-3.5H5.143l.41-1.028 1.664-4.159A2.998 2.998 0 0 1 8.25.75h7.5zm-8.393-5H9.25v3.5h5v-4h-3v-2.5a.5.5 0 0 0-.5-.5H8.758zm.893-8a1.5 1.5 0 1 0 0 3h2.5a2 2 0 0 1 2 2v1h1.5v-6z"></path></svg></span></span>
-            <p><b>Nod for your team.</b> Share one Nod, with its apps and memory.</p>
+            <p><b>Lume for your team.</b> Share one Lume, with its apps and memory.</p>
           </li>
           <li>
             <span class="lp-number-badge"><span class="lp-circle-grey"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.75 4.25h3v1.5h-3v9.5h-1.5v-9.5h-3v-1.5h3V.75h1.5zm8 6h3v1.5h-3v3.5h-1.5v-3.5h-3v-1.5h3V.75h1.5z"></path></svg></span></span>
@@ -561,7 +561,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
             <a href={`${base}get-started/install-desktop/`} target="_blank" rel="noopener">Install the app</a> on your machine and add your <a
               href={`${base}connect/models/`} target="_blank" rel="noopener">AI provider</a
             >: OpenAI, Anthropic, OpenRouter, or your ChatGPT Plus or Pro plan. <a href={`${base}connect/apps/`} target="_blank" rel="noopener">Connect your apps</a> (Gmail,
-            Slack, Notion, Drive, Calendar) with one sign-in, and save the logins Nod may use on websites. Then ask for something,
+            Slack, Notion, Drive, Calendar) with one sign-in, and save the logins Lume may use on websites. Then ask for something,
             in the app or on <a href={`${base}use/channels/`} target="_blank" rel="noopener">Telegram</a>. About ten minutes.
           </p>
         </details>
@@ -583,7 +583,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
         <details class="lp-faq">
           <summary>What does it cost?</summary>
           <p>
-            Nod is free to download. Connect an AI service or a supported plan. Provider fees apply, and Nod <a
+            Lume is free to download. Connect an AI service or a supported plan. Provider fees apply, and Lume <a
               href={`${base}use/spending/`} target="_blank" rel="noopener">shows estimated model costs in Usage</a
             >.
           </p>
@@ -591,7 +591,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
         <details class="lp-faq">
           <summary>Do I need n8n?</summary>
           <p>
-            No, Nod is its own app, made by the team behind <a href={n8n} target="_blank" rel="noopener">n8n</a>. It is
+            No, Lume is its own app, made by the team behind <a href={n8n} target="_blank" rel="noopener">n8n</a>. It is
             not the n8n AI Assistant.
           </p>
         </details>
@@ -605,34 +605,34 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
         <details class="lp-faq">
           <summary>Can I use it in Europe?</summary>
           <p>
-            Yes. Nod runs on your own computer, so it works wherever your computer does, including the EU, the UK and
+            Yes. Lume runs on your own computer, so it works wherever your computer does, including the EU, the UK and
             Switzerland. Your AI provider's own terms still apply.
           </p>
         </details>
         <details class="lp-faq">
           <summary>Where does my data go?</summary>
           <p>
-            Nod <a href={`${base}trust/privacy/`} target="_blank" rel="noopener">stores your database, files, memory, and saved logins</a> on the computer or server that runs it.
+            Lume <a href={`${base}trust/privacy/`} target="_blank" rel="noopener">stores your database, files, memory, and saved logins</a> on the computer or server that runs it.
             Model services, apps, and websites receive the data they need for your tasks. App connections use n8n and Composio by default.
-            Beyond update checks, n8n receives usage data to improve Nod, which you can turn off anytime in Settings, and whatever you choose to share,
+            Beyond update checks, n8n receives usage data to improve Lume, which you can turn off anytime in Settings, and whatever you choose to share,
             such as feedback, traces or your email.
           </p>
         </details>
         <details class="lp-faq">
           <summary>Does it work when my laptop is closed?</summary>
           <p>
-            Nod needs the computer running it to stay on and awake. To keep <a href={`${base}use/schedules/`} target="_blank" rel="noopener">schedules</a> running while your laptop is closed,
-            run Nod on <a href={`${base}deploy/self-host/`} target="_blank" rel="noopener">your own server</a> or a <a href={`${base}deploy/mac-mini/`} target="_blank" rel="noopener">Mac mini</a> that stays on.
+            Lume needs the computer running it to stay on and awake. To keep <a href={`${base}use/schedules/`} target="_blank" rel="noopener">schedules</a> running while your laptop is closed,
+            run Lume on <a href={`${base}deploy/self-host/`} target="_blank" rel="noopener">your own server</a> or a <a href={`${base}deploy/mac-mini/`} target="_blank" rel="noopener">Mac mini</a> that stays on.
           </p>
         </details>
         <details class="lp-faq">
           <summary>Can I run it in the cloud?</summary>
-          <p>Yes. You can <a href={`${base}deploy/self-host/`} target="_blank" rel="noopener">host Nod on your own server</a> for one person. A managed hosted version is on the roadmap.</p>
+          <p>Yes. You can <a href={`${base}deploy/self-host/`} target="_blank" rel="noopener">host Lume on your own server</a> for one person. A managed hosted version is on the roadmap.</p>
         </details>
         <details class="lp-faq">
           <summary>Can it make mistakes?</summary>
           <p>
-            Yes. Its <a href={`${base}trust/`} target="_blank" rel="noopener">safety check</a> is a model's judgement, and Nod is an experiment. That is why it
+            Yes. Its <a href={`${base}trust/`} target="_blank" rel="noopener">safety check</a> is a model's judgement, and Lume is an experiment. That is why it
             asks before actions your request does not cover. <a href={`${base}use/spending/`} target="_blank" rel="noopener">Usage</a> shows recorded app actions, sign-ins, and model costs.
           </p>
         </details>
@@ -642,7 +642,7 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
             Start with the <a href={base} target="_blank" rel="noopener">docs</a>, which cover setup and the <a href={`${base}deploy/troubleshooting/`} target="_blank" rel="noopener"
               >common problems</a
             >. If something goes wrong, choose <a href={`${base}use/chat/#report-a-bug`} target="_blank" rel="noopener">Report bug</a> in the chat. It goes
-            to the Nod team at n8n. You can review the diagnostic report before you send it. For questions and tips from other people using Nod, ask in the
+            to the Lume team at n8n. You can review the diagnostic report before you send it. For questions and tips from other people using Lume, ask in the
             <a href="https://community.n8n.io/c/n8n-labs/48" target="_blank" rel="noopener">n8n community forum</a>.
           </p>
         </details>
@@ -650,14 +650,14 @@ const panelSizes = '(min-width: 1440px) 808px, (min-width: 1100px) 56vw, 92vw';
 
       <section class="lp-hard-ones-heading">
         <div class="lp-hard-ones-frame final lp-dot-grid-bg">
-          <h2>Give Nod its first job</h2>
+          <h2>Give Lume its first job</h2>
           <a class="lp-download-btn lp-final-cta-btn mono" href={installGuide} data-download><img class="lp-btn-icon" src={downloadIcon} alt="" />Start nodding</a>
         </div>
       </section>
       <aside class="lp-labs" id="labs" aria-labelledby="labs-heading">
         <h2 id="labs-heading">About n8n labs</h2>
         <p>
-          Nod comes from n8n labs, a small team inside n8n that tries ideas outside the core product. Most of them get shelved. Nod is out as a
+          Lume comes from n8n labs, a small team inside n8n that tries ideas outside the core product. Most of them get shelved. Lume is out as a
           research preview, and it doesn't change where n8n is headed.
         </p>
         <ul class="lp-labs-links">

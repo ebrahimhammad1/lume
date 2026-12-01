@@ -1,7 +1,7 @@
 const installers = {
   'darwin-arm64': { file: 'nod-arm64.dmg', label: 'Download for Mac', os: 'mac' },
   'darwin-x64': { file: 'nod-x64.dmg', label: 'Download for Mac', os: 'mac' },
-  'win32-x64': { file: 'nod-Setup-x64.exe', label: 'Download for Windows', os: 'windows' },
+  'win32-x64': { file: 'lume-Setup-x64.exe', label: 'Download for Windows', os: 'windows' },
   'linux-x64': { guide: '#linux', label: 'Install for Linux' },
   mobile: { label: 'Install on your computer' },
 };

@@ -126,8 +126,8 @@ export function channelLabel(setup: ChannelSetupSummary | undefined, configured:
       awaiting_scan: 'Scan the QR code to finish setup',
       connected:
         setup.linkMode === 'self-chat'
-          ? 'Chat with Nod in Message yourself'
-          : 'Only your selected number can message Nod',
+          ? 'Chat with Lume in Message yourself'
+          : 'Only your selected number can message Lume',
       disconnected: 'Reconnecting to WhatsApp',
       logged_out: 'Link the WhatsApp account again',
       expired: 'QR setup expired',
@@ -143,7 +143,7 @@ export function channelLabel(setup: ChannelSetupSummary | undefined, configured:
       : 'Waiting for Start in Telegram';
   }
   if (setup.allowedUserId)
-    return `Only ${telegramIdentity(setup.allowedUserId, setup.pairedUser, setup.pairedUsername)} can message Nod`;
+    return `Only ${telegramIdentity(setup.allowedUserId, setup.pairedUser, setup.pairedUsername)} can message Lume`;
   if (setup.mode === 'polling') return null;
   return setup.webhookStatus === 'registered' ? 'Webhook registered' : 'Finish delivery setup';
 }

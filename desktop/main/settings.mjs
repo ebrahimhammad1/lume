@@ -154,7 +154,7 @@ export function createSettingsStore(path, encryption, platform = process.platfor
       )
         throw new Error();
     } catch (error) {
-      if (error.code !== 'ENOENT') throw new Error('Nod could not open its saved settings.');
+      if (error.code !== 'ENOENT') throw new Error('Lume could not open its saved settings.');
     }
     if (value?.onboardingCompleted) value.onboardingPreferenceStep = 'complete';
     current = value ?? {
@@ -171,7 +171,7 @@ export function createSettingsStore(path, encryption, platform = process.platfor
   }
   const keyStoreMessage =
     platform === 'darwin'
-      ? 'Unlock your Mac keychain, then quit and reopen Nod.'
+      ? 'Unlock your Mac keychain, then quit and reopen Lume.'
       : 'Unlock your system key store, then try again.';
   async function available() {
     try {
@@ -246,7 +246,7 @@ export function createSettingsStore(path, encryption, platform = process.platfor
         failure ??
         new Error(
           platform === 'darwin'
-            ? 'Nod could not read its saved key. Please quit and reopen Nod. If this error continues, contact support.'
+            ? 'Lume could not read its saved key. Please quit and reopen Lume. If this error continues, contact support.'
             : 'The system key store could not unlock your saved keys.',
         )
       );
@@ -284,7 +284,7 @@ export function createSettingsStore(path, encryption, platform = process.platfor
             'serverToken',
             Object.assign(
               new Error(
-                'Nod could not unlock your saved server token. Reconnect with your server’s authentication token.',
+                'Lume could not unlock your saved server token. Reconnect with your server’s authentication token.',
               ),
               { code: 'NOD_SERVER_TOKEN_UNAVAILABLE' },
             ),

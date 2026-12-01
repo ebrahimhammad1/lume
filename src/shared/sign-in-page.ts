@@ -11,7 +11,7 @@ export function signInPage(succeeded: boolean, nonce: string, provider?: 'ChatGP
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${succeeded ? 'Signed in' : 'Sign-in failed'} · Nod</title>
+  <title>${succeeded ? 'Signed in' : 'Sign-in failed'} · Lume</title>
   <style nonce="${nonce}">
     :root { color-scheme: light dark; --background: #fdfcfe; --foreground: #211c28; --muted: #6d6273; }
     * { box-sizing: border-box; }
@@ -29,9 +29,9 @@ export function signInPage(succeeded: boolean, nonce: string, provider?: 'ChatGP
 </head>
 <body>
   <main aria-labelledby="title">
-    <div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="10" stroke="currentColor" stroke-width="4"/><circle cx="25" cy="6" r="4" fill="#ff91ac"/></svg><span>Nod</span></div>
+    <div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><circle cx="16" cy="16" r="10" stroke="currentColor" stroke-width="4"/><circle cx="25" cy="6" r="4" fill="#ff91ac"/></svg><span>Lume</span></div>
     <h1 id="title">${succeeded ? `${provider ?? 'Your model'} is connected` : 'Sign-in didn’t finish'}</h1>
-    <p>${succeeded ? 'You can close this tab and return to Nod.' : 'Return to Nod and try connecting again.'}</p>
+    <p>${succeeded ? 'You can close this tab and return to Lume.' : 'Return to Lume and try connecting again.'}</p>
     ${succeeded ? '<button type="button" id="close">Close page</button>' : ''}
   </main>
   <script nonce="${nonce}">

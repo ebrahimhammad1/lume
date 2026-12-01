@@ -141,7 +141,7 @@ export function MessageQuote({
       >
         <strong>
           {composing ? 'Replying to ' : ''}
-          {message.role === 'assistant' ? 'Nod' : composing ? 'yourself' : 'You'}
+          {message.role === 'assistant' ? 'Lume' : composing ? 'yourself' : 'You'}
         </strong>
         <span
           className="message-excerpt"
@@ -720,7 +720,7 @@ export function MessageBubble({
     <article
       ref={articleElement}
       className={`message message-${message.role}${grouped ? ' message-grouped' : ''}${arriving ? ' message-arriving' : ''}${panel ? ' message-panel-open' : ''}`}
-      aria-label={streaming ? 'Nod is responding' : message.role === 'user' ? 'You' : 'Nod'}
+      aria-label={streaming ? 'Lume is responding' : message.role === 'user' ? 'You' : 'Lume'}
       data-message-id={streaming ? undefined : message.id}
       onMouseUp={selectQuote}
       onKeyUp={selectQuote}
@@ -738,7 +738,7 @@ export function MessageBubble({
                 <BrandMark small />
               )}
             </span>
-            <span className="message-who">{message.role === 'user' ? 'You' : 'Nod'}</span>
+            <span className="message-who">{message.role === 'user' ? 'You' : 'Lume'}</span>
             <time className="message-heading-time" dateTime={message.createdAt}>
               {formatTime(message.createdAt, dateFormat)}
             </time>
@@ -977,13 +977,13 @@ export function MessageBubble({
                 ) : (
                   agentReaction && (
                     <Tooltip
-                      content={`Nod reacted: ${reactionName(agentReaction)}`}
+                      content={`Lume reacted: ${reactionName(agentReaction)}`}
                       key={agentReaction}
                     >
                       <span
                         className={reactionClass}
                         role="img"
-                        aria-label={`Nod reacted: ${reactionName(agentReaction)}`}
+                        aria-label={`Lume reacted: ${reactionName(agentReaction)}`}
                       >
                         {agentReaction}
                       </span>

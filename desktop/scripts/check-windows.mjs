@@ -27,21 +27,21 @@ try {
   console.log('Checking that installation preserves other files.');
   await writeFile(join(foreign, 'keep.txt'), 'synthetic user file');
   await assert.rejects(
-    run(join(output, 'nod-Setup-x64.exe'), ['/S', `/D=${foreign}`], { timeout: 60_000 }),
-    { message: /^nod-Setup-x64\.exe failed \([12]\)\.$/ },
+    run(join(output, 'lume-Setup-x64.exe'), ['/S', `/D=${foreign}`], { timeout: 60_000 }),
+    { message: /^lume-Setup-x64\.exe failed \([12]\)\.$/ },
   );
   assert.deepEqual(await readdir(foreign), ['keep.txt']);
   assert.equal(await readFile(join(foreign, 'keep.txt'), 'utf8'), 'synthetic user file');
   console.log('Installing the Windows app without its runtime file.');
-  await copyFile(join(output, 'nod-Setup-x64.exe'), join(alone, 'nod-Setup-x64.exe'));
-  await run(join(alone, 'nod-Setup-x64.exe'), ['/S', `/D=${installation}`], { timeout: 600_000 });
-  const application = join(installation, 'nod.exe');
+  await copyFile(join(output, 'lume-Setup-x64.exe'), join(alone, 'lume-Setup-x64.exe'));
+  await run(join(alone, 'lume-Setup-x64.exe'), ['/S', `/D=${installation}`], { timeout: 600_000 });
+  const application = join(installation, 'lume.exe');
   const engine = join(installation, 'resources/engine');
   const archive = join(engine, 'windows-runtime/guest.tar.gz');
   await assert.rejects(stat(archive), { code: 'ENOENT' });
   if (process.env.NOD_RELEASE_BUILD === 'true') {
     console.log('Checking the n8n GmbH signatures.');
-    const files = [join(output, 'nod-Setup-x64.exe'), ...(await windowsCodeFiles(installation))];
+    const files = [join(output, 'lume-Setup-x64.exe'), ...(await windowsCodeFiles(installation))];
     assert.ok(files.includes(application) && files.includes(join(installation, 'Uninstall.exe')));
     assert.ok(files.includes(join(engine, 'windows-runtime/bin/docker.exe')));
     assert.deepEqual(await unsignedWindowsFiles(files, { release: true }), []);
@@ -226,10 +226,10 @@ if (process.env.WORKSPACE_CONTAINER) {
           computerDirectory: join(installation, 'synthetic-other-drive'),
           onStatus: (value) => value.phase === 'downloading' || console.log(value.message),
           resolveDownloadUrl: async () =>
-            'https://runtime.example.invalid/nod-Runtime-win32-x64.tar.gz',
+            'https://runtime.example.invalid/lume-Runtime-win32-x64.tar.gz',
           fetch: async () =>
             new Response(
-              Readable.toWeb(createReadStream(join(output, 'nod-Runtime-win32-x64.tar.gz'))),
+              Readable.toWeb(createReadStream(join(output, 'lume-Runtime-win32-x64.tar.gz'))),
             ),
         },
         () => {},
@@ -317,7 +317,7 @@ if (process.env.WORKSPACE_CONTAINER) {
     }
   }
   console.log('Checking that an update installs its runtime file.');
-  await run(join(output, 'nod-Setup-x64.exe'), ['/S', `/D=${installation}`], { timeout: 600_000 });
+  await run(join(output, 'lume-Setup-x64.exe'), ['/S', `/D=${installation}`], { timeout: 600_000 });
   const { guest } = JSON.parse(
     await readFile(join(engine, 'windows-runtime/manifest.json'), 'utf8'),
   );

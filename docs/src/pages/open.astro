@@ -5,16 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <meta name="referrer" content="no-referrer" />
-    <title>Open in Nod</title>
+    <title>Open in Lume</title>
   </head>
   <body>
     <main>
-      <span class="brand">Nod</span>
-      <h1>Open in Nod</h1>
-      <p id="location">Open Nod on your computer.</p>
-      <a id="open" hidden>Open in Nod</a>
-      <p>On a phone? Open Nod on the computer where you installed it, then go to the location above.</p>
-      <p id="fallback">If the link does not open Nod, use the same location in the app.</p>
+      <span class="brand">Lume</span>
+      <h1>Open in Lume</h1>
+      <p id="location">Open Lume on your computer.</p>
+      <a id="open" hidden>Open in Lume</a>
+      <p>On a phone? Open Lume on the computer where you installed it, then go to the location above.</p>
+      <p id="fallback">If the link does not open Lume, use the same location in the app.</p>
     </main>
     <script>
       import { appPagePath, appPages } from '../../../src/shared/app-links';
@@ -23,9 +23,9 @@
         const link = document.getElementById('open') as HTMLAnchorElement;
         link.href = `nod://open${path}`;
         link.hidden = false;
-        document.getElementById('location')!.textContent = `Nod > ${appPages[path as keyof typeof appPages] ?? 'Prepared work'}`;
+        document.getElementById('location')!.textContent = `Lume > ${appPages[path as keyof typeof appPages] ?? 'Prepared work'}`;
       } else {
-        document.getElementById('location')!.textContent = 'This app link is not valid. Open Nod on your computer.';
+        document.getElementById('location')!.textContent = 'This app link is not valid. Open Lume on your computer.';
         document.getElementById('fallback')!.hidden = true;
       }
     </script>

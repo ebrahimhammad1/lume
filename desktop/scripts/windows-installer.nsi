@@ -3,13 +3,13 @@ Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
 !ifdef NOD_EXPERIMENTAL_WINDOWS10
-  !define NOD_INSTALL_KEY "nod-win10-experiment"
-  !define NOD_DISPLAY_NAME "Nod Windows 10 Experiment"
-  !define NOD_PUBLISHER "Unofficial source build"
+  !define NOD_INSTALL_KEY "lume-win10-experiment"
+  !define NOD_DISPLAY_NAME "Lume Windows 10 Experiment"
+  !define NOD_PUBLISHER "Lume"
 !else
-  !define NOD_INSTALL_KEY "nod"
-  !define NOD_DISPLAY_NAME "Nod"
-  !define NOD_PUBLISHER "n8n GmbH"
+  !define NOD_INSTALL_KEY "lume"
+  !define NOD_DISPLAY_NAME "Lume"
+  !define NOD_PUBLISHER "Lume"
 !endif
 Name "${NOD_DISPLAY_NAME}"
 OutFile "${OUTPUT}"
@@ -32,7 +32,7 @@ AutoCloseWindow true
 
 Function .onInit
   ${IfNot} ${IsNativeAMD64}
-    MessageBox MB_ICONSTOP "Nod needs an x64 computer." /SD IDOK
+    MessageBox MB_ICONSTOP "Lume needs an x64 computer." /SD IDOK
     SetErrorLevel 1
     Abort
   ${EndIf}
@@ -51,7 +51,7 @@ Function .onInit
     ${EndIf}
   !else
     ${If} $0 < 22000
-      MessageBox MB_ICONSTOP "Nod needs Windows 11 or later." /SD IDOK
+      MessageBox MB_ICONSTOP "Lume needs Windows 11 or later." /SD IDOK
       SetErrorLevel 1
       Abort
     ${EndIf}
@@ -61,7 +61,7 @@ FunctionEnd
 Function .onInstSuccess
   IfSilent installed
   !ifndef NOD_EXPERIMENTAL_WINDOWS10
-    Exec '"$INSTDIR\nod.exe"'
+    Exec '"$INSTDIR\lume.exe"'
   !endif
   installed:
 FunctionEnd
@@ -74,7 +74,7 @@ Function CheckInstallDirectory
     StrCmp $1 "." directory_continue
     StrCmp $1 ".." directory_continue
     FindClose $0
-    MessageBox MB_ICONSTOP "Choose an empty folder for Nod. The selected folder contains other files." /SD IDOK
+    MessageBox MB_ICONSTOP "Choose an empty folder for Lume. The selected folder contains other files." /SD IDOK
     SetErrorLevel 1
     Abort
   directory_continue:
@@ -92,29 +92,29 @@ FunctionEnd
 
 !macro CLOSE_NOD UN
 Function ${UN}CloseNod
-  IfFileExists "$INSTDIR\nod.exe" 0 nod_closed
+  IfFileExists "$INSTDIR\lume.exe" 0 nod_closed
   StrCpy $1 0
   nod_check:
     ClearErrors
-    FileOpen $0 "$INSTDIR\nod.exe" a
+    FileOpen $0 "$INSTDIR\lume.exe" a
     IfErrors nod_running
     FileClose $0
     Goto nod_closed
   nod_running:
     IntCmp $1 0 0 nod_wait nod_wait
-    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Nod is still running. Select OK to quit Nod and continue." /SD IDOK IDOK nod_quit
+    MessageBox MB_OKCANCEL|MB_ICONINFORMATION "Lume is still running. Select OK to quit Lume and continue." /SD IDOK IDOK nod_quit
     SetErrorLevel 1
     Abort
   nod_quit:
-    DetailPrint "Waiting for Nod to quit..."
-    Exec '"$INSTDIR\nod.exe" --quit'
+    DetailPrint "Waiting for Lume to quit..."
+    Exec '"$INSTDIR\lume.exe" --quit'
   nod_wait:
     IntOp $1 $1 + 1
     IntCmp $1 240 nod_stuck 0 nod_stuck
     Sleep 500
     Goto nod_check
   nod_stuck:
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Nod is still running. Select its icon at the right of the taskbar, choose Quit Nod, then select Retry." /SD IDCANCEL IDRETRY nod_retry
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Lume is still running. Select its icon at the right of the taskbar, choose Quit Lume, then select Retry." /SD IDCANCEL IDRETRY nod_retry
     SetErrorLevel 1
     Abort
   nod_retry:
@@ -145,25 +145,25 @@ Section "nod"
     ClearErrors
     Rename "$INSTDIR\resources" "$INSTDIR\previous-resources"
     IfErrors 0 resources_moved
-      MessageBox MB_ICONSTOP "Nod could not replace the files of its previous version. Close any program that has files open in the Nod folder, then run this installer again." /SD IDOK
+      MessageBox MB_ICONSTOP "Lume could not replace the files of its previous version. Close any program that has files open in the Lume folder, then run this installer again." /SD IDOK
       SetErrorLevel 1
       Abort
   resources_moved:
   File /r "${APP_DIR}\*"
   Rename "$INSTDIR\previous-resources\engine\windows-runtime\guest.tar.gz" "$INSTDIR\resources\engine\windows-runtime\guest.tar.gz"
   RMDir /r "$INSTDIR\previous-resources"
-  IfFileExists "$EXEDIR\nod-Runtime-win32-x64.tar.gz" 0 runtime_copied
+  IfFileExists "$EXEDIR\lume-Runtime-win32-x64.tar.gz" 0 runtime_copied
     ClearErrors
-    CopyFiles /SILENT "$EXEDIR\nod-Runtime-win32-x64.tar.gz" "$INSTDIR\resources\engine\windows-runtime\guest.tar.gz"
+    CopyFiles /SILENT "$EXEDIR\lume-Runtime-win32-x64.tar.gz" "$INSTDIR\resources\engine\windows-runtime\guest.tar.gz"
     IfErrors 0 runtime_copied
-      MessageBox MB_ICONSTOP "Nod could not copy its runtime. Check free disk space, then run this installer again." /SD IDOK
+      MessageBox MB_ICONSTOP "Lume could not copy its runtime. Check free disk space, then run this installer again." /SD IDOK
       SetErrorLevel 1
       Abort
   runtime_copied:
   CreateDirectory "$SMPROGRAMS\${NOD_DISPLAY_NAME}"
-  CreateShortcut "$SMPROGRAMS\${NOD_DISPLAY_NAME}\${NOD_DISPLAY_NAME}.lnk" "$INSTDIR\nod.exe"
+  CreateShortcut "$SMPROGRAMS\${NOD_DISPLAY_NAME}\${NOD_DISPLAY_NAME}.lnk" "$INSTDIR\lume.exe"
   CreateShortcut "$SMPROGRAMS\${NOD_DISPLAY_NAME}\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
-  CreateShortcut "$DESKTOP\${NOD_DISPLAY_NAME}.lnk" "$INSTDIR\nod.exe"
+  CreateShortcut "$DESKTOP\${NOD_DISPLAY_NAME}.lnk" "$INSTDIR\lume.exe"
   WriteRegStr HKCU "Software\${NOD_INSTALL_KEY}" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NOD_INSTALL_KEY}" "DisplayName" "${NOD_DISPLAY_NAME}"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NOD_INSTALL_KEY}" "DisplayVersion" "${VERSION}"

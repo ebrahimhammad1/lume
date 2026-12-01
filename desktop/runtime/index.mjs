@@ -50,7 +50,7 @@ export async function stageGuestImage(source, target, sha256, signal) {
       signal,
     });
     if (hash.digest('hex') !== sha256)
-      throw new Error('The Nod guest image does not match its manifest.');
+      throw new Error('The Lume guest image does not match its manifest.');
     signal?.throwIfAborted();
     await rename(temporary, target);
   } catch (error) {
@@ -94,7 +94,7 @@ export async function retainStopExecutable(lima, controlRoot) {
   try {
     await copyFile(lima, temporary);
     if ((await fileHash(temporary)) !== hash)
-      throw new Error('The Nod computer stop program changed.');
+      throw new Error('The Lume computer stop program changed.');
     await chmod(temporary, 0o700);
     await rename(temporary, target);
     return hash;
@@ -169,7 +169,7 @@ export function execute(command, args, { env, signal, timeout = 120_000, input }
       clearTimeout(timer);
       clearTimeout(killTimer);
       signal?.removeEventListener('abort', stop);
-      if (signal?.aborted) return reject(new Error('Nod setup was cancelled.'));
+      if (signal?.aborted) return reject(new Error('Lume setup was cancelled.'));
       const output = [commandText(tails.stdout.chunks), commandText(tails.stderr.chunks)]
         .map((text) => text.trim())
         .filter(Boolean)
@@ -180,14 +180,14 @@ export function execute(command, args, { env, signal, timeout = 120_000, input }
         });
       if (spawnError)
         return reject(
-          failure(`Nod could not launch its bundled runtime (${spawnError.code || 'unknown'}).`),
+          failure(`Lume could not launch its bundled runtime (${spawnError.code || 'unknown'}).`),
         );
-      if (timedOut) return reject(failure('Nod runtime setup took too long. Please retry.'));
+      if (timedOut) return reject(failure('Lume runtime setup took too long. Please retry.'));
       if (code !== 0) {
         const detail = output.replace(/\s+/g, ' ');
         return reject(
           failure(
-            `Nod runtime command failed (${code})${
+            `Lume runtime command failed (${code})${
               detail ? `: ${detail.length > 300 ? '…' : ''}${detail.slice(-300)}` : '.'
             }`,
             { exitCode: code },
@@ -195,7 +195,7 @@ export function execute(command, args, { env, signal, timeout = 120_000, input }
         );
       }
       if (stdoutBytes > 8 * 1024 * 1024)
-        return reject(failure('Nod runtime command produced too much output.'));
+        return reject(failure('Lume runtime command produced too much output.'));
       resolveRun(commandText(stdout).trim());
     });
   });
@@ -233,12 +233,12 @@ async function prepare(options, onComputerStart) {
     return prepareWindowsRuntime(options, onComputerStart);
   }
   if (!['darwin', 'linux'].includes(process.platform) || !['arm64', 'x64'].includes(process.arch))
-    throw new Error('This Nod build requires a Mac or a 64-bit Linux computer.');
+    throw new Error('This Lume build requires a Mac or a 64-bit Linux computer.');
   if (process.platform === 'linux')
     await access('/dev/kvm', constants.R_OK | constants.W_OK).catch(() => {
       throw Object.assign(
         new Error(
-          'Nod needs hardware virtualization for its private computer. Turn on virtualization in your firmware settings and make sure you can use /dev/kvm.',
+          'Lume needs hardware virtualization for its private computer. Turn on virtualization in your firmware settings and make sure you can use /dev/kvm.',
         ),
         { code: 'NOD_KVM_UNAVAILABLE' },
       );
@@ -281,7 +281,7 @@ async function prepare(options, onComputerStart) {
     manifest.guest.file !== 'guest.img' ||
     manifest.dockerGuest.file !== 'docker-guest.tar.gz'
   )
-    throw new Error('This Nod computer bundle is incompatible.');
+    throw new Error('This Lume computer bundle is incompatible.');
   for (const entry of [manifest.guest, manifest.dockerGuest, ...manifest.images]) {
     if (
       !/^[a-f0-9]{64}$/.test(entry.sha256) ||
@@ -289,7 +289,7 @@ async function prepare(options, onComputerStart) {
         entry.file,
       )
     )
-      throw new Error('The Nod computer manifest is invalid.');
+      throw new Error('The Lume computer manifest is invalid.');
   }
   const identity = createHash('sha256').update(dataRoot).digest('hex').slice(0, 12);
   const limaHome = join(homedir(), '.nod-desktop', identity);
@@ -318,14 +318,14 @@ async function prepare(options, onComputerStart) {
     saved = JSON.parse(await readFile(configPath, 'utf8'));
   } catch (error) {
     if (error.code !== 'ENOENT')
-      throw new Error('The Nod local computer configuration needs recovery.');
+      throw new Error('The Lume local computer configuration needs recovery.');
     const orphaned = await access(join(limaHome, 'nod/lima.yaml')).then(
       () => true,
       () => false,
     );
     if (orphaned)
       throw new Error(
-        'The Nod local computer configuration is missing for an existing private computer.',
+        'The Lume local computer configuration is missing for an existing private computer.',
       );
   }
   if (
@@ -338,7 +338,7 @@ async function prepare(options, onComputerStart) {
       (saved.initializing !== undefined && typeof saved.initializing !== 'boolean') ||
       !/^[a-f0-9]{64}$/.test(saved.password))
   )
-    throw new Error('The Nod local computer configuration needs recovery.');
+    throw new Error('The Lume local computer configuration needs recovery.');
   saved ??= {
     version: 1,
     limaHome,
@@ -386,7 +386,7 @@ async function prepare(options, onComputerStart) {
     if ((await runLima(['list', '--format', '{{.Status}}', vm])).trim() !== 'Stopped') {
       await runLima(['stop', '--tty=false', vm], { timeout: 90_000 });
       if ((await runLima(['list', '--format', '{{.Status}}', vm])).trim() !== 'Stopped')
-        throw new Error('Nod could not confirm that its empty private computer stopped.');
+        throw new Error('Lume could not confirm that its empty private computer stopped.');
     }
     if (await guestDiskIsEmpty(join(limaHome, vm, 'disk'), signal)) {
       saved.initializing = true;
@@ -406,7 +406,7 @@ async function prepare(options, onComputerStart) {
         return [];
       });
       if (entries.length)
-        throw new Error('The Nod private computer has files but no Lima configuration.');
+        throw new Error('The Lume private computer has files but no Lima configuration.');
       await rmdir(join(limaHome, vm)).catch((error) => {
         if (error.code !== 'ENOENT') throw error;
       });
@@ -430,14 +430,14 @@ async function prepare(options, onComputerStart) {
     try {
       config = JSON.parse(await readFile(vmConfigPath, 'utf8'));
     } catch {
-      throw new Error('The Nod computer configuration needs recovery.');
+      throw new Error('The Lume computer configuration needs recovery.');
     }
     if (
       config.mounts?.length !== 1 ||
       config.mounts[0].mountPoint !== '/opt/nod-assets' ||
       config.mounts[0].writable !== false
     )
-      throw new Error('The Nod computer has unexpected folder access.');
+      throw new Error('The Lume computer has unexpected folder access.');
     if (config.mounts[0].location !== assets) {
       const currentStatus = await runLima(['list', '--format', '{{.Status}}', vm]);
       if (currentStatus.trim() !== 'Stopped') {
@@ -450,7 +450,7 @@ async function prepare(options, onComputerStart) {
               (await runLima(['list', '--format', '{{.Status}}', vm], { timeout: 5000 })).trim() !==
               'Stopped'
             )
-              throw new Error('Nod could not stop its local computer for the update. Try again.');
+              throw new Error('Lume could not stop its local computer for the update. Try again.');
           },
           { signal, attempts: 3, interval: 250 },
         );
@@ -500,7 +500,7 @@ async function prepare(options, onComputerStart) {
   } catch (error) {
     signal?.throwIfAborted();
     throw Object.assign(
-      new Error('Nod could not apply its container protection. Keep your app data and retry.'),
+      new Error('Lume could not apply its container protection. Keep your app data and retry.'),
       { code: 'NOD_COMPUTER_PROTECTION_FAILED', details: error.details || error.stack },
     );
   }
@@ -520,7 +520,7 @@ async function prepare(options, onComputerStart) {
     if (installed === item.id) return;
     await runtimeAssets.ready(item.file);
     if ((await fileHash(join(assets, item.file))) !== item.sha256)
-      throw new Error('A Nod computer image is damaged. Reinstall this build.');
+      throw new Error('A Lume computer image is damaged. Reinstall this build.');
     await runLima(
       [
         'shell',
@@ -534,7 +534,7 @@ async function prepare(options, onComputerStart) {
       { timeout: 600_000 },
     );
     if ((await runDocker(['image', 'inspect', '--format', '{{.Id}}', item.reference])) !== item.id)
-      throw new Error('The loaded Nod image does not match its manifest.');
+      throw new Error('The loaded Lume image does not match its manifest.');
   };
   return finishRuntime({
     dataRoot,
@@ -563,7 +563,7 @@ function validImage(item) {
     !/^sha256:[a-f0-9]{64}$/.test(item.id) ||
     !/^images\/(workspace|browser|postgres)\.tar\.zst$/.test(item.file)
   )
-    throw new Error('The Nod computer image is invalid.');
+    throw new Error('The Lume computer image is invalid.');
   return item;
 }
 
@@ -590,7 +590,7 @@ export async function preloadRuntimeImages({ dataRoot, assets, signal }) {
     ]).catch(() => '');
     if (installed === item.id) continue;
     if ((await assetHash(join(assets, item.file), signal)) !== item.sha256)
-      throw new Error('A Nod computer image is damaged. Reinstall this build.');
+      throw new Error('A Lume computer image is damaged. Reinstall this build.');
     await runDocker(['load', '--input', join(assets, item.file)], { timeout: 600_000 });
     loaded.push(item.name);
   }
@@ -649,7 +649,7 @@ export async function ensureNetwork(runDocker, { name, subnet, bridge }) {
     network.Options?.['com.docker.network.bridge.name'] !== bridge ||
     network.Options?.['com.docker.network.bridge.enable_icc'] !== 'false'
   )
-    throw new Error('The Nod computer network has unexpected isolation settings.');
+    throw new Error('The Lume computer network has unexpected isolation settings.');
 }
 
 export async function replaceContainer(
@@ -679,7 +679,7 @@ export async function replaceContainer(
   if (inspected) {
     const [current] = JSON.parse(inspected);
     if (current?.Config?.Labels?.['dev.nod.desktop.experiment'] !== 'true')
-      throw new Error('The Nod container identity changed.');
+      throw new Error('The Lume container identity changed.');
     for (let index = 0; index < args.length; index++) {
       if (args[index] !== '--volume') continue;
       const [volume, destination] = args[++index].split(':');
@@ -689,7 +689,7 @@ export async function replaceContainer(
             mount.Type === 'volume' && mount.Name === volume && mount.Destination === destination,
         )
       )
-        throw new Error('The Nod container storage needs recovery.');
+        throw new Error('The Lume container storage needs recovery.');
     }
     if (
       reuse?.configuration === configuration &&
@@ -846,7 +846,7 @@ export async function finishRuntime({
       .filter(Boolean)
       .join('\n')
       .replaceAll(saved.password, '[redacted]');
-    let message = 'Nod could not connect to its local PostgreSQL database.';
+    let message = 'Lume could not connect to its local PostgreSQL database.';
     let code = 'NOD_DATABASE_CONNECTION_FAILED';
     if (process.platform === 'win32') {
       const [inspection, readiness] = await Promise.allSettled([
@@ -889,12 +889,12 @@ export async function finishRuntime({
         code = 'NOD_DATABASE_NOT_READY';
         message = state
           ? 'PostgreSQL does not answer TCP checks inside WSL.'
-          : 'Nod could not check PostgreSQL inside WSL.';
+          : 'Lume could not check PostgreSQL inside WSL.';
       }
     }
     throw Object.assign(
       new Error(
-        `${message} Quit Nod and open it again. If this repeats${process.platform === 'win32' ? ', restart Windows' : ', restart your computer'}. Keep your app data.`,
+        `${message} Quit Lume and open it again. If this repeats${process.platform === 'win32' ? ', restart Windows' : ', restart your computer'}. Keep your app data.`,
       ),
       { code, details: details.replaceAll(saved.password, '[redacted]') },
     );
@@ -1021,7 +1021,7 @@ exec "$docker" "$@"
       if (
         (await runDocker(['inspect', '--format', '{{.State.Running}}', names.browser])) !== 'true'
       )
-        throw Object.assign(new Error('Nod’s local browser stopped during setup. Try again.'), {
+        throw Object.assign(new Error('Lume’s local browser stopped during setup. Try again.'), {
           code: 'NOD_CONTAINER_STOPPED',
         });
       return runDocker([
@@ -1153,7 +1153,7 @@ async function stopComputer(options) {
       throw error;
     }
     if (state.version !== 1 || state.limaHome !== expected)
-      throw new Error('The Nod computer identity changed.');
+      throw new Error('The Lume computer identity changed.');
     if (!exists) return;
     let lima = join(dataRoot, 'desktop-runtime/limactl-stop');
     if (
@@ -1161,7 +1161,7 @@ async function stopComputer(options) {
       (await fileHash(lima).catch(() => undefined)) !== state.stopExecutableSha256
     ) {
       const assets = await findRuntimeAssets({ resourcesPath });
-      if (!assets) throw new Error('Nod could not find its local computer runtime.');
+      if (!assets) throw new Error('Lume could not find its local computer runtime.');
       lima = join(assets, 'lima/bin/limactl');
     }
     const env = {
@@ -1177,14 +1177,14 @@ async function stopComputer(options) {
           env,
           timeout: 5000,
         });
-        if (status !== 'Stopped') throw new Error('The Nod computer is still running.');
+        if (status !== 'Stopped') throw new Error('The Lume computer is still running.');
       },
       { attempts: 3, interval: 250 },
     );
   } catch (cause) {
     throw Object.assign(
       new Error(
-        'Nod could not confirm that its private computer stopped. Try again before quitting.',
+        'Lume could not confirm that its private computer stopped. Try again before quitting.',
         { cause },
       ),
       {

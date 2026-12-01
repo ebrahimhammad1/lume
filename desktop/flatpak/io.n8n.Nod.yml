@@ -1,4 +1,4 @@
-id: io.n8n.Nod
+id: io.n8n.Lume
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
@@ -97,26 +97,26 @@ modules:
     build-commands:
       - cp -a application /app/nod
       - install -Dm755 nod.sh /app/bin/nod
-      - install -Dm644 io.n8n.Nod.desktop /app/share/applications/io.n8n.Nod.desktop
-      - install -Dm644 io.n8n.Nod.metainfo.xml /app/share/metainfo/io.n8n.Nod.metainfo.xml
-      - install -Dm644 nod.svg /app/share/icons/hicolor/scalable/apps/io.n8n.Nod.svg
+      - install -Dm644 io.n8n.Lume.desktop /app/share/applications/io.n8n.Lume.desktop
+      - install -Dm644 io.n8n.Lume.metainfo.xml /app/share/metainfo/io.n8n.Lume.metainfo.xml
+      - install -Dm644 nod.svg /app/share/icons/hicolor/scalable/apps/io.n8n.Lume.svg
     sources:
       - type: dir
-        path: ../../dist/desktop/Nod-linux-x64
+        path: ../../dist/desktop/Lume-linux-x64
         dest: application
         only-arches:
           - x86_64
       - type: dir
-        path: ../../dist/desktop/Nod-linux-arm64
+        path: ../../dist/desktop/Lume-linux-arm64
         dest: application
         only-arches:
           - aarch64
       - type: file
         path: nod.sh
       - type: file
-        path: io.n8n.Nod.desktop
+        path: io.n8n.Lume.desktop
       - type: file
-        path: io.n8n.Nod.metainfo.xml
+        path: io.n8n.Lume.metainfo.xml
       - type: file
         path: ../assets/nod-macos.svg
         dest-filename: nod.svg

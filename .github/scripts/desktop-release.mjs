@@ -40,7 +40,7 @@ const signingMode = process.env.NOD_SIGNING_MODE || 'self-signed';
 const shaPattern = /^[a-f0-9]{40}$/;
 const hashPattern = /^[a-f0-9]{64}$/;
 const maximumAssetBytes = 2 * 1024 ** 3;
-const windowsRuntimeArchive = 'nod-Runtime-win32-x64.tar.gz';
+const windowsRuntimeArchive = 'lume-Runtime-win32-x64.tar.gz';
 
 function run(command, args, options = {}) {
   return execFileSync(command, args, {
@@ -980,7 +980,7 @@ async function draftAll({ stageOnly = false } = {}) {
     throw new Error('The Windows release does not match its source or native checks.');
   for (const [entry, name] of [
     [metadata.installer, 'nod-Setup-x64.exe'],
-    [metadata.runtime, 'nod-Runtime-win32-x64.tar.gz'],
+    [metadata.runtime, 'lume-Runtime-win32-x64.tar.gz'],
   ]) {
     if (
       entry?.file !== name ||
@@ -1048,7 +1048,7 @@ async function draftAll({ stageOnly = false } = {}) {
   const files = [
     ...appFiles.values(),
     ...linuxFiles,
-    ...['nod-Setup-x64.exe', 'nod-Runtime-win32-x64.tar.gz', 'release-win32-x64.json'].map((name) =>
+    ...['nod-Setup-x64.exe', 'lume-Runtime-win32-x64.tar.gz', 'release-win32-x64.json'].map((name) =>
       join(windows, name),
     ),
     sum,
@@ -1098,7 +1098,7 @@ async function draftAll({ stageOnly = false } = {}) {
     'update.json',
     'update-darwin-x64.json',
     'release-win32-x64.json',
-    'nod-Runtime-win32-x64.tar.gz',
+    'lume-Runtime-win32-x64.tar.gz',
     basename(windowsManifest),
     'nod-install.sh',
     'nod-install.ps1',

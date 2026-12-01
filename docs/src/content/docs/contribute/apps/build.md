@@ -52,7 +52,7 @@ The command refuses to replace an existing directory. The generated placeholders
 
 ## Complete the manifest
 
-Set the maintainer, description, and version in `plugin.json`. Keep its Nod reference unchanged.
+Set the maintainer, description, and version in `plugin.json`. Keep its Lume reference unchanged.
 
 Edit `io.n8n.nod/app.json`:
 
@@ -78,7 +78,7 @@ API and CLI apps use this same read operation to verify access during setup. The
 
 Use `skills/<app-id>/SKILL.md` for procedures the model cannot infer from the interface. API and CLI apps should describe supported operations and link to provider references. Keep required `name` and `description` frontmatter. Put detailed procedures in Markdown reference files.
 
-App skills load with Nod's other guides. Skill names must be unique across the complete library. Credentials and permissions stay in the runtime.
+App skills load with Lume's other guides. Skill names must be unique across the complete library. Credentials and permissions stay in the runtime.
 
 ## Check and preview
 
@@ -89,7 +89,7 @@ pnpm dev
 
 Open **Apps** and find the new entry. Review setup without connecting a private account. Run the docs build and preview its catalog page:
 
-Nod reads app definitions at startup. Restart the development server after changing an app folder.
+Lume reads app definitions at startup. Restart the development server after changing an app folder.
 
 ```sh
 pnpm --dir docs install --frozen-lockfile
@@ -101,13 +101,13 @@ The page appears at `/docs/connect/community-apps/my-app/`. Its social image is 
 
 ## Use an instance address
 
-Copy n8n's connection shape when users supply their own server address. Use an owner-supplied endpoint in the Nod extension and omit `mcp.json`. See [Format reference](/contribute/apps/format/).
+Copy n8n's connection shape when users supply their own server address. Use an owner-supplied endpoint in the Lume extension and omit `mcp.json`. See [Format reference](/contribute/apps/format/).
 
 Only n8n currently uses private or local instance addresses. A new app cannot enable private network access through its manifest.
 
 ## Related resources
 
-- [Build an app for Nod](/contribute/apps/)
+- [Build an app for Lume](/contribute/apps/)
 - [API and CLI examples](/contribute/apps/api-and-cli/)
 - [Format reference](/contribute/apps/format/)
 - [Test the app](/contribute/apps/test/)

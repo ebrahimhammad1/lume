@@ -39,14 +39,14 @@ export function windowsEnvironment() {
       'PSModuleAnalysisCachePath',
     ].flatMap((key) => (process.env[key] ? [[key, process.env[key]]] : [])),
   );
-  if (!environment.SYSTEMROOT) throw new Error('Nod could not find the Windows system folder.');
+  if (!environment.SYSTEMROOT) throw new Error('Lume could not find the Windows system folder.');
   environment.PATH = join(environment.SYSTEMROOT, 'System32');
   return environment;
 }
 
 export async function protectWindowsProfile(root, resourcesPath) {
   await mkdir(root, { recursive: true });
-  if ((await lstat(root)).isSymbolicLink()) throw new Error('The Nod profile cannot be a link.');
+  if ((await lstat(root)).isSymbolicLink()) throw new Error('The Lume profile cannot be a link.');
   const env = { ...windowsEnvironment(), NOD_PROFILE_PATH: root };
   await execute(
     join(env.SYSTEMROOT, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
@@ -75,7 +75,7 @@ async function runWsl(wsl, args, options, source = 'host') {
       throw error;
     throw Object.assign(
       new Error(
-        `Nod could not start WSL 2. Select Install WSL, then restart Windows and open Nod. ${error.message}`,
+        `Lume could not start WSL 2. Select Install WSL, then restart Windows and open Lume. ${error.message}`,
       ),
       {
         code: 'NOD_WSL_REQUIRED',
@@ -133,7 +133,7 @@ async function download(
   const alive = () => {
     clearTimeout(timer);
     timer = setTimeout(
-      () => stalled.abort(new Error('The Nod download stopped receiving data.')),
+      () => stalled.abort(new Error('The Lume download stopped receiving data.')),
       stallTimeout,
     );
     timer.unref?.();
@@ -156,14 +156,14 @@ async function download(
         reported = Date.now();
         onProgress(received / bytes, estimate(Math.max(0, received - start), bytes - received));
       }
-      callback(received > bytes ? new Error('The Nod download is larger than expected.') : null);
+      callback(received > bytes ? new Error('The Lume download is larger than expected.') : null);
     },
   });
   try {
     alive();
     await pipeline(stream, check, { signal: downloadSignal });
     if (received !== bytes || hash.digest('hex') !== sha256)
-      throw new Error('The Nod download failed its integrity check. Try again.');
+      throw new Error('The Lume download failed its integrity check. Try again.');
   } catch (error) {
     if (!interrupted()) await rm(path, { force: true });
     if (stalled.signal.aborted) throw stalled.signal.reason;
@@ -216,8 +216,8 @@ export async function stageWindowsUpdate(
 ) {
   if (
     !/^\d+\.\d+\.\d+$/.test(candidate?.version) ||
-    candidate.installer?.file !== 'nod-Setup-x64.exe' ||
-    candidate.runtime?.file !== 'nod-Runtime-win32-x64.tar.gz' ||
+    candidate.installer?.file !== 'lume-Setup-x64.exe' ||
+    candidate.runtime?.file !== 'lume-Runtime-win32-x64.tar.gz' ||
     [candidate.installer, candidate.runtime].some(
       (file) =>
         !Number.isSafeInteger(file.bytes) ||
@@ -226,7 +226,7 @@ export async function stageWindowsUpdate(
         !/^[a-f0-9]{64}$/.test(file.sha256),
     )
   )
-    throw new Error('The Nod update is invalid.');
+    throw new Error('The Lume update is invalid.');
   const target = join(directory, candidate.version);
   await mkdir(target, { recursive: true });
   for (const name of await readdir(directory))
@@ -256,7 +256,7 @@ export async function stageWindowsUpdate(
   }
   if ((await unsigned([join(target, candidate.installer.file)], { signal })).length) {
     await rm(join(target, candidate.installer.file), { force: true });
-    throw new Error(`The Nod update is not signed by ${windowsPublisher.name}.`);
+    throw new Error(`The Lume update is not signed by ${windowsPublisher.name}.`);
   }
   return target;
 }
@@ -310,7 +310,7 @@ async function prepareWindows(options, onComputerStart, progress) {
         image.size > 24 * 1024 ** 3,
     )
   )
-    throw new Error('The Windows runtime is incompatible. Reinstall Nod.');
+    throw new Error('The Windows runtime is incompatible. Reinstall Lume.');
   if (
     manifest.transport?.file !== 'bin/docker.exe' ||
     !/^[a-f0-9]{64}$/.test(manifest.transport.sha256)
@@ -327,7 +327,7 @@ async function prepareWindows(options, onComputerStart, progress) {
   try {
     saved = JSON.parse(await readFile(configPath, 'utf8'));
   } catch (error) {
-    if (error.code !== 'ENOENT') throw new Error('The Nod computer configuration needs recovery.');
+    if (error.code !== 'ENOENT') throw new Error('The Lume computer configuration needs recovery.');
   }
   progress.step = 'wsl';
   const { ready, registered } = await distributions(wsl, hostEnvironment, signal);
@@ -343,7 +343,7 @@ async function prepareWindows(options, onComputerStart, progress) {
       saved.distribution !== distribution ||
       !/^[a-f0-9]{64}$/.test(saved.password))
   )
-    throw new Error('The Nod computer configuration needs recovery.');
+    throw new Error('The Lume computer configuration needs recovery.');
   saved ??= {
     version: 1,
     distribution,
@@ -405,8 +405,8 @@ async function prepareWindows(options, onComputerStart, progress) {
       throw Object.assign(
         new Error(
           existing
-            ? 'Nod needs more free disk space to prepare its private computer. Free space, then select Try again.'
-            : 'Nod needs more free disk space to prepare its private computer. Free space, or select Choose folder to keep the private computer on another drive.',
+            ? 'Lume needs more free disk space to prepare its private computer. Free space, then select Try again.'
+            : 'Lume needs more free disk space to prepare its private computer. Free space, or select Choose folder to keep the private computer on another drive.',
         ),
         existing ? {} : { code: 'NOD_COMPUTER_STORAGE_FULL' },
       );
@@ -415,7 +415,7 @@ async function prepareWindows(options, onComputerStart, progress) {
       if (!present) {
         if (!options.resolveDownloadUrl)
           throw new Error(
-            'Put nod-Runtime-win32-x64.tar.gz next to nod-Setup-x64.exe, then run the installer again.',
+            'Put lume-Runtime-win32-x64.tar.gz next to lume-Setup-x64.exe, then run the installer again.',
           );
         const message = 'Downloading your private computer…';
         progress.step = 'download';
@@ -456,7 +456,7 @@ async function prepareWindows(options, onComputerStart, progress) {
       } else {
         progress.step = 'update';
         if ((await guest(['/bin/cat', '/var/lib/nod/identity'])) !== distribution.slice(4))
-          throw new Error('The Nod computer identity changed.');
+          throw new Error('The Lume computer identity changed.');
         await guest(
           [
             '/bin/tar',
@@ -573,7 +573,7 @@ export async function stopWindowsRuntime(options) {
     if (error.code === 'ENOENT') return;
     throw Object.assign(
       new Error(
-        'Nod could not confirm that its private computer stopped. Try again before quitting.',
+        'Lume could not confirm that its private computer stopped. Try again before quitting.',
       ),
       { code: 'NOD_RUNTIME_STOP_FAILED' },
     );

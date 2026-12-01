@@ -1,6 +1,6 @@
 ---
-title: Contribute to Nod
-description: Choose a contribution path, set up Nod or the docs site, and prepare a change for review.
+title: Contribute to Lume
+description: Choose a contribution path, set up Lume or the docs site, and prepare a change for review.
 sidebar:
   label: Overview
   order: 1
@@ -8,7 +8,7 @@ sidebar:
 
 import { FileTree, Steps } from '@astrojs/starlight/components';
 
-This section is for anyone who wants to report a problem, fix a bug or build something in Nod.
+This section is for anyone who wants to report a problem, fix a bug or build something in Lume.
 
 Everyone taking part follows the [code of conduct](https://github.com/n8n-io/nod/blob/main/CODE_OF_CONDUCT.md).
 
@@ -21,14 +21,14 @@ To add an app connection, start with [Creating your own connectors](/contribute/
 | Report a bug                    | Fill in the [bug report form](https://github.com/n8n-io/nod/issues/new/choose).                                                                                                      |
 | Ask a question or share an idea | Start a thread in [Discussions](https://github.com/n8n-io/nod/discussions).                                                                                                          |
 | Report a vulnerability          | [Report it privately](https://github.com/n8n-io/nod/security/advisories/new). Never in a public issue.                                                                               |
-| Improve the documentation       | Follow [Write docs](/contribute/write-docs/) to edit, preview and build the docs site without running Nod.                                                                           |
+| Improve the documentation       | Follow [Write docs](/contribute/write-docs/) to edit, preview and build the docs site without running Lume.                                                                           |
 | Fix or build something          | Send a [pull request](/contribute/pull-requests/). Use the [app guide](/contribute/apps/) for app folders. Open an issue or discussion first for other work larger than a small fix. |
 
 App-only contributions that use the supported profile follow the [app guide](/contribute/apps/). Other work larger than a small fix starts with an issue or discussion. Agreeing on the approach first saves you from building something that can't merge.
 
 ## Work on documentation only
 
-You do not need to install or run the Nod app, start Docker, or connect a model to change the docs. The docs site has its own lockfile. Use Node.js 24.21.0 or newer and pnpm 10.34.5.
+You do not need to install or run the Lume app, start Docker, or connect a model to change the docs. The docs site has its own lockfile. Use Node.js 24.21.0 or newer and pnpm 10.34.5.
 
 From the repository root, install the docs dependencies and start the site:
 
@@ -43,7 +43,7 @@ Open `http://localhost:4321/docs/` in your browser. Before you open a pull reque
 pnpm --dir docs build
 ```
 
-See [Write docs](/contribute/write-docs/) for the page template, house style, components and diagrams. Use the full development setup below only when your change needs the Nod application.
+See [Write docs](/contribute/write-docs/) for the page template, house style, components and diagrams. Use the full development setup below only when your change needs the Lume application.
 
 ## Set up a development copy
 
@@ -53,7 +53,7 @@ See [Write docs](/contribute/write-docs/) for the page template, house style, co
 
 2. Follow [Install from source](/get-started/install-from-source/) for the first start and credential storage setup.
 
-3. Start Nod with automatic reload.
+3. Start Lume with automatic reload.
 
    ```sh title="Terminal"
    pnpm run dev
@@ -75,7 +75,7 @@ The app, the desktop build tools and the docs site each have their own pnpm lock
 
 ## Find your way around the code
 
-Nod's server code is split into layers. `src/server/composition.ts` is the only file that chooses which providers and runtimes Nod uses.
+Lume's server code is split into layers. `src/server/composition.ts` is the only file that chooses which providers and runtimes Lume uses.
 
 <FileTree>
 
@@ -130,9 +130,9 @@ Each arrow means "may import". Every layer may also import `src/shared`.
 
 For how a request moves through these parts, read [Architecture](/how-it-works/architecture/).
 
-### Diagnostic data that leaves Nod
+### Diagnostic data that leaves Lume
 
-Diagnostic reports and the failure and startup logs behind them are redacted in the owner's Nod runtime before they are sent to the configured feedback recipient: the Nod team by default, or an operator's collector. Redaction masks recognized names, addresses, account and device identifiers, paths, links and known secrets. It can miss details, so the owner reviews the report before sending. When triage needs a detail, add a bounded technical field such as a fixed choice, count, version, error class or status code. Don't loosen a redaction rule to keep it. Add a test that a private value stays out.
+Diagnostic reports and the failure and startup logs behind them are redacted in the owner's Lume runtime before they are sent to the configured feedback recipient: the Lume team by default, or an operator's collector. Redaction masks recognized names, addresses, account and device identifiers, paths, links and known secrets. It can miss details, so the owner reviews the report before sending. When triage needs a detail, add a bounded technical field such as a fixed choice, count, version, error class or status code. Don't loosen a redaction rule to keep it. Add a test that a private value stays out.
 
 Analytics events carry bounded values only, with the exceptions that [Change analytics](/contribute/analytics/) lists. Conversation traces are pseudonymised, not anonymous.
 
@@ -148,12 +148,12 @@ An error must state what failed and keep the service's specific reason, status a
 
 ## License
 
-Nod is licensed under the [Apache License 2.0](https://github.com/n8n-io/nod/blob/main/LICENSE). Contributions you submit are licensed under the same terms, as section 5 of the license describes.
+Lume is licensed under the [Apache License 2.0](https://github.com/n8n-io/nod/blob/main/LICENSE). Contributions you submit are licensed under the same terms, as section 5 of the license describes.
 
 ## In this section
 
 - [Checks and tests](/contribute/checks-and-tests/): the commands to run, Git hooks, the test policy and what CI checks.
-- [Capability evals](/contribute/evals/): real tasks against real Nod, and what the nightly verdict means.
+- [Capability evals](/contribute/evals/): real tasks against real Lume, and what the nightly verdict means.
 - [Pull requests](/contribute/pull-requests/): title rules, review, merging and dependency updates.
 - [Desktop releases](/contribute/desktop-releases/): publish a new version of the desktop app.
 - [Change analytics](/contribute/analytics/): add, change or remove an analytics event and update the dashboards.

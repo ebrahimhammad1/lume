@@ -22,9 +22,9 @@ export function windowsInstallCommand({
   const script = [
     "$ErrorActionPreference = 'Stop'",
     'Wait-Process -Id ([int]$env:NOD_UPDATE_PID) -Timeout 300 -ErrorAction SilentlyContinue',
-    `$installer = Start-Process -FilePath (Join-Path $env:NOD_UPDATE_DIRECTORY 'nod-Setup-x64.exe') -ArgumentList ('/S /D=' + $env:NOD_UPDATE_TARGET) -Wait -PassThru`,
+    `$installer = Start-Process -FilePath (Join-Path $env:NOD_UPDATE_DIRECTORY 'lume-Setup-x64.exe') -ArgumentList ('/S /D=' + $env:NOD_UPDATE_TARGET) -Wait -PassThru`,
     'if ($installer.ExitCode -ne 0) { exit $installer.ExitCode }',
-    "if ($env:NOD_UPDATE_RELAUNCH -eq '1') { Start-Process -FilePath (Join-Path $env:NOD_UPDATE_TARGET 'nod.exe') }",
+    "if ($env:NOD_UPDATE_RELAUNCH -eq '1') { Start-Process -FilePath (Join-Path $env:NOD_UPDATE_TARGET 'lume.exe') }",
   ].join('\n');
   return {
     command: win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
@@ -71,7 +71,7 @@ export function startWindowsInstall(options) {
     launcher.once('exit', (code) =>
       code === 0
         ? resolve()
-        : reject(new Error(`Nod could not start the Windows installer (${code}).`)),
+        : reject(new Error(`Lume could not start the Windows installer (${code}).`)),
     );
   });
 }

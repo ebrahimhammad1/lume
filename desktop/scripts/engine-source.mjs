@@ -70,12 +70,12 @@ if (process.platform === 'linux') {
   const native = await import(pathToFileURL(resolve('node_modules/@earendil-works/pi-tui/dist/native-platform.js')).href);
   assert(native.getNativePlatformHelper());
 }
-console.log('Nod engine imports verified.');`;
+console.log('Lume engine imports verified.');`;
   const result = await run(executable, ['--input-type=module', '-e', script], {
     cwd: engine,
     env: { ...environment, ELECTRON_RUN_AS_NODE: '1' },
     output: 'stdout',
   });
-  if (result !== 'Nod engine imports verified.')
+  if (result !== 'Lume engine imports verified.')
     throw new Error('The signed Electron engine import check failed.');
 }

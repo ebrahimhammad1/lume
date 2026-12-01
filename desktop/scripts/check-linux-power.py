@@ -13,9 +13,9 @@ class FlatpakPowerTest(dbusmock.DBusTestCase):
     def test_installed_power_services(self):
         services = [
             ("org.gnome.SessionManager", "/org/gnome/SessionManager",
-             "org.gnome.SessionManager", "susu", ["Nod", "0", "Test work", "4"], "Uninhibit"),
+             "org.gnome.SessionManager", "susu", ["Lume", "0", "Test work", "4"], "Uninhibit"),
             ("org.freedesktop.PowerManagement", "/org/freedesktop/PowerManagement/Inhibit",
-             "org.freedesktop.PowerManagement.Inhibit", "ss", ["Nod", "Test work"], "UnInhibit"),
+             "org.freedesktop.PowerManagement.Inhibit", "ss", ["Lume", "Test work"], "UnInhibit"),
         ]
         for name, path, interface, signature, arguments, release in services:
             with self.subTest(service=name):
@@ -28,7 +28,7 @@ class FlatpakPowerTest(dbusmock.DBusTestCase):
                 mock.AddMethods(interface, [("Inhibit", signature, "u", "ret = 847"),
                                             (release, "u", "", "")])
                 command = ["flatpak", "run", "--command=gdbus"]
-                target = ["io.n8n.Nod", "call", "--session", "--dest", name,
+                target = ["io.n8n.Lume", "call", "--session", "--dest", name,
                           "--object-path", path, "--method"]
                 inhibit = target + [f"{interface}.Inhibit"] + arguments
                 subprocess.run(command + inhibit, check=True, timeout=15)

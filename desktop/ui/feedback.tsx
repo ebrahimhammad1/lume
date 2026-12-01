@@ -102,13 +102,13 @@ export function StartupFeedback({
     >
       <DialogContent className="startup-feedback" aria-describedby={undefined} aria-busy={busy}>
         <DialogTitle>Report a startup bug</DialogTitle>
-        <p>Nod can send this report while its background service is stopped.</p>
+        <p>Lume can send this report while its background service is stopped.</p>
         {context && (
           <p>
             Recipient:{' '}
             <strong>
               {context.recipient === 'n8n'
-                ? 'The Nod team at n8n'
+                ? 'The Lume team at n8n'
                 : context.recipient || 'Reports are turned off'}
             </strong>
             .
@@ -118,7 +118,7 @@ export function StartupFeedback({
           <p role="alert">
             {context.recovery.message}{' '}
             {context.recovery.canPreserve &&
-              'The previous report may already have been sent. Starting a new report can create a duplicate. Nod will first keep a local copy of the unreadable saved status.'}
+              'The previous report may already have been sent. Starting a new report can create a duplicate. Lume will first keep a local copy of the unreadable saved status.'}
           </p>
         )}
         {!receipt && (

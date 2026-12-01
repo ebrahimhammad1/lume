@@ -305,7 +305,7 @@ app.whenReady().then(async () => {
 }
 
 async function certificate(root, name) {
-  const identity = `Nod Update Fixture ${randomUUID()}`;
+  const identity = `Lume Update Fixture ${randomUUID()}`;
   const base = join(root, name);
   const password = randomBytes(32).toString('hex');
   await writeFile(`${base}.password`, password, { mode: 0o600 });
@@ -460,7 +460,7 @@ async function main() {
         kind,
       };
       fixture.storageName = `nod-${randomUUID()}`;
-      fixture.displayName = fixture.storageName.replace('nod-', 'Nod-');
+      fixture.displayName = fixture.storageName.replace('nod-', 'Lume-');
       fixture.initialName = kind === 'migrate' ? fixture.displayName : fixture.storageName;
       fixture.caches = [fixture.identifier, `${fixture.identifier}.ShipIt`].map((id) =>
         join(homedir(), 'Library/Caches', id),

@@ -1,28 +1,28 @@
 ---
 title: Local models
-description: Run Nod on a model on your own computer with Ollama, LM Studio, vLLM or llama.cpp, or connect any service with an OpenAI-compatible API.
+description: Run Lume on a model on your own computer with Ollama, LM Studio, vLLM or llama.cpp, or connect any service with an OpenAI-compatible API.
 sidebar:
   order: 2
 ---
 
 import { Steps, TabItem, Tabs } from '@astrojs/starlight/components';
 
-Nod can use a model that runs on your own computer, or on any server with an OpenAI-compatible API. Your chat requests go to the address you enter. Trust checks use a known small model or a decision service and can have API costs. Their inputs go to that checker service.
+Lume can use a model that runs on your own computer, or on any server with an OpenAI-compatible API. Your chat requests go to the address you enter. Trust checks use a known small model or a decision service and can have API costs. Their inputs go to that checker service.
 
 Local models work in the [desktop app](/get-started/install-desktop/), [source installs](/get-started/install-from-source/), and [self-hosted servers](/deploy/self-host/).
 
-The model server must be reachable from Nod's server. On a remote install, `localhost` refers to that server; inside Docker, it refers to Nod's container.
+The model server must be reachable from Lume's server. On a remote install, `localhost` refers to that server; inside Docker, it refers to Lume's container.
 
 :::caution[Connect a Trust checker]
-By default, Nod's [trust check](/trust/approvals/) uses your local model at its lowest reasoning setting, and smaller models decide less reliably. You can choose a small model from another connection or a decision service as the [action checker](/connect/models/#select-the-action-checker) instead. Your selected text model writes most confirmation questions and button labels, then checks its own wording in a separate request. For permanent Gmail deletion, Nod writes a fixed English question and button label from verified target details, without a wording-model request. Both model requests receive the proposed action and arguments, available target details and task or schedule context, and page-visible text for browser confirmations. The action checker does not receive page text.
+By default, Lume's [trust check](/trust/approvals/) uses your local model at its lowest reasoning setting, and smaller models decide less reliably. You can choose a small model from another connection or a decision service as the [action checker](/connect/models/#select-the-action-checker) instead. Your selected text model writes most confirmation questions and button labels, then checks its own wording in a separate request. For permanent Gmail deletion, Lume writes a fixed English question and button label from verified target details, without a wording-model request. Both model requests receive the proposed action and arguments, available target details and task or schedule context, and page-visible text for browser confirmations. The action checker does not receive page text.
 :::
 
 ## Before you start
 
 You need two things from the model server:
 
-- **A model that supports tool calls.** Nod does all its work through tools, so a model without them can only chat.
-- **At least 64,000 tokens of context.** Nod's instructions and tools take about 20,000 tokens before your first message. Most servers start with 4,096, and some cut Nod's instructions off without an error.
+- **A model that supports tool calls.** Lume does all its work through tools, so a model without them can only chat.
+- **At least 64,000 tokens of context.** Lume's instructions and tools take about 20,000 tokens before your first message. Most servers start with 4,096, and some cut Lume's instructions off without an error.
 
 ## Set up your server
 
@@ -43,13 +43,13 @@ You need two things from the model server:
    OLLAMA_CONTEXT_LENGTH=65536 ollama serve
    ```
 
-3. Use the address `http://localhost:11434/v1` in Nod.
+3. Use the address `http://localhost:11434/v1` in Lume.
 
 </Steps>
 
-Nod reads each Ollama model's details. When the server reports model capabilities, Nod lists only models that support tools. Models with missing capability data also appear. Nod sends images to vision models and offers the model's thinking levels.
+Lume reads each Ollama model's details. When the server reports model capabilities, Lume lists only models that support tools. Models with missing capability data also appear. Lume sends images to vision models and offers the model's thinking levels.
 
-If a loaded model's name exactly matches its entry in Nod's model list, Nod uses the smaller of its loaded context and the limit in its model details. After you load a model or change its context, refresh the connection's model list. If Ollama does not return a loaded context, Nod uses the model details. These can state the training limit rather than the server's active limit. Set the server context before you load the model.
+If a loaded model's name exactly matches its entry in Lume's model list, Lume uses the smaller of its loaded context and the limit in its model details. After you load a model or change its context, refresh the connection's model list. If Ollama does not return a loaded context, Lume uses the model details. These can state the training limit rather than the server's active limit. Set the server context before you load the model.
 
 </TabItem>
 <TabItem label="LM Studio">
@@ -59,11 +59,11 @@ If a loaded model's name exactly matches its entry in Nod's model list, Nod uses
 1. In [LM Studio](https://lmstudio.ai), download a model that supports tools.
 2. Load it with **Context Length** set to 65,536 or more.
 3. Start the server from the **Developer** tab, or run `lms server start`.
-4. Use the address `http://localhost:1234/v1` in Nod.
+4. Use the address `http://localhost:1234/v1` in Lume.
 
 </Steps>
 
-With LM Studio 0.4 or later, Nod reads each model's details. It skips embedding models and models not trained for tool use, sends images to vision models and uses the context length the model is loaded with, so the model list shows when that's too small. On a server with both APIs, Nod uses LM Studio details for the models that its model API lists. It uses Ollama details for the other models.
+With LM Studio 0.4 or later, Lume reads each model's details. It skips embedding models and models not trained for tool use, sends images to vision models and uses the context length the model is loaded with, so the model list shows when that's too small. On a server with both APIs, Lume uses LM Studio details for the models that its model API lists. It uses Ollama details for the other models.
 
 </TabItem>
 <TabItem label="vLLM">
@@ -76,7 +76,7 @@ With LM Studio 0.4 or later, Nod reads each model's details. It skips embedding 
    vllm serve <model> --max-model-len 65536 --enable-auto-tool-choice --tool-call-parser <parser>
    ```
 
-2. Use the address `http://localhost:8000/v1` in Nod. If you started vLLM with `--api-key`, add that key too.
+2. Use the address `http://localhost:8000/v1` in Lume. If you started vLLM with `--api-key`, add that key too.
 
 </Steps>
 
@@ -91,19 +91,19 @@ With LM Studio 0.4 or later, Nod reads each model's details. It skips embedding 
    llama-server -m <model>.gguf -c 65536 --jinja
    ```
 
-2. Use the address `http://localhost:8080/v1` in Nod.
+2. Use the address `http://localhost:8080/v1` in Lume.
 
 </Steps>
 
 </TabItem>
 </Tabs>
 
-## Connect Nod
+## Connect Lume
 
 <Steps>
 
 1. Open **Settings → Models**, select **Add connection** or **Add**, then choose **OpenAI-compatible**. During onboarding, select **More providers**, then **Your own server**.
-2. Check the **Server address**. Nod fills in Ollama's address, `http://localhost:11434/v1`. If you leave out `/v1`, Nod tries it for you.
+2. Check the **Server address**. Lume fills in Ollama's address, `http://localhost:11434/v1`. If you leave out `/v1`, Lume tries it for you.
 3. Add an **API key** only if the server needs one.
 4. Select **Connect**.
 
@@ -111,11 +111,11 @@ With LM Studio 0.4 or later, Nod reads each model's details. It skips embedding 
 
 ![The Your own server page in onboarding, with the server address http://localhost:11434/v1 filled in, a hint naming Ollama, LM Studio and vLLM, and an optional API key field next to Connect.](../../../assets/screens/local-models-onboarding.png)
 
-Nod checks the address by listing the server's models. The connection shows the server's host, such as `localhost:11434`. If you haven't chosen a model yet, Nod selects the server's first one. To switch, open **Settings → Models** and choose a model.
+Lume checks the address by listing the server's models. The connection shows the server's host, such as `localhost:11434`. If you haven't chosen a model yet, Lume selects the server's first one. To switch, open **Settings → Models** and choose a model.
 
-If the server rejects the model list request, Nod shows its HTTP status and available reason. When both address forms return HTTP errors or invalid model lists, it shows both results. A network or timeout failure keeps its transport reason and stops discovery. Submitted keys and the server address are masked in these errors. An invalid model list is reported without its response body.
+If the server rejects the model list request, Lume shows its HTTP status and available reason. When both address forms return HTTP errors or invalid model lists, it shows both results. A network or timeout failure keeps its transport reason and stops discovery. Submitted keys and the server address are masked in these errors. An invalid model list is reported without its response body.
 
-After you pull or load another model, or to change a server’s key, open **Manage** beside **OpenAI-compatible** and add the same address again. Nod updates that connection instead of adding a second one.
+After you pull or load another model, or to change a server’s key, open **Manage** beside **OpenAI-compatible** and add the same address again. Lume updates that connection instead of adding a second one.
 
 ## Set the server in `.env`
 
@@ -128,7 +128,7 @@ OPENAI_COMPATIBLE_API_KEY=
 LLM_MODEL=gpt-oss:20b
 ```
 
-Leave `OPENAI_COMPATIBLE_API_KEY` empty if the server doesn't need a key, and `LLM_MODEL` empty to use the server's first model. After editing `.env`, [apply the configuration change](/deploy/configuration/#how-settings-work). If the server isn't running when Nod starts, start it, open **Manage** beside **OpenAI-compatible**, then select **Load models** or **Try again**.
+Leave `OPENAI_COMPATIBLE_API_KEY` empty if the server doesn't need a key, and `LLM_MODEL` empty to use the server's first model. After editing `.env`, [apply the configuration change](/deploy/configuration/#how-settings-work). If the server isn't running when Lume starts, start it, open **Manage** beside **OpenAI-compatible**, then select **Load models** or **Try again**.
 
 ## Other OpenAI-compatible services
 
@@ -136,20 +136,20 @@ For services listed in **Models**, such as Groq, Together AI, and DeepSeek, use 
 
 Use an OpenAI-compatible connection for other hosted services that offer this API. Enter the service's address and your API key.
 
-Without model details, Nod lists every model the service returns, including ones that cannot chat. Pick a chat model that supports tools.
+Without model details, Lume lists every model the service returns, including ones that cannot chat. Pick a chat model that supports tools.
 
-If the server offers Ollama model details, Nod uses its capability list to filter models, even when other details are missing. An empty list, or a list without tool support, excludes the model. A missing or invalid list leaves tool support unknown, so Nod lists the model.
+If the server offers Ollama model details, Lume uses its capability list to filter models, even when other details are missing. An empty list, or a list without tool support, excludes the model. A missing or invalid list leaves tool support unknown, so Lume lists the model.
 
 ## What changes with these connections
 
 | Area                | With a local or OpenAI-compatible model                                                                                                                                                                                                                                                         |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Spending            | Nod doesn't know the server's prices, so **Usage** shows its requests as **No price**. That usage doesn't count toward the [monthly limit or task check-ins](/use/spending/#how-each-model-is-priced). A paid service still bills you.                                                          |
+| Spending            | Lume doesn't know the server's prices, so **Usage** shows its requests as **No price**. That usage doesn't count toward the [monthly limit or task check-ins](/use/spending/#how-each-model-is-priced). A paid service still bills you.                                                          |
 | Images              | Ollama and LM Studio models that support vision get screenshots and images. Models on other servers get text only.                                                                                                                                                                              |
 | Thinking levels     | Only Ollama models offer them. Other servers use the model's own default.                                                                                                                                                                                                                       |
 | Decision checks     | Trust uses a separate small model or decision service. Email checks use the background model unless a decision service is available. See [Decision checks](/connect/models/#decision-checks).                                                                                                   |
 | Background work     | Memory upkeep and other background work use your selected model. [Automatic preparation](/use/spending/#automatic-preparation-allowance) needs a known price, so it doesn't run on a local or otherwise unpriced model.                                                                         |
-| Slow replies        | A slow first reply is normal. After a quiet minute, the chat shows **Waiting for** and your model's name, with how long it has been quiet. If the server sends nothing at all for 30 minutes, Nod sends the request again, up to three times, and then says it failed. **Stop** ends it sooner. |
+| Slow replies        | A slow first reply is normal. After a quiet minute, the chat shows **Waiting for** and your model's name, with how long it has been quiet. If the server sends nothing at all for 30 minutes, Lume sends the request again, up to three times, and then says it failed. **Stop** ends it sooner. |
 | Where requests go   | Chat and confirmation wording requests go to the address you enter. Trust requests go to the checker connection. Web search, websites, apps and chat channels work as before. See [Your data and privacy](/trust/privacy/).                                                                     |
 | Where your key goes | Keys saved in **Models** are encrypted. Keys from `.env` stay in server configuration and memory. The server adds the key to requests and sends your server key only to the address you entered. See [Where your keys go](/connect/models/#where-your-keys-go).                                 |
 
@@ -158,12 +158,12 @@ If the server offers Ollama model details, Nod uses its capability list to filte
 | Problem                                                       | Fix                                                                                                                                                      |
 | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Model discovery failed**                                    | Read the HTTP status and reason. Check the server's logs for that failure. `curl http://localhost:11434/v1/models` should list your models.              |
-| **This server has no models Nod can use**                     | Nod skips models whose Ollama capability list has no tool support. Pull or load a model with tool support, then try again.                               |
-| Nod ignores your request, forgets its tools or repeats itself | The context is too small. Raise it to 65,536 or more and reload the model.                                                                               |
+| **This server has no models Lume can use**                     | Lume skips models whose Ollama capability list has no tool support. Pull or load a model with tool support, then try again.                               |
+| Lume ignores your request, forgets its tools or repeats itself | The context is too small. Raise it to 65,536 or more and reload the model.                                                                               |
 | A new model doesn't appear on a server added in Settings      | Open **Manage** next to the connection, choose **Add connection**, then enter the same server address and API key, if used. This updates its model list. |
 | **Needs attention** next to a server set in `.env`            | Start the server, open **Manage** next to the connection, then choose **Load models** or **Try again**.                                                  |
-| **Needs attention** next to a server added in Settings        | Nod can't read the connection's saved settings. Open **Manage**, remove the connection, then add the server again.                                       |
-| Nod asks before almost everything, or acts without asking     | Check the separate Trust connection and its mode. A failed check requires confirmation in chat and tasks.                                                |
+| **Needs attention** next to a server added in Settings        | Lume can't read the connection's saved settings. Open **Manage**, remove the connection, then add the server again.                                       |
+| Lume asks before almost everything, or acts without asking     | Check the separate Trust connection and its mode. A failed check requires confirmation in chat and tasks.                                                |
 
 ## Related resources
 

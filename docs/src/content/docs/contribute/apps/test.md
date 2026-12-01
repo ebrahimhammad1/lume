@@ -27,7 +27,7 @@ The command runs from `pnpm check` and always runs in the required CI workflow. 
 
 | Check                            | Failure caught                                                                                       |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Standard schemas and Nod profile | Misspelled fields, missing fixtures, unsupported transports, and incomplete setup                    |
+| Standard schemas and Lume profile | Misspelled fields, missing fixtures, unsupported transports, and incomplete setup                    |
 | Shared typed contract            | Wrong types, unknown fields, invalid authentication combinations, and stale generated editor schemas |
 | Tool schema validation           | Invalid JSON Schema 2020-12 and sample inputs that violate its constraints                           |
 | Package path checks              | Files or links that leave their app directory                                                        |
@@ -47,7 +47,7 @@ Use the provider's documented tool name, required input fields, and realistic re
 
 Do not add a test that asserts only that the manifest equals itself. Test requests, saved account bindings, failure handling, or another observable connection contract.
 
-The framework runs the real Nod HTTP or MCP transport against synthetic responses. CLI checks run a controlled child process with separate arguments, environment, stdout, stderr, and exit status. Offline checks never install or run a contributor’s real CLI package. No automated test may contact a live model, connected account, or real recipient.
+The framework runs the real Lume HTTP or MCP transport against synthetic responses. CLI checks run a controlled child process with separate arguments, environment, stdout, stderr, and exit status. Offline checks never install or run a contributor’s real CLI package. No automated test may contact a live model, connected account, or real recipient.
 
 ## Run wider checks when needed
 
@@ -74,7 +74,7 @@ Record the provider version when available, the date, the methods checked, and a
 
 ## Related resources
 
-- [Build an app for Nod](/contribute/apps/)
+- [Build an app for Lume](/contribute/apps/)
 - [Format reference](/contribute/apps/format/)
 - [Approval requirements](/contribute/apps/approval/)
 - [Checks and tests](/contribute/checks-and-tests/)

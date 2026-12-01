@@ -237,7 +237,7 @@ export function createInstinctRoute(options: {
     });
     app.post('/api/instinct-link/folder', async (request, reply) => {
       if (!options.folder)
-        return reply.code(409).send({ error: 'This Nod build has no Instinct folder to share.' });
+        return reply.code(409).send({ error: 'This Lume build has no Instinct folder to share.' });
       const path = (request.body as { path?: unknown } | null)?.path;
       if (typeof path !== 'string' || !path.trim())
         return reply.code(400).send({ error: 'Send the folder path to share.' });
@@ -252,7 +252,7 @@ export function createInstinctRoute(options: {
     });
     app.delete('/api/instinct-link/folder', async (request, reply) => {
       if (!options.folder)
-        return reply.code(409).send({ error: 'This Nod build has no Instinct folder to share.' });
+        return reply.code(409).send({ error: 'This Lume build has no Instinct folder to share.' });
       options.folder.close();
       for (const item of options.approvals.pending()) options.approvals.decide(item.code, false);
       return status();
@@ -281,7 +281,7 @@ export async function createInstinctRouteFromEnvironment(
   }
   const approvals = createApprovals();
   // The env folder is only suggested in the UI: nothing is shared until the user turns the
-  // mode on, and the share ends with the chat, the switch back to Nod's model, or a restart.
+  // mode on, and the share ends with the chat, the switch back to Lume's model, or a restart.
   const folder = await createProjectSession({ approve: approvals.approve, suggested: root });
   const link = createInstinctLink({
     transport: makeTransport(command, args),

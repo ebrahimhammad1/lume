@@ -121,7 +121,7 @@ systemctl enable --now nod-docker.service
     probes: [
       {
         mode: 'readiness',
-        description: 'Nod container runtime',
+        description: 'Lume container runtime',
         script: '#!/bin/bash\nset -e\nsudo /usr/local/bin/docker info >/dev/null\n',
       },
     ],

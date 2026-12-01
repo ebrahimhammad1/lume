@@ -1,23 +1,23 @@
 ---
 title: Saved browser sessions
-description: Keep a website signed in inside Nod's private browser and reuse it in later tasks.
+description: Keep a website signed in inside Lume's private browser and reuse it in later tasks.
 sidebar:
   order: 8
 ---
 
-A saved browser session keeps a website signed in inside Nod's private browser, so later tasks can reuse it. Use one for sign-ins a saved login can't handle, such as a magic link or a code on your phone.
+A saved browser session keeps a website signed in inside Lume's private browser, so later tasks can reuse it. Use one for sign-ins a saved login can't handle, such as a magic link or a code on your phone.
 
 ## Save a session
 
-1. Ask Nod in chat to connect to a website and save the session. Include the website address and which account to use.
-2. Nod opens the website in a new private browser profile. Sign in through the secure form, or take over the browser yourself.
-3. Nod saves the session once it sees you're signed in. You can manage it in **Vault**.
+1. Ask Lume in chat to connect to a website and save the session. Include the website address and which account to use.
+2. Lume opens the website in a new private browser profile. Sign in through the secure form, or take over the browser yourself.
+3. Lume saves the session once it sees you're signed in. You can manage it in **Vault**.
 
 ## Use a session
 
-When a task needs the website, Nod opens the saved profile. It's the same permission check as a saved login: the server checks that your task needs this website and account, or Nod asks "Use your saved session on example.com?". The check also considers the website the saved session belongs to, not only the page being opened; if a task needs a different site but not the saved-session website, Nod asks you first and shows both.
+When a task needs the website, Lume opens the saved profile. It's the same permission check as a saved login: the server checks that your task needs this website and account, or Lume asks "Use your saved session on example.com?". The check also considers the website the saved session belongs to, not only the page being opened; if a task needs a different site but not the saved-session website, Lume asks you first and shows both.
 
-Opening a profile doesn't prove it's still signed in, so Nod checks the page. If opening it lands on another website, such as a sign-in service, Vault shows **Sign-in needed** and a **Sign in again** button.
+Opening a profile doesn't prove it's still signed in, so Lume checks the page. If opening it lands on another website, such as a sign-in service, Vault shows **Sign-in needed** and a **Sign in again** button.
 
 A session opens in one browser at a time. While you're still signing in to it in the chat, other tasks can't open it, and they visit public pages without it.
 
@@ -36,24 +36,24 @@ Deleting a saved login keeps its browser session. The session remains in **Vault
 
 ## Passkeys and manual sign-in
 
-Passkeys are turned off in Nod's browser, because your passkeys live on your own devices. A passkey request fails right away, so use another sign-in method. For a magic link or any step Nod can't finish, Nod asks you to take over its browser. See [Nod's browser](/use/browser/).
+Passkeys are turned off in Lume's browser, because your passkeys live on your own devices. A passkey request fails right away, so use another sign-in method. For a magic link or any step Lume can't finish, Lume asks you to take over its browser. See [Lume's browser](/use/browser/).
 
 ## Saved session or saved login?
 
 |                 | Saved login                                           | Saved session                                 |
 | --------------- | ----------------------------------------------------- | --------------------------------------------- |
 | What's stored   | Username and password, encrypted by Vault             | The browser profile: cookies and site storage |
-| How you add it  | **Add → Login**, an import or the private form        | Sign in once in Nod's browser                 |
-| How Nod uses it | The server types the values into the fields Nod picks | Nod opens the signed-in profile               |
+| How you add it  | **Add → Login**, an import or the private form        | Sign in once in Lume's browser                 |
+| How Lume uses it | The server types the values into the fields Lume picks | Lume opens the signed-in profile               |
 | Where it works  | Saved origin and its matching root/`www` origin       | Any public website, never your local network  |
 | Best for        | Username and password sign-in                         | Sign-ins you do by hand, such as magic links  |
 
 The two login origins must use the same protocol and port. The [Vault matching rules](/trust/vault/#website-matching) define which host pairs apply.
 
-Like the rest of Nod's browser, a saved profile reaches only public addresses: never your computer, your local network or other containers.
+Like the rest of Lume's browser, a saved profile reaches only public addresses: never your computer, your local network or other containers.
 
 :::caution
-Once signed in, Nod can act anywhere on that website. Vault doesn't review each click. A saved session is browser data kept with Nod's other data, and Vault doesn't encrypt it, so protect the machine running Nod and its backups.
+Once signed in, Lume can act anywhere on that website. Vault doesn't review each click. A saved session is browser data kept with Lume's other data, and Vault doesn't encrypt it, so protect the machine running Lume and its backups.
 :::
 
 ## Where this is enforced
@@ -64,5 +64,5 @@ Once signed in, Nod can act anywhere on that website. Vault doesn't review each 
 
 - [Trust and Vault](/trust/)
 - [Vault and saved logins](/trust/vault/)
-- [Nod's browser](/use/browser/)
+- [Lume's browser](/use/browser/)
 - [Security model and limits](/trust/security-model/)

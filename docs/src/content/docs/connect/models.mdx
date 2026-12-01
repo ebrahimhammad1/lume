@@ -1,19 +1,19 @@
 ---
 title: Models
-description: Connect a model service or local server, choose capable defaults, and manage the accounts Nod uses.
+description: Connect a model service or local server, choose capable defaults, and manage the accounts Lume uses.
 sidebar:
   order: 1
 ---
 
 import { Steps, TabItem, Tabs } from '@astrojs/starlight/components';
 
-Nod needs a model connection to think and reply. Connect one or more services in **Settings > Models**, then choose the model Nod uses.
+Lume needs a model connection to think and reply. Connect one or more services in **Settings > Models**, then choose the model Lume uses.
 
 Your requests go to the service you connect. Paid providers bill you for use. To run a model on your own computer instead, see [Local models](/connect/local-models/).
 
-Nod checks the selected model in the background. You can continue setup as soon as Nod saves the connection and selects a model. Chat shows a small status while the check runs. It disappears when the check succeeds. If the check fails, chat shows the service's reason and a link to **Models**. A check the service turns away only because it's busy for now, such as a rate limit or a model at capacity (HTTP 429), doesn't count as a failure; a 429 for a used-up quota or billing limit does.
+Lume checks the selected model in the background. You can continue setup as soon as Lume saves the connection and selects a model. Chat shows a small status while the check runs. It disappears when the check succeeds. If the check fails, chat shows the service's reason and a link to **Models**. A check the service turns away only because it's busy for now, such as a rate limit or a model at capacity (HTTP 429), doesn't count as a failure; a 429 for a used-up quota or billing limit does.
 
-A model discovery failure shows the service name, HTTP status and service reason when available. Nod removes the connection key.
+A model discovery failure shows the service name, HTTP status and service reason when available. Lume removes the connection key.
 
 ## Supported connections
 
@@ -35,45 +35,45 @@ Select **Add connection** (or **Add** when you already have a connection), then 
 
 Other providers include Ant Ling, Baseten, Cerebras, DeepSeek, Fireworks AI, Groq, Hugging Face, Kimi Coding China, Meta, MiniMax, Mistral, Moonshot AI, NVIDIA, OpenCode Zen and Go, Qwen Token Plan, Radius, Together AI, Vercel AI Gateway, xAI, Xiaomi MiMo and token plans, and Z.AI. The picker includes their supported regional variants.
 
-When an account model list is available, Nod loads it. For services with only a bundled catalog, Nod saves the key and checks access on first use. Neither a catalog nor a saved key proves that your account has credit or permission to run every listed model.
+When an account model list is available, Lume loads it. For services with only a bundled catalog, Lume saves the key and checks access on first use. Neither a catalog nor a saved key proves that your account has credit or permission to run every listed model.
 
-You can change the initial choice. Nod preserves a working choice when you add another connection. It uses the recommended model when available, otherwise the first supported model in that connection's catalog. For Google Gemini, you must choose a model if Gemini 4 Argon is unavailable. When Bedrock offers several models or profiles, you must also choose because profiles can change where requests are processed.
+You can change the initial choice. Lume preserves a working choice when you add another connection. It uses the recommended model when available, otherwise the first supported model in that connection's catalog. For Google Gemini, you must choose a model if Gemini 4 Argon is unavailable. When Bedrock offers several models or profiles, you must also choose because profiles can change where requests are processed.
 
 New OpenAI and ChatGPT connections prefer GPT-6.2 Sol when OpenAI lists it for your account. Otherwise, OpenAI API connections prefer GPT-6.1 Sol, and ChatGPT connections prefer GPT-6 Sol. Other supported models remain available in the picker.
 
 :::note[Google API access]
-Create a Gemini API key with your Google account in AI Studio. Nod recommends Gemini 4 Argon, which requires paid API access. Gemini 3.8 Flash is a lower-cost option with a [free tier](https://ai.google.dev/gemini-api/docs/pricing), subject to project quotas and availability. The model picker shows these access limits. The free tier has different data-use terms, so review Google's terms before sending private material.
+Create a Gemini API key with your Google account in AI Studio. Lume recommends Gemini 4 Argon, which requires paid API access. Gemini 3.8 Flash is a lower-cost option with a [free tier](https://ai.google.dev/gemini-api/docs/pricing), subject to project quotas and availability. The model picker shows these access limits. The free tier has different data-use terms, so review Google's terms before sending private material.
 :::
 
-Google does not permit third-party assistants to reuse [Gemini CLI OAuth](https://geminicli.com/docs/resources/faq/). A Gemini app subscription is not a Nod sign-in option. Anthropic's [authentication conditions](https://code.claude.com/docs/en/legal-and-compliance) also require an API connection for Claude in Nod.
+Google does not permit third-party assistants to reuse [Gemini CLI OAuth](https://geminicli.com/docs/resources/faq/). A Gemini app subscription is not a Lume sign-in option. Anthropic's [authentication conditions](https://code.claude.com/docs/en/legal-and-compliance) also require an API connection for Claude in Lume.
 
 ## Connect a service
 
 Select **Settings** at the bottom of the sidebar, then **Models**. Select **Add connection** or **Add**, then choose a provider. Onboarding shows the same options before your first chat.
 
-If a key has a recognizable format for a different provider, Nod shows the mismatch beside the key field before sending or saving it. Choose the matching provider or paste that provider's key. Unfamiliar formats still use the provider's normal connection checks; a matching format alone does not prove a key works.
+If a key has a recognizable format for a different provider, Lume shows the mismatch beside the key field before sending or saving it. Choose the matching provider or paste that provider's key. Unfamiliar formats still use the provider's normal connection checks; a matching format alone does not prove a key works.
 
-In **Settings > Models**, select the model in **When you talk to Nod, it uses …** to open **Choose a model**. Search by model, provider or account, or filter by provider. Models are grouped by connection, with recommended choices first in each group. A check marks both your current model and its connection. Image, audio and thinking icons identify each model’s capabilities; hover over an icon for its label. You can use the arrow keys, Home and End to move through models, then Enter to choose one. During onboarding, **More providers** opens the full list to browse or search.
+In **Settings > Models**, select the model in **When you talk to Lume, it uses …** to open **Choose a model**. Search by model, provider or account, or filter by provider. Models are grouped by connection, with recommended choices first in each group. A check marks both your current model and its connection. Image, audio and thinking icons identify each model’s capabilities; hover over an icon for its label. You can use the arrow keys, Home and End to move through models, then Enter to choose one. During onboarding, **More providers** opens the full list to browse or search.
 
 Select **Manage** beside a provider to see its accounts, add another connection or remove one. If a connection stops working, **Reconnect** restores a sign-in. For a key or server, add the details again; remove the old connection if you no longer need it. When it's the connection you selected, chat links to that screen.
 
 The selected connection shows its current model name, or its model ID if the name is unavailable. Select **Change model** to open the model picker.
 
-Select **Reload models** beside a connected account to load its current model list and controls. If the saved effort is no longer supported, Nod uses a supported effort for the same model. This also applies when you save the connection again. Reload an existing Ollama connection after an update to use its current thinking controls.
+Select **Reload models** beside a connected account to load its current model list and controls. If the saved effort is no longer supported, Lume uses a supported effort for the same model. This also applies when you save the connection again. Reload an existing Ollama connection after an update to use its current thinking controls.
 
-After updating Nod, reload an existing OpenAI or ChatGPT connection to load newly supported models, including GPT-6.2 Sol and GPT-6.2 Astra. They appear only when OpenAI lists them for your account. Reloading keeps your saved model choice.
+After updating Lume, reload an existing OpenAI or ChatGPT connection to load newly supported models, including GPT-6.2 Sol and GPT-6.2 Astra. They appear only when OpenAI lists them for your account. Reloading keeps your saved model choice.
 
 NVIDIA reloads its hosted model list. A listed model can still require account access or an available route. A failed reload keeps the saved list and selection. If a successful reload removes your selected model, choose another model yourself.
 
-If a model request stops your task, the failure message links to **Settings > Models**. Use that link to check the connection or choose another model. The message keeps the provider's reason, including key, credit, quota, model access, and service errors. Nod shows the provider's reason directly instead of asking the model that failed to rewrite it. When another connection is set up, the message says you can switch to it. A daily quota error asks you to check the limit or choose another model and shows the provider's retry delay when supplied. A zero quota error asks you to check access or choose another model.
+If a model request stops your task, the failure message links to **Settings > Models**. Use that link to check the connection or choose another model. The message keeps the provider's reason, including key, credit, quota, model access, and service errors. Lume shows the provider's reason directly instead of asking the model that failed to rewrite it. When another connection is set up, the message says you can switch to it. A daily quota error asks you to check the limit or choose another model and shows the provider's retry delay when supplied. A zero quota error asks you to check access or choose another model.
 
-Nod checks your selected model with a tiny request when you choose it, including choosing it again, and when you start Nod. While a model's last request failed, **Settings > Models** shows the provider's reason beside its connection and chat shows it above the message box, before you send anything.
+Lume checks your selected model with a tiny request when you choose it, including choosing it again, and when you start Lume. While a model's last request failed, **Settings > Models** shows the provider's reason beside its connection and chat shows it above the message box, before you send anything.
 
-After a model fails a request, automatic work stops using that model on that connection. This includes background checks, background helpers and cache warming, and recurring schedules skip their runs. A one-time schedule still runs and reports the failure. Errors Nod retries on its own, such as an overload, and a conversation too long for the model's context don't count. Nod tries automatic work again after 2 minutes, and each further failure waits longer: 6, 18, 54 and 162 minutes, then 6 hours at most. A request that succeeds clears that model's failure. When a failing model works again, the connection's other paused models try again too. Requests you start always go through, and so does work that continues after you approve, sign in, pay, hand back the browser or connect an app. The failure survives a restart, and other connections stay available. With [backup models](#backup-models), an automatic turn starts on the first backup that isn't paused instead. A recurring schedule then skips its run only when its model is paused and its connection needs attention, or no connected backup that can stand in is unpaused.
+After a model fails a request, automatic work stops using that model on that connection. This includes background checks, background helpers and cache warming, and recurring schedules skip their runs. A one-time schedule still runs and reports the failure. Errors Lume retries on its own, such as an overload, and a conversation too long for the model's context don't count. Lume tries automatic work again after 2 minutes, and each further failure waits longer: 6, 18, 54 and 162 minutes, then 6 hours at most. A request that succeeds clears that model's failure. When a failing model works again, the connection's other paused models try again too. Requests you start always go through, and so does work that continues after you approve, sign in, pay, hand back the browser or connect an app. The failure survives a restart, and other connections stay available. With [backup models](#backup-models), an automatic turn starts on the first backup that isn't paused instead. A recurring schedule then skips its run only when its model is paused and its connection needs attention, or no connected backup that can stand in is unpaused.
 
-The exception is a key or sign-in the service rejects with HTTP 401, for example because it expired or was revoked. The connection then shows **Needs attention** and Nod stops sending requests through it, including yours. If it's your selected connection, chat asks you to reconnect. Add the key again or reconnect in **Manage**. A connection set in the server settings doesn't show **Needs attention**: change its key there and [apply the change](/deploy/configuration/#apply-configuration-changes).
+The exception is a key or sign-in the service rejects with HTTP 401, for example because it expired or was revoked. The connection then shows **Needs attention** and Lume stops sending requests through it, including yours. If it's your selected connection, chat asks you to reconnect. Add the key again or reconnect in **Manage**. A connection set in the server settings doesn't show **Needs attention**: change its key there and [apply the change](/deploy/configuration/#apply-configuration-changes).
 
-To change to an available model, you can also tell Nod which model and service to use. This works in Nod, Telegram, and WhatsApp. Nod changes the saved selection for the next turn. Connecting a new service or signing in again still needs the private flow in the app.
+To change to an available model, you can also tell Lume which model and service to use. This works in Lume, Telegram, and WhatsApp. Lume changes the saved selection for the next turn. Connecting a new service or signing in again still needs the private flow in the app.
 
 <Tabs syncKey="model-service">
 <TabItem label="OpenAI">
@@ -86,11 +86,11 @@ To change to an available model, you can also tell Nod which model and service t
 
 </Steps>
 
-For a project with EU data residency, choose **Europe (EEA + Switzerland)**. Nod uses `eu.api.openai.com` for that connection's model requests, speech, and OpenAI decision checks. It keeps the native OpenAI models and their settings.
+For a project with EU data residency, choose **Europe (EEA + Switzerland)**. Lume uses `eu.api.openai.com` for that connection's model requests, speech, and OpenAI decision checks. It keeps the native OpenAI models and their settings.
 
-Each connection keeps its own region. Nod does not switch regions after a failed request. Regional model and feature availability depends on your OpenAI project. See [OpenAI data residency](https://developers.openai.com/api/docs/guides/your-data#data-residency-controls).
+Each connection keeps its own region. Lume does not switch regions after a failed request. Regional model and feature availability depends on your OpenAI project. See [OpenAI data residency](https://developers.openai.com/api/docs/guides/your-data#data-residency-controls).
 
-For GPT-6.2 Sol and Astra, Nod's estimates include OpenAI's [10% surcharge for regional API processing](https://developers.openai.com/api/docs/pricing).
+For GPT-6.2 Sol and Astra, Lume's estimates include OpenAI's [10% surcharge for regional API processing](https://developers.openai.com/api/docs/pricing).
 
 </TabItem>
 <TabItem label="ChatGPT">
@@ -98,14 +98,14 @@ For GPT-6.2 Sol and Astra, Nod's estimates include OpenAI's [10% surcharge for r
 <Steps>
 
 1. Choose **OpenAI**, then **Sign in with ChatGPT**.
-2. Sign in to ChatGPT in the browser tab that opens, and allow Nod to use your ChatGPT plan.
-3. Return to Nod. If the browser ends on a page that doesn't load, copy its full address into **Callback URL** and select **Complete sign-in**.
+2. Sign in to ChatGPT in the browser tab that opens, and allow Lume to use your ChatGPT plan.
+3. Return to Lume. If the browser ends on a page that doesn't load, copy its full address into **Callback URL** and select **Complete sign-in**.
 
 </Steps>
 
-Nod uses OpenAI's [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) for open-source and locally hosted apps. Requests go to the OpenAI API and use your plan's included usage. ChatGPT lists Nod under [Settings → Usage](https://chatgpt.com/settings/usage), where you can see and limit its usage or disconnect it. It needs ChatGPT Plus or Pro. On other plans, OpenAI's consent page says a required permission isn't available, and the sign-in fails. In a workspace your organization manages, an admin has to allow third-party apps first, or OpenAI says your organization hasn't enabled access for this app. Otherwise, connect an OpenAI API key instead.
+Lume uses OpenAI's [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) for open-source and locally hosted apps. Requests go to the OpenAI API and use your plan's included usage. ChatGPT lists Lume under [Settings → Usage](https://chatgpt.com/settings/usage), where you can see and limit its usage or disconnect it. It needs ChatGPT Plus or Pro. On other plans, OpenAI's consent page says a required permission isn't available, and the sign-in fails. In a workspace your organization manages, an admin has to allow third-party apps first, or OpenAI says your organization hasn't enabled access for this app. Otherwise, connect an OpenAI API key instead.
 
-ChatGPT sign-in listens on port `1455` where Nod's server runs, or on another free port when `1455` is in use or reserved. When connecting to a remote server, the final browser address may not load on your device. Copy that full address into **Callback URL** in Nod and select **Complete sign-in**. The server checks the sign-in and stores the connection; you do not need to expose that port publicly.
+ChatGPT sign-in listens on port `1455` where Lume's server runs, or on another free port when `1455` is in use or reserved. When connecting to a remote server, the final browser address may not load on your device. Copy that full address into **Callback URL** in Lume and select **Complete sign-in**. The server checks the sign-in and stores the connection; you do not need to expose that port publicly.
 
 </TabItem>
 <TabItem label="Anthropic">
@@ -118,23 +118,23 @@ ChatGPT sign-in listens on port `1455` where Nod's server runs, or on another fr
 
 </Steps>
 
-Nod uses keys limited to one workspace directly. For other keys, Nod connects automatically when it finds exactly one workspace that accepts the key. If it finds several, choose a named **Workspace** and save again.
+Lume uses keys limited to one workspace directly. For other keys, Lume connects automatically when it finds exactly one workspace that accepts the key. If it finds several, choose a named **Workspace** and save again.
 
-If the connection fails because workspace discovery isn't available, **Enter workspace ID manually** appears. Enter the **Workspace ID (optional)** from [Anthropic's workspace settings](https://platform.claude.com/settings/workspaces), then save again. Your API key stays in the form while you choose. No environment variable is needed when connecting in Nod.
+If the connection fails because workspace discovery isn't available, **Enter workspace ID manually** appears. Enter the **Workspace ID (optional)** from [Anthropic's workspace settings](https://platform.claude.com/settings/workspaces), then save again. Your API key stays in the form while you choose. No environment variable is needed when connecting in Lume.
 
 </TabItem>
 <TabItem label="OpenRouter">
 
 <Steps>
 
-1. Choose **OpenRouter**, then **Sign in with OpenRouter** to create a key for Nod in your browser, or **Use an API key** to paste a key.
+1. Choose **OpenRouter**, then **Sign in with OpenRouter** to create a key for Lume in your browser, or **Use an API key** to paste a key.
 2. Finish the sign-in, or select **Connect** for a key.
 
 </Steps>
 
-Nod lists the OpenRouter models that support text and tools.
+Lume lists the OpenRouter models that support text and tools.
 
-The `openrouter/free` and `openrouter/auto` routers can select different models for each request. Nod keeps your router choice and uses an 8,192-token working limit. This leaves room for routes with a small context window. Provider limits and free-model availability still apply.
+The `openrouter/free` and `openrouter/auto` routers can select different models for each request. Lume keeps your router choice and uses an 8,192-token working limit. This leaves room for routes with a small context window. Provider limits and free-model availability still apply.
 
 </TabItem>
 <TabItem label="Hostinger AI Router">
@@ -146,9 +146,9 @@ The `openrouter/free` and `openrouter/auto` routers can select different models 
 
 </Steps>
 
-Nod lists the router's models that support text, tools and chat completions. Models that generate images or speech, embedding models and decision models aren't listed. Models that read images stay in the list.
+Lume lists the router's models that support text, tools and chat completions. Models that generate images or speech, embedding models and decision models aren't listed. Models that read images stay in the list.
 
-Nod uses each model's output limit, up to 32,768 tokens per response.
+Lume uses each model's output limit, up to 32,768 tokens per response.
 
 </TabItem>
 <TabItem label="Google Gemini">
@@ -186,17 +186,17 @@ Kimi Coding China uses Kimi's China endpoint. Its key must be valid for that reg
 <Steps>
 
 1. In the Amazon Bedrock console, create a long-term key under **API keys**. Short-term keys expire within hours.
-2. In Nod, choose **Amazon Bedrock** from the provider list.
+2. In Lume, choose **Amazon Bedrock** from the provider list.
 3. Enter the **Region** your models run in, such as `us-east-1`, and paste the key into **API key**.
 4. Select **Save key** or **Connect**, then choose a model.
 
 </Steps>
 
-Nod lists the models and inference profiles Bedrock offers in that Region, such as `eu.anthropic.claude-opus-5-5`. The key still needs permission to call the one you choose. A profile that starts with `global.` can send requests to any commercial AWS Region. A geographic profile such as `eu.` or `us.` stays in that geography, and each model's page in the AWS docs lists the Regions it can use. That's why Nod doesn't choose a Bedrock model for you.
+Lume lists the models and inference profiles Bedrock offers in that Region, such as `eu.anthropic.claude-opus-5-5`. The key still needs permission to call the one you choose. A profile that starts with `global.` can send requests to any commercial AWS Region. A geographic profile such as `eu.` or `us.` stays in that geography, and each model's page in the AWS docs lists the Regions it can use. That's why Lume doesn't choose a Bedrock model for you.
 
-The key needs to list models (`bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles`) and call them. Keys made in the Bedrock console get the `AmazonBedrockLimitedAccess` policy, which allows both. Nod doesn't use AWS access keys or profiles.
+The key needs to list models (`bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles`) and call them. Keys made in the Bedrock console get the `AmazonBedrockLimitedAccess` policy, which allows both. Lume doesn't use AWS access keys or profiles.
 
-If the model list loads but every chat fails with `http2 request did not get a response`, your network, such as a VPN or a TLS-inspecting proxy, may be blocking HTTP/2. Set `AWS_BEDROCK_FORCE_HTTP1=1` in the environment Nod starts from to send Bedrock requests over HTTP/1.1 instead. For the desktop app on macOS, run `launchctl setenv AWS_BEDROCK_FORCE_HTTP1 1`, then quit and reopen Nod. The setting lasts until you restart the Mac. On Windows, run `setx AWS_BEDROCK_FORCE_HTTP1 1`, then sign out and back in so Nod starts with it.
+If the model list loads but every chat fails with `http2 request did not get a response`, your network, such as a VPN or a TLS-inspecting proxy, may be blocking HTTP/2. Set `AWS_BEDROCK_FORCE_HTTP1=1` in the environment Lume starts from to send Bedrock requests over HTTP/1.1 instead. For the desktop app on macOS, run `launchctl setenv AWS_BEDROCK_FORCE_HTTP1 1`, then quit and reopen Lume. The setting lasts until you restart the Mac. On Windows, run `setx AWS_BEDROCK_FORCE_HTTP1 1`, then sign out and back in so Lume starts with it.
 
 </TabItem>
 <TabItem label="Google Vertex AI">
@@ -204,13 +204,13 @@ If the model list loads but every chat fails with `http2 request did not get a r
 <Steps>
 
 1. In the Google Cloud console, create an API key for Vertex AI: an express mode key, or a standard key bound to a service account with Vertex AI access in a project with billing.
-2. In Nod, choose **Google Vertex AI** from the provider list.
+2. In Lume, choose **Google Vertex AI** from the provider list.
 3. Paste the key into **API key**, then select **Save key** or **Connect**.
 4. Choose a model.
 
 </Steps>
 
-Nod checks the key with a free token count and lists the Gemini models on Vertex AI. Requests go to Vertex AI's global endpoint. Google recommends service accounts over API keys for production, but Nod doesn't support service account key files yet.
+Lume checks the key with a free token count and lists the Gemini models on Vertex AI. Requests go to Vertex AI's global endpoint. Google recommends service accounts over API keys for production, but Lume doesn't support service account key files yet.
 
 </TabItem>
 <TabItem label="Azure OpenAI">
@@ -218,15 +218,15 @@ Nod checks the key with a free token count and lists the Gemini models on Vertex
 <Steps>
 
 1. In Azure AI Foundry, open your model deployment and copy its endpoint, deployment name and key.
-2. In Nod, choose **Azure OpenAI** from the provider list.
-3. Enter the **Endpoint**, such as `https://your-resource.openai.azure.com`, and the **Deployment name**. If the deployment has its model's name, Nod fills in **Model**. Otherwise, choose the model the deployment runs.
+2. In Lume, choose **Azure OpenAI** from the provider list.
+3. Enter the **Endpoint**, such as `https://your-resource.openai.azure.com`, and the **Deployment name**. If the deployment has its model's name, Lume fills in **Model**. Otherwise, choose the model the deployment runs.
 4. Paste the key into **API key**, then select **Save key** or **Connect**.
 
 </Steps>
 
-Nod uses Azure's v1 API at that endpoint and sends the key only there. The endpoint needs HTTPS, unless it uses a loopback address on Nod's server. An address that ends at the resource or at `/openai` gets `/openai/v1` added. Any other path, such as an API gateway, is used as you enter it.
+Lume uses Azure's v1 API at that endpoint and sends the key only there. The endpoint needs HTTPS, unless it uses a loopback address on Lume's server. An address that ends at the resource or at `/openai` gets `/openai/v1` added. Any other path, such as an API gateway, is used as you enter it.
 
-Each deployment is one connection with one model. Add another connection for each deployment you want to use. The model you choose sets the context size and the prices Nod counts toward your [spending](/use/spending/). Microsoft Entra ID sign-in isn't supported.
+Each deployment is one connection with one model. Add another connection for each deployment you want to use. The model you choose sets the context size and the prices Lume counts toward your [spending](/use/spending/). Microsoft Entra ID sign-in isn't supported.
 
 </TabItem>
 <TabItem label="OpenAI-compatible">
@@ -234,7 +234,7 @@ Each deployment is one connection with one model. Add another connection for eac
 <Steps>
 
 1. Choose **OpenAI-compatible** from the provider list.
-2. Check the **Server address**. Nod fills in Ollama's address, `http://localhost:11434/v1`. Add an **API key** only if the server needs one.
+2. Check the **Server address**. Lume fills in Ollama's address, `http://localhost:11434/v1`. Add an **API key** only if the server needs one.
 3. Select **Connect**.
 
 </Steps>
@@ -252,60 +252,60 @@ OpenRouter and Hostinger AI Router models show input and output token prices bes
 
 You can connect several accounts of one service, such as two ChatGPT accounts or a personal and a work API key. A ChatGPT connection shows the account's email. A key connection, including one an OpenRouter sign-in created, shows only the last four characters of a key longer than four characters. Shorter keys stay hidden. The model never sees this display value. Signing in again with an account you already connected, or adding the same key or server address to the same service again, updates that connection instead of adding another.
 
-If your selected connection is removed or needs reconnecting, the next connection you add or reconnect in **Models** becomes your model. If only your model disappears from a working connection, Nod keeps your choice and asks you to choose another. Nod doesn't switch by itself after a failed request.
+If your selected connection is removed or needs reconnecting, the next connection you add or reconnect in **Models** becomes your model. If only your model disappears from a working connection, Lume keeps your choice and asks you to choose another. Lume doesn't switch by itself after a failed request.
 
 | To                        | Do this                                                                                                      |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Switch model              | Open **Settings → Models**, then pick a model for chat, schedules or work Nod starts on its own.             |
+| Switch model              | Open **Settings → Models**, then pick a model for chat, schedules or work Lume starts on its own.             |
 | Load a missing model list | Select **Manage** beside the provider, then **Load models** or **Try again**.                                |
 | Fix a broken connection   | Open **Manage** and **Reconnect** a sign-in, or add the key or server details again.                         |
 | Remove a connection       | Open **Manage** and select **Remove connection** beside the account. If it was selected, choose a new model. |
 
 ## Models for each kind of work
 
-Nod uses your model when you talk to it, in the app, Telegram and WhatsApp, and for tasks you start unless you give one its own model. Schedules, and work Nod starts on its own, such as checking your apps and the tasks it starts from them, can each use another model. In **Settings > Models**, select the model after **Schedules use** or **Work Nod starts on its own uses**:
+Lume uses your model when you talk to it, in the app, Telegram and WhatsApp, and for tasks you start unless you give one its own model. Schedules, and work Lume starts on its own, such as checking your apps and the tasks it starts from them, can each use another model. In **Settings > Models**, select the model after **Schedules use** or **Work Lume starts on its own uses**:
 
 - **The same model** uses your model.
-- **The light model** uses the smaller model on your model's connection, such as Claude Haiku 5.5 or GPT-6 Luna, when it costs no more than your model. Without one, Nod uses your model.
+- **The light model** uses the smaller model on your model's connection, such as Claude Haiku 5.5 or GPT-6 Luna, when it costs no more than your model. Without one, Lume uses your model.
 - Any connected text model.
 
-A lighter model costs much less, but in Nod's evals it read less and flagged fewer time-sensitive things for you than your main model.
+A lighter model costs much less, but in Lume's evals it read less and flagged fewer time-sensitive things for you than your main model.
 
 A schedule or task can have its own model too: in **Scheduled**, select the model on a schedule's row, or open a task and select **Change** beside **Model**. **Settings > Models** lists the ones that differ from their default. When that work has priced usage in the last 30 days, each list shows what it cost, repriced on each model; otherwise it shows each model's token prices. Different models use different numbers of tokens for the same work, so the price is an estimate.
 
-You can also tell Nod, for example "Run my schedules on the light model" or "Use Opus for the weekly report", in Nod, Telegram or WhatsApp. Nod replies with the cost change.
+You can also tell Lume, for example "Run my schedules on the light model" or "Use Opus for the weekly report", in Lume, Telegram or WhatsApp. Lume replies with the cost change.
 
-A change applies from the next turn; work that's already running keeps its model until then. Checking what Nod may do, writing the questions it asks you and reading your answers always use your model. If a model you chose for some work is no longer available, that work fails with the reason instead of switching models, and **Settings > Models** shows it as unavailable so you can choose another. Removing a connection returns the work that used it to its default: the model for its kind of work, else your model. An audio model's **Text support** label names its companion from the same connection. Requests without recordings use that companion; follow-ups that still include recordings use the audio model. Both use the smaller context and output limits of the pair. Your saved model choice stays unchanged.
+A change applies from the next turn; work that's already running keeps its model until then. Checking what Lume may do, writing the questions it asks you and reading your answers always use your model. If a model you chose for some work is no longer available, that work fails with the reason instead of switching models, and **Settings > Models** shows it as unavailable so you can choose another. Removing a connection returns the work that used it to its default: the model for its kind of work, else your model. An audio model's **Text support** label names its companion from the same connection. Requests without recordings use that companion; follow-ups that still include recordings use the audio model. Both use the smaller context and output limits of the pair. Your saved model choice stays unchanged.
 
-Without [backup models](#backup-models), a failed model request doesn't move to another connection; the notice above the chat box offers one when you have it. Nod retries a temporary provider error up to three times, waiting 4, 8 and 16 seconds, or once when you have backups. Temporary errors include an overload, a rate limit, and, for hosted providers, a request that gets no response within 90 seconds of being sent, cache warming included. Requests to a model server you run have no such limit, because local models can take minutes to start answering.
+Without [backup models](#backup-models), a failed model request doesn't move to another connection; the notice above the chat box offers one when you have it. Lume retries a temporary provider error up to three times, waiting 4, 8 and 16 seconds, or once when you have backups. Temporary errors include an overload, a rate limit, and, for hosted providers, a request that gets no response within 90 seconds of being sent, cache warming included. Requests to a model server you run have no such limit, because local models can take minutes to start answering.
 
-Background work, such as memory upkeep, uses a smaller model from the same connection when it has one, such as `gpt-6-luna` or `claude-haiku-5-5`. Otherwise it uses your model or, for an audio model, its text companion. The short line about your request in the app's chat status line uses only that smaller model. Without one, or without a known price for it, Nod skips the line. Background work and checks use the lightest reasoning their model offers: off, minimal, low or medium in that order, or the model's first effort level if it offers none of these.
+Background work, such as memory upkeep, uses a smaller model from the same connection when it has one, such as `gpt-6-luna` or `claude-haiku-5-5`. Otherwise it uses your model or, for an audio model, its text companion. The short line about your request in the app's chat status line uses only that smaller model. Without one, or without a known price for it, Lume skips the line. Background work and checks use the lightest reasoning their model offers: off, minimal, low or medium in that order, or the model's first effort level if it offers none of these.
 
 ## Backup models
 
-Chat, tasks, schedules and work Nod starts on its own can continue on up to three backup models when their model can't answer. In **Settings > Models**, the sentence **If it's busy or unavailable, Nod tries …** lists them. Select a backup to replace it or choose **No backup** to remove it, and select **Add a backup model** to add one. The list starts empty, and Nod never adds a backup on its own, so your conversations only reach providers you chose.
+Chat, tasks, schedules and work Lume starts on its own can continue on up to three backup models when their model can't answer. In **Settings > Models**, the sentence **If it's busy or unavailable, Lume tries …** lists them. Select a backup to replace it or choose **No backup** to remove it, and select **Add a backup model** to add one. The list starts empty, and Lume never adds a backup on its own, so your conversations only reach providers you chose.
 
-When a request fails before the model starts answering, it continues on the next backup. An error Nod retries on its own, such as an overload, a rate limit or a timeout, moves on after one retry. An error the provider returns before it starts answering, such as a used-up quota or an invalid request, moves on at once. A refusal from the model and a conversation too long for your model, which Nod compacts as usual, don't move, and your **Stop** ends the turn. A backup that can't read the conversation's images or hold all of it is skipped, and so is a paused one in automatic work. When your model's connection needs attention, for example after a rejected key, Nod asks you to fix it rather than switching.
+When a request fails before the model starts answering, it continues on the next backup. An error Lume retries on its own, such as an overload, a rate limit or a timeout, moves on after one retry. An error the provider returns before it starts answering, such as a used-up quota or an invalid request, moves on at once. A refusal from the model and a conversation too long for your model, which Lume compacts as usual, don't move, and your **Stop** ends the turn. A backup that can't read the conversation's images or hold all of it is skipped, and so is a paused one in automatic work. When your model's connection needs attention, for example after a rejected key, Lume asks you to fix it rather than switching.
 
 The rest of the turn, including its helpers, continues on the backup, and the next turn starts on your model again. The status line names the backup that took over, such as "Gemini 3.8 Flash failed, so this used GPT-6 Luna". Usage shows each attempt with the model that ran and its cost, and backups count toward the same check-in and monthly limit. A backup billed through a plan counts at its API price estimate. When every model fails, the error names each one and the provider's reason. Audio requests that include a recording stay on the audio model. Recalling memory for your message uses the same backups and moves on after one failed request. Checks, such as the action checker, and other memory upkeep keep their own model.
 
-A backup that is the model a kind of work already uses is skipped for that work. **Settings > Models** marks a backup that is your chat model; it can still stand in for schedules or work Nod starts on its own when they use another model.
+A backup that is the model a kind of work already uses is skipped for that work. **Settings > Models** marks a backup that is your chat model; it can still stand in for schedules or work Lume starts on its own when they use another model.
 
 ## Models with a small context window
 
-For a context window below 65,536 tokens, Nod uses short instructions and loads one detailed tool at a time. The `apps` tool for connected apps and the `send_message` tool for delivering results stay available; MCP server tools load when needed. It reads guides, saved memory and older messages when needed. Large tool results stay in workspace files, with a short preview in the conversation.
+For a context window below 65,536 tokens, Lume uses short instructions and loads one detailed tool at a time. The `apps` tool for connected apps and the `send_message` tool for delivering results stay available; MCP server tools load when needed. It reads guides, saved memory and older messages when needed. Large tool results stay in workspace files, with a short preview in the conversation.
 
-Nod limits reply size and asks Pi to start history compaction earlier. Pi handles context limits from the provider and can summarize older work before continuing. Large images, tool schemas or a request that cannot be summarized can still need a larger window. A failure keeps the provider's or compaction's specific reason.
+Lume limits reply size and asks Pi to start history compaction earlier. Pi handles context limits from the provider and can summarize older work before continuing. Large images, tool schemas or a request that cannot be summarized can still need a larger window. A failure keeps the provider's or compaction's specific reason.
 
-Pi also manages saved context when you switch models. The full chat stays saved, and Nod can search earlier details. If the request or its summary cannot fit the new model, choose a model with more context or shorten the request.
+Pi also manages saved context when you switch models. The full chat stays saved, and Lume can search earlier details. If the request or its summary cannot fit the new model, choose a model with more context or shorten the request.
 
-The same server checks still decide app actions, sign-ins and payments. A smaller context window does not change those checks. Model ability still affects whether Nod can complete a task.
+The same server checks still decide app actions, sign-ins and payments. A smaller context window does not change those checks. Model ability still affects whether Lume can complete a task.
 
 To compare what each model declares with how it scores on computer use, tool selection and coding, see [Measure model capabilities](/contribute/evals/#measure-model-capabilities).
 
 ## Decision checks
 
-Nod can use a decision model to check action permission, read confirmation replies, and check emails that give account access. Your selected text model writes most confirmation questions and button labels in your conversation language. For permanent Gmail deletion, Nod writes a fixed question and button label from verified target details in English, regardless of your conversation language, without a wording-model request. You can answer in any language. Nod selects each checker before its request. A failed check never switches models.
+Lume can use a decision model to check action permission, read confirmation replies, and check emails that give account access. Your selected text model writes most confirmation questions and button labels in your conversation language. For permanent Gmail deletion, Lume writes a fixed question and button label from verified target details in English, regardless of your conversation language, without a wording-model request. You can answer in any language. Lume selects each checker before its request. A failed check never switches models.
 
 ### Select the action checker
 
@@ -317,9 +317,9 @@ Set `NOD_TRUST_MODEL` in the server configuration, then [apply the change](/depl
 | `llm`      | A small LLM.                                                              |
 | `decision` | The first available decision model, or a small LLM.                       |
 
-For an audio model, `selected` uses the same-connection text companion shown under **Text support**. The small LLM comes from your selected connection when it offers a known small model. Otherwise, Nod chooses a known small model from another connected service. It chooses before making a request. If no small model is available, the check cannot authorize an action. It never replaces the small checker with your larger chat model.
+For an audio model, `selected` uses the same-connection text companion shown under **Text support**. The small LLM comes from your selected connection when it offers a known small model. Otherwise, Lume chooses a known small model from another connected service. It chooses before making a request. If no small model is available, the check cannot authorize an action. It never replaces the small checker with your larger chat model.
 
-The small checker can have API costs. A free OpenRouter selection does not start a paid small checker. If no checker is available, Nod cannot approve an action. Check model charges in Usage.
+The small checker can have API costs. A free OpenRouter selection does not start a paid small checker. If no checker is available, Lume cannot approve an action. Check model charges in Usage.
 
 Decision mode selects the first available option in this order:
 
@@ -329,25 +329,25 @@ Decision mode selects the first available option in this order:
 4. OpenAI Decisions with an OpenAI API key, or through OpenRouter.
 5. The same small LLM as `llm` mode, when none of these decision models is available.
 
-These keys can come from a connection other than your chat model. ChatGPT subscription credentials never go to a decision service. Nod uses OpenRouter's decision-model list for your key, which applies your provider, privacy and access settings. This list is cached for five minutes. A failed lookup blocks the check. Nod keeps one provider for all steps of each check. A failed or uncertain decision never switches the checker to an LLM.
+These keys can come from a connection other than your chat model. ChatGPT subscription credentials never go to a decision service. Lume uses OpenRouter's decision-model list for your key, which applies your provider, privacy and access settings. This list is cached for five minutes. A failed lookup blocks the check. Lume keeps one provider for all steps of each check. A failed or uncertain decision never switches the checker to an LLM.
 
 ```sh title=".env"
 NOD_TRUST_MODEL=decision
 ```
 
-There is no separate decision-model setting. Nod selects the model. The confirmation writer and wording check receive the proposed action and arguments, available target details and task or schedule context, and page-visible text for browser confirmations. Nod redacts known secrets and private links first. The action and reply classifiers still use the selected trust mode.
+There is no separate decision-model setting. Lume selects the model. The confirmation writer and wording check receive the proposed action and arguments, available target details and task or schedule context, and page-visible text for browser confirmations. Lume redacts known secrets and private links first. The action and reply classifiers still use the selected trust mode.
 
 The gate receives the complete action, owner messages and rules. It receives no tool results or page text. It must preserve exact targets and terms. The server obtains a permission quote from the selected owner source and checks it against the original words. Choosing a source cannot authorize an action by itself.
 
 Jev classifies the full action, then checks the selected owner words in a separate request without action data. A fixed local classifier combines those probabilities. This uses no LLM in decision mode. Reads and private work get a separate effect check, including each declared nested operation.
 
-The server adds calendar facts for month ends, leap days, time zones, and local scheduled-run times. Jev selects the relevant time fields and owner constraints. It also reads calendar dates inside scheduled messages. Code compares explicit clocks, weekdays and elapsed event lengths. These facts grant no permission. The original input stays unchanged. An action that changes Nod settings, signs in, opens a saved session, or uploads a file cannot use the private-preparation path.
+The server adds calendar facts for month ends, leap days, time zones, and local scheduled-run times. Jev selects the relevant time fields and owner constraints. It also reads calendar dates inside scheduled messages. Code compares explicit clocks, weekdays and elapsed event lengths. These facts grant no permission. The original input stays unchanged. An action that changes Lume settings, signs in, opens a saved session, or uploads a file cannot use the private-preparation path.
 
-A time zone in your words controls conversion. Otherwise, Nod uses your configured time zone, or UTC when none is set. An unresolved relative date requires confirmation.
+A time zone in your words controls conversion. Otherwise, Lume uses your configured time zone, or UTC when none is set. An unresolved relative date requires confirmation.
 
 Before code corrects a time comparison, Jev checks all your instructions for other time conditions. A deadline warning still blocks the action.
 
-A decision request must return every requested answer in a valid form. Missing answers, invalid probabilities and failures cannot authorize an action. A request that exceeds the provider limit fails the check. Nod never cuts your instructions to fit.
+A decision request must return every requested answer in a valid form. Missing answers, invalid probabilities and failures cannot authorize an action. A request that exceeds the provider limit fails the check. Lume never cuts your instructions to fit.
 
 Strict app reads and confirmation replies use their own checks. A Jev strict read needs both its read-only check and a separate effect check. Both must reach the Jev threshold of 0.8. The effect check rejects private drafts and each nested write. Other decision models use a read threshold of 0.99. These thresholds are model settings, not measured error rates. An uncertain strict read is skipped. An uncertain reply stays undecided. The reply check sees only your reply, never the action, question or conversation.
 
@@ -359,7 +359,7 @@ These checks decide action permission. They are not a general content safety fil
 
 Account-access email checks have separate connection rules in every mode. Without a decision service, email checks use the connection's smaller background model.
 
-Pick a capable checker if Nod acts for you. See the [trust check](/trust/approvals/) and [decision evals](/contribute/evals/#compare-decision-checks).
+Pick a capable checker if Lume acts for you. See the [trust check](/trust/approvals/) and [decision evals](/contribute/evals/#compare-decision-checks).
 
 | Current connection     | Account-access email checks                            |
 | ---------------------- | ------------------------------------------------------ |
@@ -371,7 +371,7 @@ These calls are billed through the connection that runs them. GPT Decisions is p
 
 In a source install or self-hosted server, set `TYPESAFE_API_KEY` in `.env` to use Jev directly (`jev-1.13.0`) for these checks. The key selects TypeSafe regardless of your chat connection. Remove it to use the connection rules above, then [apply the configuration change](/deploy/configuration/#how-settings-work). The key stays on the server and is not added to **Models**.
 
-If an email check fails, Nod keeps its subject and content private. The reason can say that the connection failed or the service returned an error. It can also say that Nod could not read or check the answer. It includes the HTTP status when one is available. If no specific cause is available, Nod says that the check failed. These details contain no email content or provider error body. A failed check cannot approve an action or use another provider. See [Approvals and the trust check](/trust/approvals/).
+If an email check fails, Lume keeps its subject and content private. The reason can say that the connection failed or the service returned an error. It can also say that Lume could not read or check the answer. It includes the HTTP status when one is available. If no specific cause is available, Lume says that the check failed. These details contain no email content or provider error body. A failed check cannot approve an action or use another provider. See [Approvals and the trust check](/trust/approvals/).
 
 :::note[Voice without another account]
 Open **Settings → Voice & audio**. Open **Voice** to compare samples, or choose **Automatic** to match voices to the conversation language. Provider connections and free voice downloads are in the same chooser. Use [free local voices, OpenRouter sign-in, or an ElevenLabs or OpenAI API key](/use/chat/#send-an-audio-message) without changing your connected chat model. OpenAI speech requires API access, separate from a ChatGPT plan.
@@ -439,7 +439,7 @@ Additional settings:
 | Cloudflare        | `CLOUDFLARE_ACCOUNT_ID`, the 32-character hexadecimal account ID. AI Gateway also requires `CLOUDFLARE_GATEWAY_ID`.                                             |
 | OpenAI-compatible | `OPENAI_COMPATIBLE_BASE_URL` and optional `OPENAI_COMPATIBLE_API_KEY`. Use `LLM_PROVIDER=compatible` for the initial choice.                                    |
 
-Set the cloud provider's required fields before starting Nod. A Cloudflare gateway ID has one to 64 lowercase letters, digits, or hyphens, starting with a letter or digit. Both Cloudflare connections use the same account ID from `.env`; connections saved in **Models** can use separate accounts and gateways.
+Set the cloud provider's required fields before starting Lume. A Cloudflare gateway ID has one to 64 lowercase letters, digits, or hyphens, starting with a letter or digit. Both Cloudflare connections use the same account ID from `.env`; connections saved in **Models** can use separate accounts and gateways.
 
 For Azure, leave `LLM_MODEL` empty to use the deployment's model, or set it to the same model ID as `AZURE_OPENAI_MODEL`. The deployment name defaults to that ID. The [Azure setup rules](#connect-a-service) for endpoints also apply to `.env`.
 
@@ -452,11 +452,11 @@ Regional providers use separate key variables so one region's key isn't automati
 
 ## Where your keys go
 
-The Nod server adds your key to each model request. The key never enters the workspace, Nod's browser or the model's context.
+The Lume server adds your key to each model request. The key never enters the workspace, Lume's browser or the model's context.
 
 ```mermaid
 flowchart LR
-  you([You]):::accent --> server[Nod server]
+  you([You]):::accent --> server[Lume server]
   store[(Encrypted<br/>key store)]:::muted -- key --> server
   server -- request + key --> provider[Model provider]:::accent
   provider -- reply --> server
@@ -465,11 +465,11 @@ flowchart LR
   server -. no key .-> sandbox
 ```
 
-- Nod encrypts saved keys and sign-ins with the Vault key. macOS uses Keychain, the Windows app uses Windows DPAPI, and the Linux Flatpak uses Secret Service. Linux source installs use a private file. The self-hosting stack generates `NOD_VAULT_KEY` in its private `.env`. See [Vault configuration](/deploy/configuration/#vault).
-- Nod checks credential storage before starting a connection. If storage is unavailable, check the Vault configuration, permissions and database connection, then try again.
+- Lume encrypts saved keys and sign-ins with the Vault key. macOS uses Keychain, the Windows app uses Windows DPAPI, and the Linux Flatpak uses Secret Service. Linux source installs use a private file. The self-hosting stack generates `NOD_VAULT_KEY` in its private `.env`. See [Vault configuration](/deploy/configuration/#vault).
+- Lume checks credential storage before starting a connection. If storage is unavailable, check the Vault configuration, permissions and database connection, then try again.
 - Keys from `.env` stay in server memory and aren't copied into the database.
 - Each key goes only to its own service: Amazon Bedrock in the Region you entered, Google Vertex AI, the Azure OpenAI endpoint you entered, or the OpenAI-compatible server address you entered.
-- Your browser doesn't store the key, and Nod removes it from provider errors.
+- Your browser doesn't store the key, and Lume removes it from provider errors.
 
 ## Related resources
 
@@ -482,4 +482,4 @@ flowchart LR
 
 ## Images with a text model
 
-If your selected model cannot read images, Nod looks for an image model in your connected services. It checks your selected connection first, then your other connected services. When one is available, it receives your current request and the images. Your selected chat model receives its description and stays selected. This image request uses that service's credentials and counts toward your spending limits. If no image model is available, the files stay in the workspace. See [Files and voice messages](/use/channels/#files-and-voice-messages).
+If your selected model cannot read images, Lume looks for an image model in your connected services. It checks your selected connection first, then your other connected services. When one is available, it receives your current request and the images. Your selected chat model receives its description and stays selected. This image request uses that service's credentials and counts toward your spending limits. If no image model is available, the files stay in the workspace. See [Files and voice messages](/use/channels/#files-and-voice-messages).

@@ -105,7 +105,7 @@ export function FeedbackLauncher({
           >
             <div className="feedback-discovery-heading">
               <BrandMark small />
-              <h2 id={title}>Help shape Nod</h2>
+              <h2 id={title}>Help shape Lume</h2>
             </div>
             <p id={description}>
               Tell us what’s working, what went wrong, or what you’d like to see. We read every

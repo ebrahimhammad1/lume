@@ -12,7 +12,7 @@ assert.equal(process.arch, 'x64');
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 const application = resolve(process.argv[2]);
 const engine = join(application, 'resources/engine');
-const executable = join(application, 'nod.exe');
+const executable = join(application, 'lume.exe');
 const temporary = await mkdtemp(join(tmpdir(), 'nod-engine-smoke-'));
 const environment = {
   ...process.env,

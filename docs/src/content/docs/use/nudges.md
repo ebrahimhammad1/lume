@@ -1,21 +1,21 @@
 ---
 title: Nudges
-description: How Nod messages you about work it prepared on its own, and how you answer in your own words.
+description: How Lume messages you about work it prepared on its own, and how you answer in your own words.
 sidebar:
   order: 4
 ---
 
-Nod prepares useful work from your connected sources on its own and messages you when it's worth an interruption. That message is a nudge: what changed, what's ready and, when there's a next step, one short question that offers it, such as "Want me to send it?". The first nudge about a kind of thing also says, once, that Nod will keep flagging things like it. You answer in words, in Nod, Telegram or WhatsApp.
+Lume prepares useful work from your connected sources on its own and messages you when it's worth an interruption. That message is a nudge: what changed, what's ready and, when there's a next step, one short question that offers it, such as "Want me to send it?". The first nudge about a kind of thing also says, once, that Lume will keep flagging things like it. You answer in words, in Lume, Telegram or WhatsApp.
 
 Turn on **Automatic preparation** in **Settings → Notifications**. New profiles start with it off. Existing choices stay as saved.
 
-Nod first checks for a concrete open need, such as an unanswered request, a commitment, a problem, financial risk or recoverable payment that affects you, or work you asked it to watch. Ideas, backlog entries and routine updates alone start no plan, draft or task, even in private. Nod can still use a model to check for an open need. A possible improvement or missing detail does not make the idea urgent. Saving an idea does not ask Nod to develop it.
+Lume first checks for a concrete open need, such as an unanswered request, a commitment, a problem, financial risk or recoverable payment that affects you, or work you asked it to watch. Ideas, backlog entries and routine updates alone start no plan, draft or task, even in private. Lume can still use a model to check for an open need. A possible improvement or missing detail does not make the idea urgent. Saving an idea does not ask Lume to develop it.
 
 ## What a nudge looks like
 
 > Your Juniper Tools statement lists an unused EUR 480 credit. I drafted an enquiry to use it or get a refund. Want to see it?
 
-The full draft waits with Nod until you ask for it:
+The full draft waits with Lume until you ask for it:
 
 ```text
 Subject: Unused credit CM-731 for invoice INV-3842
@@ -33,34 +33,34 @@ Thank you,
 Alex
 ```
 
-Nod also tells you what it couldn't confirm, here the current balance and the supplier's terms. The draft never claims a refund right or a payment that hasn't happened.
+Lume also tells you what it couldn't confirm, here the current balance and the supplier's terms. The draft never claims a refund right or a payment that hasn't happened.
 
 ## Answer in your own words
 
-Reply to the nudge, or just mention it. Nod finds the matching draft.
+Reply to the nudge, or just mention it. Lume finds the matching draft.
 
 | You say              | What happens                                                                 |
 | -------------------- | ---------------------------------------------------------------------------- |
-| "Show me"            | Nod shows the full draft in chat, with what still needs checking.            |
-| "Send it"            | Nod starts normal work. The trust check decides whether your words cover it. |
-| "Remind me tonight"  | Nod snoozes it until then.                                                   |
-| "Done, I handled it" | Nod closes it.                                                               |
-| "Not interested"     | Nod dismisses it. It comes back only if something really changes.            |
-| "That wasn't useful" | Nod keeps the feedback for later choices. It doesn't close the nudge.        |
+| "Show me"            | Lume shows the full draft in chat, with what still needs checking.            |
+| "Send it"            | Lume starts normal work. The trust check decides whether your words cover it. |
+| "Remind me tonight"  | Lume snoozes it until then.                                                   |
+| "Done, I handled it" | Lume closes it.                                                               |
+| "Not interested"     | Lume dismisses it. It comes back only if something really changes.            |
+| "That wasn't useful" | Lume keeps the feedback for later choices. It doesn't close the nudge.        |
 
-Only your own messages can snooze, close or dismiss a nudge. If you don't answer, Nod doesn't remind you or get louder, and silence doesn't count as feedback.
+Only your own messages can snooze, close or dismiss a nudge. If you don't answer, Lume doesn't remind you or get louder, and silence doesn't count as feedback.
 
-## When Nod nudges you
+## When Lume nudges you
 
-Nod saves useful work privately first and messages you only when it's worth an interruption. There's no daily count. Each matter nudges you once, however often its source repeats, and again only if something really changes. During quiet hours, nudges and due saved matters wait. A known high-impact matter with strong evidence and a deadline before quiet hours end can still get a check and a nudge. New routine preparation and its email checks wait too. An assessment already in progress can finish. Changes collect for batches of up to 10 sources when quiet hours end. Nod does not assess new changes during that wait. Set them in **Settings → Notifications**, or tell Nod.
+Lume saves useful work privately first and messages you only when it's worth an interruption. There's no daily count. Each matter nudges you once, however often its source repeats, and again only if something really changes. During quiet hours, nudges and due saved matters wait. A known high-impact matter with strong evidence and a deadline before quiet hours end can still get a check and a nudge. New routine preparation and its email checks wait too. An assessment already in progress can finish. Changes collect for batches of up to 10 sources when quiet hours end. Lume does not assess new changes during that wait. Set them in **Settings → Notifications**, or tell Lume.
 
-Tell Nod "Fewer of these" and it uses that next time. To stop preparation itself, tell Nod "Pause preparation", and "Resume preparation" to turn it back on. Pausing also stops the email checks on new Gmail mail and the planned checks of tasks Nod started; schedules and tasks you started keep running. Preparation runs when a source changes or a saved matter is due, and its cost counts toward your monthly limit in **Usage**, like everything else Nod does.
+Tell Lume "Fewer of these" and it uses that next time. To stop preparation itself, tell Lume "Pause preparation", and "Resume preparation" to turn it back on. Pausing also stops the email checks on new Gmail mail and the planned checks of tasks Lume started; schedules and tasks you started keep running. Preparation runs when a source changes or a saved matter is due, and its cost counts toward your monthly limit in **Usage**, like everything else Lume does.
 
-## What Nod reads
+## What Lume reads
 
-Gmail is checked for new mail every 15 minutes. Your primary Google Calendar is checked for changes every 30 minutes. These change checks need no model. Saved work has its own change token. Other apps, including MCP and HTTP connections, need an app event to start preparation. They have no periodic model check. You can still ask Nod to read them in chat or in a schedule.
+Gmail is checked for new mail every 15 minutes. Your primary Google Calendar is checked for changes every 30 minutes. These change checks need no model. Saved work has its own change token. Other apps, including MCP and HTTP connections, need an app event to start preparation. They have no periodic model check. You can still ask Lume to read them in chat or in a schedule.
 
-One small model can skip clearly routine changes across the whole batch. Possible needs and uncertain cases reach the model for work Nod starts on its own. There is no model assessment for each record. A failed or partial check leaves the source state unknown.
+One small model can skip clearly routine changes across the whole batch. Possible needs and uncertain cases reach the model for work Lume starts on its own. There is no model assessment for each record. A failed or partial check leaves the source state unknown.
 
 Automatic preparation has a $5 monthly allowance by default. This covers its source reviews, email privacy checks, observer, and tasks. Change it in **Usage**. See [Automatic preparation allowance](/use/spending/#automatic-preparation-allowance).
 

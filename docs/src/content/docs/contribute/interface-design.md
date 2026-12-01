@@ -1,13 +1,13 @@
 ---
 title: Interface design
-description: The colors, type, spacing and icons Nod's interface uses, the rules that keep it simple, and how to check a UI change.
+description: The colors, type, spacing and icons Lume's interface uses, the rules that keep it simple, and how to check a UI change.
 sidebar:
   order: 7
 ---
 
-This page lists the design rules for Nod's web and desktop interface, and how to check a UI change before you open a pull request.
+This page lists the design rules for Lume's web and desktop interface, and how to check a UI change before you open a pull request.
 
-Nod follows the [n8n brand system](https://guidelines.n8n.design/): neutral gray surfaces, pink primary actions and clear text. Nod keeps its own symbol. It's a product mark, not a copy of the n8n logo.
+Lume follows the [n8n brand system](https://guidelines.n8n.design/): neutral gray surfaces, pink primary actions and clear text. Lume keeps its own symbol. It's a product mark, not a copy of the n8n logo.
 
 ## Keep it simple
 
@@ -94,7 +94,7 @@ Leave 8 px before a file preview that follows reply text or an action card in th
 
 Don't show a construction grid. Keep the existing reduced-motion behaviour. The brand guide doesn't define motion for product interfaces yet.
 
-The sidebar is 96 px wide when collapsed and 224 px when expanded. Keep its 44 px Nod mark and navigation icons the same size and position through the width transition. Chat message actions and composer controls share 32 px targets and 4 px gaps.
+The sidebar is 96 px wide when collapsed and 224 px when expanded. Keep its 44 px Lume mark and navigation icons the same size and position through the width transition. Chat message actions and composer controls share 32 px targets and 4 px gaps.
 
 The sidebar toggle sits at the middle of its divider. Its rounded panel outline has a wider sidebar pane when open and a narrow inset when closed. Keep a 44 × 44 px target around the 32 × 32 px circular face. Reveal it near the edge after 120 ms, wait 300 ms before hiding it, and keep it visible through the sidebar transition. Keyboard focus and touch keep it available; reduced motion removes the animation and delays.
 
@@ -136,7 +136,7 @@ Keep searchable selection in `SearchPicker`. Form popovers, editor tools, emoji 
 
 ## Check your change in the running app
 
-The test suite doesn't cover how the interface looks. Run Nod with synthetic data and look at the change yourself.
+The test suite doesn't cover how the interface looks. Run Lume with synthetic data and look at the change yourself.
 
 ```mermaid
 flowchart TD
@@ -155,7 +155,7 @@ flowchart TD
 
 ## Related resources
 
-- [Contribute to Nod](/contribute/)
+- [Contribute to Lume](/contribute/)
 - [Checks and tests](/contribute/checks-and-tests/)
 - [Pull requests](/contribute/pull-requests/)
 - [Write docs](/contribute/write-docs/)

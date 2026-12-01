@@ -495,7 +495,7 @@ export async function insertBugReportDraft(
   );
   return insertAssistantMessage(client, turn, text, [], streamId, undefined, {
     version: 1,
-    title: 'Bug report for the Nod team',
+    title: 'Bug report for the Lume team',
     sources: [],
     type: 'bug-report',
     draftId,
@@ -1495,7 +1495,7 @@ function modelRecoveryAdvice(text: string) {
   const oversized = oversizedRequestLimit(text);
   if (oversized)
     return oversized.requested - oversized.limit > 4000
-      ? `The provider reports a limit of ${oversized.limit.toLocaleString('en-US')} tokens per minute for this connection, and this request needs ${oversized.requested.toLocaleString('en-US')}. Nod's own instructions and tool definitions are part of every request, so even a short message exceeds it. Choose a model or connection with a higher limit.`
+      ? `The provider reports a limit of ${oversized.limit.toLocaleString('en-US')} tokens per minute for this connection, and this request needs ${oversized.requested.toLocaleString('en-US')}. Lume's own instructions and tool definitions are part of every request, so even a short message exceeds it. Choose a model or connection with a higher limit.`
       : 'Shorten the conversation or choose a model with a higher tokens-per-minute limit.';
   if (quota?.kind !== 'daily_quota') return '';
   const seconds = (quota.retryAfterMs ?? 0) / 1000;
@@ -1515,7 +1515,7 @@ function modelRecoveryAdvice(text: string) {
 
 const offlineCause =
   /\(transport cause: (ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ENETDOWN)\)\s*\[request phase: [^\]]*\]$/;
-const offlineHint = `Scheduled tasks run only while this computer is awake and online. To keep them running while it sleeps, [run Nod on a server](https://nod.n8n.io/docs/deploy/self-host/).`;
+const offlineHint = `Scheduled tasks run only while this computer is awake and online. To keep them running while it sleeps, [run Lume on a server](https://nod.n8n.io/docs/deploy/self-host/).`;
 
 function offlineFailure(error: unknown, provider: string | undefined) {
   if (
@@ -1528,7 +1528,7 @@ function offlineFailure(error: unknown, provider: string | undefined) {
   const name =
     (modelProviderNames as Record<string, string>)[provider ?? ''] ?? 'the model provider';
   return {
-    reason: `Nod couldn't reach ${name} because this computer had no internet connection`,
+    reason: `Lume couldn't reach ${name} because this computer had no internet connection`,
     code,
   };
 }
@@ -1687,7 +1687,7 @@ async function failTurn(
     typeof presented === 'string' && presented.trim()
       ? presented
       : error === interrupted
-        ? `I was interrupted before I finished${work ? ` “${work}”` : ''}. ${turn.outside_action ? 'Something I started outside Nod may not have finished, so check it before you ask me to continue.' : 'Nothing was sent, submitted or deleted since your last message. Reply to continue.'}`
+        ? `I was interrupted before I finished${work ? ` “${work}”` : ''}. ${turn.outside_action ? 'Something I started outside Lume may not have finished, so check it before you ask me to continue.' : 'Nothing was sent, submitted or deleted since your last message. Reply to continue.'}`
         : `I couldn't finish ${work ? `“${work}”` : 'this'}. ${error}${next && (work || failure !== 'offline') ? ` ${next}` : ''}`;
   const message =
     failure === 'model'
@@ -1720,7 +1720,7 @@ async function failTurn(
         client,
         ref,
         message.trim(),
-        'Nod stopped on an unexpected error while working on a request.',
+        'Lume stopped on an unexpected error while working on a request.',
         streamId,
       );
     else

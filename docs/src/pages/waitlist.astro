@@ -4,7 +4,7 @@ import { gtmSnippet } from '../gtm.mjs';
 
 const endpoint = 'https://internal.users.n8n.cloud/webhook/n8n-next/waitlist';
 const description =
-  "Nod is a personal assistant that does real-world work for you. It's open source, runs on the AI model you pick and is designed to check with you before anything high-stakes. Join the waitlist for early access.";
+  "Lume is a personal assistant that does real-world work for you. It's open source, runs on the AI model you pick and is designed to check with you before anything high-stakes. Join the waitlist for early access.";
 const favicon = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}favicon.svg`;
 ---
 
@@ -14,10 +14,10 @@ const favicon = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}favicon.svg`;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <script is:inline set:html={gtmSnippet} />
-    <title>Nod · Join the waitlist</title>
+    <title>Lume · Join the waitlist</title>
     <meta name="description" content={description} />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Nod · Join the waitlist" />
+    <meta property="og:title" content="Lume · Join the waitlist" />
     <meta property="og:description" content={description} />
     <meta name="twitter:card" content="summary" />
     <meta name="theme-color" content="#fafafa" />
@@ -29,13 +29,13 @@ const favicon = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}favicon.svg`;
   <header class="top">
     <span class="brand">
       <svg class="glyph" viewBox="0 0 32 32" aria-hidden="true"><circle class="ring" cx="16" cy="16" r="10"></circle><circle class="dot" cx="25" cy="6" r="4"></circle></svg>
-      Nod
+      Lume
       <span class="labs">n8n Labs</span>
     </span>
   </header>
 
   <main class="chat">
-    <div class="pane" id="pane" tabindex="0" aria-label="A conversation with Nod">
+    <div class="pane" id="pane" tabindex="0" aria-label="A conversation with Lume">
     <div class="log" id="log">
       <div class="row nod">
         <button class="avatar" id="avatar" type="button" aria-label="Replay the conversation">
@@ -44,7 +44,7 @@ const favicon = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}favicon.svg`;
         <div class="stack">
           <div class="reveal" data-step><div>
             <div class="bubble hello">
-              <h1><span class="wave" aria-hidden="true">👋</span>Hey, I'm Nod.</h1>
+              <h1><span class="wave" aria-hidden="true">👋</span>Hey, I'm Lume.</h1>
               <p>A personal assistant that does <strong>real-world work</strong> for you.</p>
             </div>
           </div></div>
@@ -68,7 +68,7 @@ const favicon = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}favicon.svg`;
         </div>
       </div>
       <div class="row me"><div class="stack">
-        <div class="reveal" data-step><div class="reacted"><p class="bubble me">But how can I trust you with my accounts?<span class="react" role="img" aria-label="Nod reacted with a check mark">✅</span></p></div></div>
+        <div class="reveal" data-step><div class="reacted"><p class="bubble me">But how can I trust you with my accounts?<span class="react" role="img" aria-label="Lume reacted with a check mark">✅</span></p></div></div>
       </div></div>
       <div class="row nod">
         <span class="avatar" aria-hidden="true"><svg class="glyph" viewBox="0 0 32 32"><circle class="ring" cx="16" cy="16" r="10"></circle><g class="orbit"><circle class="dot" cx="25" cy="6" r="4"></circle></g></svg></span>
@@ -121,9 +121,9 @@ const favicon = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}favicon.svg`;
           <svg id="go-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg>
         </button>
       </form>
-      <label class="consent" id="consent-row"><input type="checkbox" id="consent" name="consent" required><span id="consent-text">I consent to n8n GmbH emailing me about early access to Nod and about its other products, features and events. I can withdraw this consent at any time with effect for the future via the unsubscribe link in every email or at privacy@n8n.io. You can find additional information in our <a href="https://n8n.io/legal/privacy/" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
+      <label class="consent" id="consent-row"><input type="checkbox" id="consent" name="consent" required><span id="consent-text">I consent to n8n GmbH emailing me about early access to Lume and about its other products, features and events. I can withdraw this consent at any time with effect for the future via the unsubscribe link in every email or at privacy@n8n.io. You can find additional information in our <a href="https://n8n.io/legal/privacy/" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
       <p class="error" id="error" role="alert" hidden></p>
-      <p class="fine">Nod is an n8n Labs experiment and may or may not become a product. <a href="https://n8n.io/legal/nod-terms-of-use/" target="_blank" rel="noopener">Terms of Use</a> · <a href="https://n8n.io/legal/privacy/" target="_blank" rel="noopener">Privacy policy</a> · <a href="https://n8n.io/imprint/" target="_blank" rel="noopener">Imprint</a></p>
+      <p class="fine">Lume is an n8n Labs experiment and may or may not become a product. <a href="https://n8n.io/legal/nod-terms-of-use/" target="_blank" rel="noopener">Terms of Use</a> · <a href="https://n8n.io/legal/privacy/" target="_blank" rel="noopener">Privacy policy</a> · <a href="https://n8n.io/imprint/" target="_blank" rel="noopener">Imprint</a></p>
     </div>
   </main>
 </div>

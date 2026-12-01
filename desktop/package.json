@@ -1,12 +1,12 @@
 {
   "name": "nod-desktop",
-  "productName": "Nod",
+  "productName": "Lume",
   "version": "0.9.4",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "main": "main/main.mjs",
-  "description": "Nod, the open source personal agent from n8n",
+  "description": "Lume, a personal agent for your computer",
   "scripts": {
     "postinstall": "node scripts/patch-osx-sign.mjs",
     "start": "electron .",

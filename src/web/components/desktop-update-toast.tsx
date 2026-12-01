@@ -36,15 +36,15 @@ export function DesktopUpdateToast() {
   if (!status || (!failure && (!version || version === status.dismissedVersion))) return null;
   const title = failure
     ? {
-        checking: 'Nod could not check for updates',
-        preparing: 'Nod could not prepare the update',
-        downloading: 'Nod could not download the update',
-        restart: 'Nod could not restart to update',
+        checking: 'Lume could not check for updates',
+        preparing: 'Lume could not prepare the update',
+        downloading: 'Lume could not download the update',
+        restart: 'Lume could not restart to update',
       }[failure.phase]
-    : `Nod ${version} is ready`;
+    : `Lume ${version} is ready`;
 
   return (
-    <aside className="desktop-update-toast" role="status" aria-label="Nod update">
+    <aside className="desktop-update-toast" role="status" aria-label="Lume update">
       <span className="desktop-update-toast-icon" aria-hidden="true">
         <ArrowUp size={14} />
       </span>
@@ -53,11 +53,11 @@ export function DesktopUpdateToast() {
         {failure ? (
           <>
             <p role="alert">{failure.message}</p>
-            <p>You can keep using Nod.</p>
+            <p>You can keep using Lume.</p>
           </>
         ) : (
           <p>
-            Nod will update when you quit. You can also restart now.{' '}
+            Lume will update when you quit. You can also restart now.{' '}
             <a
               href={`https://github.com/n8n-io/nod/releases/tag/nod-v${encodeURIComponent(version)}`}
               target="_blank"
@@ -102,7 +102,7 @@ export function DesktopUpdateToast() {
                   );
                 }}
               >
-                Download Nod
+                Download Lume
               </a>
             </Button>
           )}

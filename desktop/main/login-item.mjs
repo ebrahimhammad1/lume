@@ -4,12 +4,12 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 const autostartEntry =
-  '[Desktop Entry]\nType=Application\nName=Nod\nExec=flatpak run io.n8n.Nod\nX-Flatpak=io.n8n.Nod\n';
+  '[Desktop Entry]\nType=Application\nName=Lume\nExec=flatpak run io.n8n.Lume\nX-Flatpak=io.n8n.Lume\n';
 const autostartPath = () =>
   join(
     process.env.HOST_XDG_CONFIG_HOME || join(homedir(), '.config'),
     'autostart',
-    'io.n8n.Nod.desktop',
+    'io.n8n.Lume.desktop',
   );
 
 export function opensAtLogin() {
@@ -27,7 +27,7 @@ export function opensAtLogin() {
 export function setOpenAtLogin(open) {
   if (process.platform !== 'linux') return app.setLoginItemSettings({ openAtLogin: open });
   if (!open) return rmSync(autostartPath(), { force: true });
-  if (process.env.FLATPAK_ID !== 'io.n8n.Nod') throw new Error('Open at login needs the Flatpak.');
+  if (process.env.FLATPAK_ID !== 'io.n8n.Lume') throw new Error('Open at login needs the Flatpak.');
   mkdirSync(dirname(autostartPath()), { recursive: true });
   writeFileSync(autostartPath(), autostartEntry);
 }

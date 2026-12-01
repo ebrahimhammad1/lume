@@ -1269,9 +1269,9 @@ async function initializeApplication(
             ? `the task "${await tasks.modelTask(id)}"`
             : 'the task being started'
           : {
-              chat: 'when the owner talks to Nod',
+              chat: 'when the owner talks to Lume',
               schedules: 'schedules without their own model',
-              background: 'work Nod starts on its own',
+              background: 'work Lume starts on its own',
             }[scope];
     return {
       service: modelSource(connection),
@@ -1723,7 +1723,7 @@ async function initializeApplication(
                             .catch((error: unknown) => {
                               throw Object.assign(
                                 new Error(
-                                  `Nod could not check the selected Gmail account for deletion: ${safeIntegrationFailure(error)}`,
+                                  `Lume could not check the selected Gmail account for deletion: ${safeIntegrationFailure(error)}`,
                                 ),
                                 { notRun: true },
                               );
@@ -1766,7 +1766,7 @@ async function initializeApplication(
                               .catch((error: unknown) => {
                                 throw Object.assign(
                                   new Error(
-                                    `Nod could not recheck permission to read the Gmail draft before deletion: ${safeIntegrationFailure(error)}`,
+                                    `Lume could not recheck permission to read the Gmail draft before deletion: ${safeIntegrationFailure(error)}`,
                                   ),
                                   { notRun: true },
                                 );
@@ -1774,7 +1774,7 @@ async function initializeApplication(
                             if (readVerdict.confirm)
                               throw Object.assign(
                                 new Error(
-                                  'Nod could not authorize a fresh Gmail draft read before deletion.',
+                                  'Lume could not authorize a fresh Gmail draft read before deletion.',
                                 ),
                                 { notRun: true },
                               );
@@ -1791,7 +1791,7 @@ async function initializeApplication(
                               .catch((error: unknown) => {
                                 throw Object.assign(
                                   new Error(
-                                    `Nod could not recheck the Gmail draft before deletion: ${safeIntegrationFailure(error)}`,
+                                    `Lume could not recheck the Gmail draft before deletion: ${safeIntegrationFailure(error)}`,
                                   ),
                                   { notRun: true },
                                 );
@@ -1801,7 +1801,7 @@ async function initializeApplication(
                               .catch((error: unknown) => {
                                 throw Object.assign(
                                   new Error(
-                                    `Nod could not record the Gmail draft read before deletion: ${safeIntegrationFailure(error)}`,
+                                    `Lume could not record the Gmail draft read before deletion: ${safeIntegrationFailure(error)}`,
                                   ),
                                   { notRun: true },
                                 );
@@ -1810,7 +1810,7 @@ async function initializeApplication(
                             if (!currentTarget)
                               throw Object.assign(
                                 new Error(
-                                  'Nod could not verify the Gmail draft before deletion. Ask again before deleting it.',
+                                  'Lume could not verify the Gmail draft before deletion. Ask again before deleting it.',
                                 ),
                                 { notRun: true },
                               );
@@ -2304,7 +2304,7 @@ async function initializeApplication(
       typeof calendarId !== 'string' ||
       !calendarId.trim()
     )
-      throw new Error('Nod cannot identify the Calendar event proposed for change.');
+      throw new Error('Lume cannot identify the Calendar event proposed for change.');
     const readAction = 'GOOGLECALENDAR_EVENTS_GET';
     const readArgs = {
       connectionId: args.connectionId,
@@ -2317,8 +2317,8 @@ async function initializeApplication(
     if (verdict.confirm)
       throw new Error(
         verdict.reason === 'rule'
-          ? 'Your rules require confirmation before reading this Calendar event, so Nod did not identify it or propose a change.'
-          : 'Nod could not authorize the Calendar read needed to identify this event, so it did not propose a change.',
+          ? 'Your rules require confirmation before reading this Calendar event, so Lume did not identify it or propose a change.'
+          : 'Lume could not authorize the Calendar read needed to identify this event, so it did not propose a change.',
       );
     let observed: unknown;
     try {
@@ -2334,15 +2334,15 @@ async function initializeApplication(
     } catch (error) {
       signal?.throwIfAborted();
       throw new Error(
-        `The Calendar event read failed: ${safeIntegrationFailure(error)} Nod did not change the event.`,
+        `The Calendar event read failed: ${safeIntegrationFailure(error)} Lume did not change the event.`,
       );
     }
     if ((await integrations.binding(String(args.connectionId ?? ''))) !== binding)
-      throw new Error('The selected Calendar account changed while Nod read the event.');
+      throw new Error('The selected Calendar account changed while Lume read the event.');
     const target = calendarEventTarget(observed, eventId);
     if (!target)
       throw new Error(
-        'Nod cannot verify the Calendar event, its dates and its version, so it did not propose or make a change.',
+        'Lume cannot verify the Calendar event, its dates and its version, so it did not propose or make a change.',
       );
     await ledger.action(turn.turnId, readAction, verdict.basis);
     signal?.throwIfAborted();
@@ -2794,7 +2794,7 @@ async function initializeApplication(
         }
         if (action === 'bug_report_draft' || action === 'bug_report_send') {
           if (!readyDrafts().configured)
-            return 'Bug reports cannot be sent from this Nod. Describe the problem in your reply instead.';
+            return 'Bug reports cannot be sent from this Lume. Describe the problem in your reply instead.';
         }
         if (action === 'bug_report_draft') {
           const { summary } = z.object({ summary: z.string().trim().min(1).max(4000) }).parse(args);
@@ -3201,7 +3201,7 @@ async function initializeApplication(
             const item = deletingDraft ? 'draft' : 'message';
             const connectionId = prepared.connectionId;
             if (typeof itemId !== 'string' || !itemId.trim() || typeof connectionId !== 'string')
-              throw new Error(`Nod cannot identify the Gmail ${item} proposed for deletion.`);
+              throw new Error(`Lume cannot identify the Gmail ${item} proposed for deletion.`);
             targetBinding = await integrations.binding(connectionId);
             if (!targetBinding)
               throw new Error('The selected Gmail account is no longer available for deletion.');
@@ -3224,10 +3224,10 @@ async function initializeApplication(
             if (readVerdict.confirm)
               throw new Error(
                 readVerdict.reason === 'rule'
-                  ? `Your rules require confirmation before reading this Gmail ${item}, so Nod did not identify it or propose deletion. Allow this read in your rules before asking to delete it.`
+                  ? `Your rules require confirmation before reading this Gmail ${item}, so Lume did not identify it or propose deletion. Allow this read in your rules before asking to delete it.`
                   : deletingDraft
-                    ? 'Nod could not authorize the Gmail draft read needed to identify this draft, so it did not propose deletion.'
-                    : 'Nod could not authorize the Gmail metadata read needed to identify this message, so it did not propose deletion.',
+                    ? 'Lume could not authorize the Gmail draft read needed to identify this draft, so it did not propose deletion.'
+                    : 'Lume could not authorize the Gmail metadata read needed to identify this message, so it did not propose deletion.',
               );
             let observed: unknown;
             try {
@@ -3243,7 +3243,7 @@ async function initializeApplication(
             } catch (error) {
               options.signal?.throwIfAborted();
               throw new Error(
-                `The Gmail ${deletingDraft ? 'draft' : 'metadata'} read failed: ${safeIntegrationFailure(error)} Nod did not ask for approval or delete the ${item}.`,
+                `The Gmail ${deletingDraft ? 'draft' : 'metadata'} read failed: ${safeIntegrationFailure(error)} Lume did not ask for approval or delete the ${item}.`,
               );
             }
             await ledger.action(turn.turnId, readAction, readVerdict.basis);
@@ -3257,13 +3257,13 @@ async function initializeApplication(
             } else target = gmailMessageTarget(observed, itemId);
             if (!target)
               throw new Error(
-                `Nod cannot verify which Gmail ${item} this would delete, so it did not ask for approval or delete it.`,
+                `Lume cannot verify which Gmail ${item} this would delete, so it did not ask for approval or delete it.`,
               );
           }
           if (isCalendarEventChange(action)) {
             const connectionId = prepared.connectionId;
             if (typeof connectionId !== 'string')
-              throw new Error('Nod cannot identify the Calendar account proposed for change.');
+              throw new Error('Lume cannot identify the Calendar account proposed for change.');
             targetBinding = await integrations.binding(connectionId);
             let boundAccountId: unknown;
             try {

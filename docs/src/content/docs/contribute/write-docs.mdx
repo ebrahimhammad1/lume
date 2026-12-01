@@ -1,6 +1,6 @@
 ---
 title: Write docs
-description: Run, write and publish the Nod docs, using the site's house style, components and diagrams.
+description: Run, write and publish the Lume docs, using the site's house style, components and diagrams.
 sidebar:
   order: 8
 ---
@@ -17,15 +17,15 @@ import {
   Tabs,
 } from '@astrojs/starlight/components';
 
-This page explains how to run the Nod docs on your computer, how to write a page that reads like the rest of the site, and which components and diagrams you can use.
+This page explains how to run the Lume docs on your computer, how to write a page that reads like the rest of the site, and which components and diagrams you can use.
 
-The short version: write for a busy person who has never seen Nod's code. Lead with the answer. Use short sentences, "you", and a diagram whenever something moves between parts.
+The short version: write for a busy person who has never seen Lume's code. Lead with the answer. Use short sentences, "you", and a diagram whenever something moves between parts.
 
 ## Run the docs locally
 
 The docs are an [Astro Starlight](https://starlight.astro.build) site in the `docs` folder. It has its own lockfile, like `desktop`.
 
-For a documentation-only change, use Node.js 24.21.0 or newer and pnpm 10.34.5. You do not need the app dependencies, Docker, a running Nod instance, or a model connection.
+For a documentation-only change, use Node.js 24.21.0 or newer and pnpm 10.34.5. You do not need the app dependencies, Docker, a running Lume instance, or a model connection.
 
 <Steps>
 
@@ -86,7 +86,7 @@ When you add a script, font, embed, or external request, update the policy only 
       - deploy/
       - contribute/
     - assets/ images and screenshots
-    - styles/theme.css the Nod theme
+    - styles/theme.css the Lume theme
 
 </FileTree>
 
@@ -125,7 +125,7 @@ A diagram, then two or three short paragraphs.
 
 ## Write like the rest of the docs
 
-Nod's docs follow the [n8n docs style](https://docs.n8n.io/contribute/contribution-guide-for-n8n-docs/style-guide-for-n8n-docs), which builds on the Microsoft Writing Style Guide.
+Lume's docs follow the [n8n docs style](https://docs.n8n.io/contribute/contribution-guide-for-n8n-docs/style-guide-for-n8n-docs), which builds on the Microsoft Writing Style Guide.
 
 ### Plain language
 
@@ -135,19 +135,19 @@ Nod's docs follow the [n8n docs style](https://docs.n8n.io/contribute/contributi
 | in order to                                  | to                     |
 | functionality, capabilities                  | features, what it does |
 | It's important to note that X                | X                      |
-| Nod provides a powerful, seamless way to ... | Nod lets you ...       |
+| Lume provides a powerful, seamless way to ... | Lume lets you ...       |
 | The owner                                    | you                    |
-| Pi, the agent, the LLM (in user pages)       | Nod, or the model      |
+| Pi, the agent, the LLM (in user pages)       | Lume, or the model      |
 
 - **Lead with the answer.** Put one sentence under the title that says what the page lets you do.
 - **Keep sentences short.** One idea each, under 25 words. Split anything held together by a semicolon.
 - **Cut filler and marketing.** No "simply", "powerful", "robust" or "seamless". Say what happens.
-- **Be exact.** Write "for 90 days", not "for a while". Write "Nod asks you", not "Nod may ask".
-- **Lead with the action.** "To stop Nod, select **Stop**", not "There is a button that stops Nod".
+- **Be exact.** Write "for 90 days", not "for a while". Write "Lume asks you", not "Lume may ask".
+- **Lead with the action.** "To stop Lume, select **Stop**", not "There is a button that stops Lume".
 
 ### Voice and person
 
-- Talk to the reader as "you". Name Nod in the third person: "Nod asks", not "we ask".
+- Talk to the reader as "you". Name Lume in the third person: "Lume asks", not "we ask".
 - Use active voice: "The server checks the action", not "The action is checked".
 - Use contractions: "don't", "can't", "you'll".
 - Use "they" for an unknown person.
@@ -232,7 +232,7 @@ Use tabs when the same task differs by platform or setup.
 
 <Tabs syncKey="platform">
   <TabItem label="macOS" icon="apple">
-    Nod keeps the Vault key in the macOS Keychain.
+    Lume keeps the Vault key in the macOS Keychain.
   </TabItem>
   <TabItem label="Linux" icon="linux">
     The Flatpak protects the Vault key with your desktop's Secret Service.
@@ -254,7 +254,7 @@ Use cards for a short grid of ideas, and link cards to send readers onward.
   </Card>
 </CardGrid>
 
-<LinkCard title="Trust and Vault" href="/trust/" description="How Nod keeps you in control." />
+<LinkCard title="Trust and Vault" href="/trust/" description="How Lume keeps you in control." />
 
 ### Badges
 
@@ -334,15 +334,15 @@ Use a sequence diagram when the order of messages matters.
 ```mermaid
 sequenceDiagram
   actor You
-  participant Nod
+  participant Lume
   participant Server
   participant Site as Website
-  You->>Nod: Read the report with my saved login
-  Nod->>Server: Use this account on this website
+  You->>Lume: Read the report with my saved login
+  Lume->>Server: Use this account on this website
   Server->>Server: Check task, account and website
   Server->>Site: Fill in and submit privately
-  Site-->>Nod: Page after sign-in, secrets masked
-  Nod-->>You: Here is the report
+  Site-->>Lume: Page after sign-in, secrets masked
+  Lume-->>You: Here is the report
 ```
 
 ### State diagram
@@ -370,6 +370,6 @@ stateDiagram-v2
 
 ## Related resources
 
-- [Contribute to Nod](/contribute/)
+- [Contribute to Lume](/contribute/)
 - [Checks and tests](/contribute/checks-and-tests/)
 - [Pull requests and releases](/contribute/pull-requests/)

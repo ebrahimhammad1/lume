@@ -139,7 +139,7 @@ export function createTurnFallback(options: {
     }
     const { choice } = candidate.access.definition;
     if (!fits(choice, context))
-      throw new Error(`${choice.name} can't take this conversation, so Nod didn't try it.`);
+      throw new Error(`${choice.name} can't take this conversation, so Lume didn't try it.`);
     candidate.connection ??= options.connect(candidate.access);
     const connection = await candidate.connection;
     ready.set(index, connection);

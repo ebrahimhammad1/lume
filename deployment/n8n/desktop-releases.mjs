@@ -94,7 +94,7 @@ export function releaseResponse(pages, request, baseUrl) {
       'nod-x64.dmg',
       'nod-x64.zip',
       'nod-Setup-x64.exe',
-      'nod-Runtime-win32-x64.tar.gz',
+      'lume-Runtime-win32-x64.tar.gz',
       'release-darwin-x64.json',
       'runtime-release-darwin-x64.json',
       'update-darwin-x64.json',
@@ -211,7 +211,7 @@ export function releaseResponse(pages, request, baseUrl) {
       if (request.platform === 'win32-x64') {
         const [installer, runtime, manifest] = [
           'nod-Setup-x64.exe',
-          'nod-Runtime-win32-x64.tar.gz',
+          'lume-Runtime-win32-x64.tar.gz',
           'release-win32-x64.json',
         ].map((name) => latest.assets.find((asset) => asset.name === name));
         if (!installer || !runtime || !manifest || manifest.size > 2 * 1024 * 1024)

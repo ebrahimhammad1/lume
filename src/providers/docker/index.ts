@@ -158,7 +158,7 @@ export function createCommandWorkspace(options: {
         await error.stop();
         lifecycle = new AbortController();
       } catch (cause) {
-        unavailable ??= `${error.message} Nod could not confirm that its processes stopped: ${cause instanceof Error ? cause.message : String(cause)} Restart Nod before continuing.`;
+        unavailable ??= `${error.message} Lume could not confirm that its processes stopped: ${cause instanceof Error ? cause.message : String(cause)} Restart Lume before continuing.`;
         return unavailable;
       }
     })(recovery);
@@ -173,7 +173,7 @@ export function createCommandWorkspace(options: {
     signal?: AbortSignal,
   ) {
     while (recovery) await recovery;
-    if (disposed) throw new Error('The workspace is unavailable. Restart Nod before continuing.');
+    if (disposed) throw new Error('The workspace is unavailable. Restart Lume before continuing.');
     if (unavailable) throw new Error(unavailable);
     const operation = run(signal ? AbortSignal.any([signal, lifecycle.signal]) : lifecycle.signal);
     pending.add(operation);

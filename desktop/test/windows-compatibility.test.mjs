@@ -51,11 +51,11 @@ test('experiment isolates installation and profile and keeps official downloader
     new URL('../../deployment/n8n/install.ps1', import.meta.url),
     'utf8',
   );
-  assert.ok(script.includes('NOD_INSTALL_KEY "nod-win10-experiment"'));
-  assert.ok(script.includes('NOD_PUBLISHER "Unofficial source build"'));
+  assert.ok(script.includes('NOD_INSTALL_KEY "lume-win10-experiment"'));
+  assert.ok(script.includes('NOD_PUBLISHER "Lume"'));
   assert.ok(script.includes('!ifndef NOD_EXPERIMENTAL_WINDOWS10'));
-  assert.ok(main.includes("'nod-win10-experiment'"));
-  assert.ok(main.includes("appName !== 'Nod Windows 10 Experiment'"));
+  assert.ok(main.includes("'lume-win10-experiment'"));
+  assert.ok(main.includes("appName !== 'Lume Windows 10 Experiment'"));
   assert.ok(downloader.includes("$env:NOD_EXPERIMENTAL_WINDOWS10 -eq 'true'"));
   assert.ok(downloader.includes('CurrentBuildNumber -lt 22000'));
   assert.ok(downloader.includes("$signature.Status -ne 'Valid'"));
@@ -142,7 +142,7 @@ test('packaged Win10 keeps pinned runtime resolver without enabling app updates'
     if (expectedSource && platform === 'win32') {
       assert.equal(
         await result.updateSource.runtimeDownloadUrl({ releaseTag: 'nod-v0.9.4', guest }),
-        'https://github.com/n8n-io/nod/releases/download/nod-v0.9.4/nod-Runtime-win32-x64.tar.gz',
+        'https://github.com/n8n-io/nod/releases/download/nod-v0.9.4/lume-Runtime-win32-x64.tar.gz',
       );
     }
     assert.equal(network, 0);

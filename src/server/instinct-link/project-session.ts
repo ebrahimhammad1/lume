@@ -5,7 +5,7 @@ import { ProjectFileError, createProjectFiles, type ProjectFiles } from './proje
 
 /**
  * One folder, shared on purpose and only for now. The share lives in memory: it is never
- * written anywhere, it ends when the user closes it, when the chat switches back to Nod's
+ * written anywhere, it ends when the user closes it, when the chat switches back to Lume's
  * model, or when the server restarts. There is no permanent grant to revoke.
  */
 export interface SharedProject {

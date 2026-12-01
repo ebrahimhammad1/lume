@@ -1,13 +1,13 @@
 ---
 title: Feature videos
-description: Make a short video that shows a new feature in the real Nod interface, and attach it to your pull request.
+description: Make a short video that shows a new feature in the real Lume interface, and attach it to your pull request.
 sidebar:
   order: 9
 ---
 
 This page explains how to make a short video of a feature you built, so reviewers and users can see it working.
 
-A feature video is a 20 to 30 second square clip. It shows the real Nod interface with made-up data, a cursor that uses your feature once, and a short headline. Make one when your pull request adds or changes something a user can see. A bug fix doesn't need one.
+A feature video is a 20 to 30 second square clip. It shows the real Lume interface with made-up data, a cursor that uses your feature once, and a short headline. Make one when your pull request adds or changes something a user can see. A bug fix doesn't need one.
 
 ## How it works
 
@@ -25,7 +25,7 @@ The video is built from your branch's own frontend. A script runs it without a s
 
 You need:
 
-- the repository set up as in [Contribute to Nod](/contribute/#set-up-a-development-copy), with dependencies installed;
+- the repository set up as in [Contribute to Lume](/contribute/#set-up-a-development-copy), with dependencies installed;
 - [ffmpeg](https://ffmpeg.org/download.html);
 - Chrome or Chromium;
 - zsh, which macOS includes;
@@ -49,9 +49,9 @@ The agent works in a temporary folder. Captures, pages and videos never go into 
 ## What a good video shows
 
 - **The real interface.** Screens come from your branch, at their real size. Nothing is redrawn.
-- **One action per feature.** The click that explains it, and what Nod shows next.
+- **One action per feature.** The click that explains it, and what Lume shows next.
 - **Made-up data only.** No real accounts, emails, keys or private content. See [Pull requests](/contribute/pull-requests/#prepare-the-pull-request).
-- **True claims.** Show Nod finishing a job only if you have seen it finish that job.
+- **True claims.** Show Lume finishing a job only if you have seen it finish that job.
 - **Limits that matter.** If the feature is a preview or needs something, say so in the video.
 
 ## Release videos

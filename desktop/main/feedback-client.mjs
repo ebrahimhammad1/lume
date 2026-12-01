@@ -51,7 +51,7 @@ export function createStartupFeedbackClient({ fork, file, environment, input }) 
 
   function start() {
     const state = {
-      child: fork(file, [], { env: environment, stdio: 'ignore', serviceName: 'Nod bug report' }),
+      child: fork(file, [], { env: environment, stdio: 'ignore', serviceName: 'Lume bug report' }),
       pending: new Map(),
       closed: false,
     };

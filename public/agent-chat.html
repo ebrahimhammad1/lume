@@ -1889,7 +1889,7 @@
         }
       }
 
-      /* ============ Nod integration additions ============ */
+      /* ============ Lume integration additions ============ */
       .stream-cursor {
         display: inline-block;
         width: 8px;
@@ -1931,7 +1931,7 @@
     </style>
   </head>
   <body>
-    <!-- ================= Sign in (Nod access) ================= -->
+    <!-- ================= Sign in (Lume access) ================= -->
     <div class="login-screen" id="loginScreen">
       <div class="login-card">
         <div class="login-brand">
@@ -1953,21 +1953,21 @@
           </div>
           <h1>Agent Chat</h1>
           <p>
-            This page is served by Nod itself and talks to your real Nod conversation. Open it from
-            the link Nod prints in the terminal and you are signed in automatically, or paste the
+            This page is served by Lume itself and talks to your real Lume conversation. Open it from
+            the link Lume prints in the terminal and you are signed in automatically, or paste the
             access key here.
           </p>
         </div>
 
         <form class="login-box" id="loginForm" novalidate>
           <div class="field">
-            <label for="accessKey">Nod access key</label>
+            <label for="accessKey">Lume access key</label>
             <div class="key-input-wrap">
               <input
                 id="accessKey"
                 class="mono"
                 type="password"
-                placeholder="The part after #access= in the Nod link"
+                placeholder="The part after #access= in the Lume link"
                 autocomplete="off"
                 spellcheck="false"
                 dir="ltr"
@@ -1993,8 +1993,8 @@
               </button>
             </div>
             <span class="field-hint"
-              >Nod prints a link like http://localhost:4310/#access=… when it starts. Paste
-              everything after #access= here. If you run Nod with a server token, paste the token
+              >Lume prints a link like http://localhost:4310/#access=… when it starts. Paste
+              everything after #access= here. If you run Lume with a server token, paste the token
               instead.</span
             >
           </div>
@@ -2030,8 +2030,8 @@
               <path d="M8 10V7a4 4 0 0 1 8 0v3" />
             </svg>
             <span
-              >Single-owner app, there is no sign-up. Nod on your laptop checks the key, not this
-              page. In the Nod desktop window this screen never appears.</span
+              >Single-owner app, there is no sign-up. Lume on your laptop checks the key, not this
+              page. In the Lume desktop window this screen never appears.</span
             >
           </div>
         </form>
@@ -2059,7 +2059,7 @@
               <path d="M9.5 16.5h5" />
             </svg>
           </div>
-          <div><b>Agent Chat</b><span>Your agent, through Nod</span></div>
+          <div><b>Agent Chat</b><span>Your agent, through Lume</span></div>
         </div>
 
         <button class="newchat" id="newChatBtn" type="button">
@@ -2094,7 +2094,7 @@
               /></svg
           ></span>
           <div style="min-width: 0">
-            <b>Nod</b
+            <b>Lume</b
             ><span
               class="mono"
               id="nodAddrText"
@@ -2107,7 +2107,7 @@
               >—</span
             >
           </div>
-          <span class="live unknown" id="nodDot" title="Nod status"></span>
+          <span class="live unknown" id="nodDot" title="Lume status"></span>
         </div>
         <div class="ws-row">
           <span class="av"
@@ -2145,7 +2145,7 @@
               <path d="m11 12 9.5-9.5M17 5l3 3M14 8l2.5 2.5" />
             </svg>
             Model settings
-            <span class="api-count" id="modelBadge">Nod</span>
+            <span class="api-count" id="modelBadge">Lume</span>
           </button>
           <div class="ws-row">
             <span class="av"
@@ -2198,15 +2198,15 @@
           </button>
           <div class="thread-title">
             <b id="threadTitle">Agent Chat</b>
-            <span id="threadSub">Connecting to Nod…</span>
+            <span id="threadSub">Connecting to Lume…</span>
           </div>
           <div class="top-end">
             <button
               class="icon-btn api-top-btn"
               id="openNodBtn"
               type="button"
-              aria-label="Open Nod's full interface"
-              title="Open Nod's full interface"
+              aria-label="Open Lume's full interface"
+              title="Open Lume's full interface"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -2273,8 +2273,8 @@
             </div>
           </form>
           <p class="fineprint">
-            Messages go straight to Nod on your laptop. This is the same conversation as the Nod
-            window, and approvals come from Nod itself.
+            Messages go straight to Lume on your laptop. This is the same conversation as the Lume
+            window, and approvals come from Lume itself.
           </p>
         </div>
       </main>
@@ -2422,7 +2422,7 @@
           ICON_AGENT +
           '</div>' +
           '<h2>What should we get done?</h2>' +
-          '<p>This chat talks to Nod on your laptop, the same conversation you see in the Nod window. Approvals and replies come from Nod itself.</p>' +
+          '<p>This chat talks to Lume on your laptop, the same conversation you see in the Lume window. Approvals and replies come from Lume itself.</p>' +
           '<div class="suggest">' +
           '<button type="button" data-sug="hi">Say hi</button>' +
           '<button type="button" data-sug="What can you do?">What can you do?</button>' +
@@ -2439,7 +2439,7 @@
           });
         }
 
-        /* ============ Approval cards (Nod approvals) ============ */
+        /* ============ Approval cards (Lume approvals) ============ */
         function approvalCardHtml(a) {
           var pill,
             actions = '';
@@ -2467,7 +2467,7 @@
           } else if (a.state === 'declined') {
             pill = '<span class="pill gray">Declined</span>';
           } else if (a.state === 'uncertain') {
-            pill = '<span class="pill gray">Uncertain. Check Nod</span>';
+            pill = '<span class="pill gray">Uncertain. Check Lume</span>';
           } else {
             pill = '<span class="pill gray">Expired</span>';
           }
@@ -2486,7 +2486,7 @@
             a.state === 'pending'
               ? '<div class="appr-note">' +
                 ICON_LOCK +
-                '<span>Nod is holding this action. It runs only if you approve it, same card as in the Nod window.</span></div>'
+                '<span>Lume is holding this action. It runs only if you approve it, same card as in the Lume window.</span></div>'
               : '';
           var failure = a.failure
             ? '<p dir="auto" style="color:var(--danger)">' + esc(a.failure) + '</p>'
@@ -2558,13 +2558,13 @@
                 loadState();
                 return;
               }
-              toast(approved ? 'Approved. Nod is running it' : 'Declined');
+              toast(approved ? 'Approved. Lume is running it' : 'Declined');
               scheduleRefresh(150);
             })
             .catch(function () {
               state.busy = false;
               updateSendBtn();
-              toast("Couldn't reach Nod. The approval was not sent.");
+              toast("Couldn't reach Lume. The approval was not sent.");
             });
         }
 
@@ -2610,7 +2610,7 @@
           if (wrap.childNodes.length) node.querySelector('.body').appendChild(wrap);
         }
 
-        /* ============ Nod transport (same origin) ============ */
+        /* ============ Lume transport (same origin) ============ */
         function api(path, opts) {
           opts = opts || {};
           var headers = { 'Content-Type': 'application/json' };
@@ -2636,14 +2636,14 @@
         }
 
         function renderStatus(reachable) {
-          var parts = [reachable ? 'Nod connected' : 'Nod unreachable'];
+          var parts = [reachable ? 'Lume connected' : 'Lume unreachable'];
           if (state.llmReady)
             parts.push('model: ' + (state.provider || '?') + ' · ' + (state.model || '?'));
           else parts.push('no model configured yet');
           $('#threadSub').textContent = parts.join(' · ');
           var nd = $('#nodDot');
           nd.className = 'live' + (reachable ? '' : ' off');
-          nd.title = reachable ? 'Nod reachable' : 'Nod unreachable';
+          nd.title = reachable ? 'Lume reachable' : 'Lume unreachable';
           var md = $('#modelDot');
           md.className = 'live' + (state.llmReady ? '' : ' off');
           md.title = state.llmReady ? 'Model ready' : 'No model configured. Open Model settings';
@@ -2655,7 +2655,7 @@
           $('#sideUserEmail').textContent = state.userEmail || 'Workspace owner';
         }
 
-        /* ============ Auth (Nod access key / desktop headers / server token) ============ */
+        /* ============ Auth (Lume access key / desktop headers / server token) ============ */
         var loginScreen = $('#loginScreen'),
           appRoot = $('#appRoot');
         function showLoginErr(msg) {
@@ -2735,7 +2735,7 @@
           loginScreen.style.display = '';
           $('#accessKey').value = '';
           showLoginErr(
-            'Nod rejected the session. Open the current link from the Nod terminal, or paste the key again.',
+            'Lume rejected the session. Open the current link from the Lume terminal, or paste the key again.',
           );
         }
         $('#loginEyeBtn').addEventListener('click', function () {
@@ -2747,7 +2747,7 @@
           e.preventDefault();
           var key = $('#accessKey').value.trim();
           if (!key) {
-            showLoginErr('Paste the access key from the Nod link first.');
+            showLoginErr('Paste the access key from the Lume link first.');
             $('#accessKey').focus();
             return;
           }
@@ -2759,19 +2759,19 @@
               btn.disabled = false;
               if (res === 'ok') {
                 enterApp();
-                toast('Connected to Nod');
+                toast('Connected to Lume');
               } else if (res === 'down')
                 showLoginErr(
-                  "Couldn't reach Nod. Make sure it is running on your laptop, and open this page from its own link.",
+                  "Couldn't reach Lume. Make sure it is running on your laptop, and open this page from its own link.",
                 );
               else
                 showLoginErr(
-                  "Nod didn't accept that key. Copy the current link from the Nod terminal and paste the part after #access= exactly.",
+                  "Lume didn't accept that key. Copy the current link from the Lume terminal and paste the part after #access= exactly.",
                 );
             })
             .catch(function () {
               btn.disabled = false;
-              showLoginErr("Couldn't reach Nod. Make sure it is running on your laptop.");
+              showLoginErr("Couldn't reach Lume. Make sure it is running on your laptop.");
             });
         });
         $('#signOutBtn').addEventListener('click', function () {
@@ -2785,7 +2785,7 @@
           loginScreen.style.display = '';
           $('#accessKey').value = '';
           hideLoginErr();
-          toast('Signed out of this view. The Nod window stays signed in');
+          toast('Signed out of this view. The Lume window stays signed in');
           setTimeout(function () {
             $('#accessKey').focus();
           }, 60);
@@ -2971,10 +2971,10 @@
               if (r.ok) {
                 toast('Stopped the reply');
                 scheduleRefresh(200);
-              } else toast("Couldn't stop it. Check the Nod window.");
+              } else toast("Couldn't stop it. Check the Lume window.");
             })
             .catch(function () {
-              toast("Couldn't reach Nod.");
+              toast("Couldn't reach Lume.");
             });
         });
 
@@ -3014,7 +3014,7 @@
           updateSendBtn();
           var typing = nodeFrom(
             agentMsg(
-              '<span class="typing" aria-label="Waiting for Nod"><i></i><i></i><i></i></span>',
+              '<span class="typing" aria-label="Waiting for Lume"><i></i><i></i><i></i></span>',
               '',
             ),
           );
@@ -3033,7 +3033,7 @@
                 var msg =
                   r.data && r.data.error
                     ? r.data.error
-                    : 'Nod returned an error (HTTP ' + r.status + ').';
+                    : 'Lume returned an error (HTTP ' + r.status + ').';
                 addAgentTextLive(msg);
                 return;
               }
@@ -3046,7 +3046,7 @@
               updateSendBtn();
               renderStatus(false);
               addAgentTextLive(
-                "Couldn't reach Nod. Make sure it is running on your laptop, then send again.",
+                "Couldn't reach Lume. Make sure it is running on your laptop, then send again.",
               );
             });
         }
@@ -3097,7 +3097,7 @@
           state.streamOrder = [];
           loadState();
           closeSidebar();
-          toast("View cleared. Earlier messages stay in Nod's history");
+          toast("View cleared. Earlier messages stay in Lume's history");
           $('#composerInput').focus();
         }
         $('#newChatBtn').addEventListener('click', newChat);
@@ -3139,7 +3139,7 @@
                   loginScreen.style.display = '';
                   if (res2 === 'down')
                     showLoginErr(
-                      "Couldn't reach Nod. Make sure it is running on your laptop, and open this page from its own link.",
+                      "Couldn't reach Lume. Make sure it is running on your laptop, and open this page from its own link.",
                     );
                 });
               return;
@@ -3147,7 +3147,7 @@
             loginScreen.style.display = '';
             if (res === 'down')
               showLoginErr(
-                "Couldn't reach Nod. Make sure it is running on your laptop, and open this page from its own link.",
+                "Couldn't reach Lume. Make sure it is running on your laptop, and open this page from its own link.",
               );
           });
         })();

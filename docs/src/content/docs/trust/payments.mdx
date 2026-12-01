@@ -1,13 +1,13 @@
 ---
 title: Payments
-description: Let Nod complete a checkout with a saved card, only after you approve that one payment.
+description: Let Lume complete a checkout with a saved card, only after you approve that one payment.
 sidebar:
   order: 9
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 
-Nod can complete a checkout with a card saved in Vault, but only after you approve that one payment. The model never sees the card number or security code.
+Lume can complete a checkout with a card saved in Vault, but only after you approve that one payment. The model never sees the card number or security code.
 
 ## Save a card
 
@@ -21,32 +21,32 @@ Nod can complete a checkout with a card saved in Vault, but only after you appro
 
 If the card number or expiry date is not valid, the error identifies the field and explains what to change.
 
-Nod never saves the card's security code. You enter it for each payment.
+Lume never saves the card's security code. You enter it for each payment.
 
-If Nod reaches a checkout and you have no card saved, select its add-card action to open this form beside chat. Save the card, then tell Nod to continue. You can also add it in **Vault**.
+If Lume reaches a checkout and you have no card saved, select its add-card action to open this form beside chat. Save the card, then tell Lume to continue. You can also add it in **Vault**.
 
 ## Approve one payment
 
-When Nod has filled in the rest of the checkout, it prepares one payment request. Before you see it, the browser reads the real origin of each card field. The request is bound to:
+When Lume has filled in the rest of the checkout, it prepares one payment request. Before you see it, the browser reads the real origin of each card field. The request is bound to:
 
 | Bound to                 | What it means                                                 |
 | ------------------------ | ------------------------------------------------------------- |
 | The card and its version | Editing the card cancels the request                          |
 | The shop                 | The origin of the checkout page                               |
-| The checkout page        | The exact page Nod prepared                                   |
+| The checkout page        | The exact page Lume prepared                                   |
 | Card-field destinations  | The real origin of every card field, including payment frames |
-| The submit button        | The one control Nod chose                                     |
+| The submit button        | The one control Lume chose                                     |
 | Amount and currency      | As shown on the page                                          |
 
-The request stays open while its task waits for you. If Nod can't write the approval question, the request closes at once. A newer request, a newer message from you in the same conversation, a changed card or **Stop** makes it unusable. A scheduled run or background task has its own session, so chatting with Nod never closes its payment request.
+The request stays open while its task waits for you. If Lume can't write the approval question, the request closes at once. A newer request, a newer message from you in the same conversation, a changed card or **Stop** makes it unusable. A scheduled run or background task has its own session, so chatting with Lume never closes its payment request.
 
-In Nod web or desktop, Nod shows the checkout with the card fields hidden. Its payment message keeps the amount, shop, card and destinations separate from a short payment action. Only that action is a link; addresses in the explanation are shown as text. Select the action to open **Approve payment** beside chat. Check the details, then enter the card's security code and submit. The code never reaches the model or the chat history. Closing the panel clears an unsent code; it does not cancel a payment already submitted. Reopening shows the current result, including an expired or uncertain request.
+In Lume web or desktop, Lume shows the checkout with the card fields hidden. Its payment message keeps the amount, shop, card and destinations separate from a short payment action. Only that action is a link; addresses in the explanation are shown as text. Select the action to open **Approve payment** beside chat. Check the details, then enter the card's security code and submit. The code never reaches the model or the chat history. Closing the panel clears an unsent code; it does not cancel a payment already submitted. Reopening shows the current result, including an expired or uncertain request.
 
-You can ask an unrelated question, including one with an invoice or order number, while payment waits. That message reaches ordinary chat and starts a new turn, which closes the pending payment request in the same conversation. To pay later, ask Nod to check the checkout and prepare a new approval. Nod still withholds standalone code-like numbers and messages labeled code, PIN, CVV, CVC or security code from the model.
+You can ask an unrelated question, including one with an invoice or order number, while payment waits. That message reaches ordinary chat and starts a new turn, which closes the pending payment request in the same conversation. To pay later, ask Lume to check the checkout and prepare a new approval. Lume still withholds standalone code-like numbers and messages labeled code, PIN, CVV, CVC or security code from the model.
 
 ### From Telegram or WhatsApp
 
-Chat apps can't approve payments or receive security codes. Nod asks you to open the same conversation in its web or desktop app, where the **Approve payment** form waits. After you approve, Nod replies in the original chat.
+Chat apps can't approve payments or receive security codes. Lume asks you to open the same conversation in its web or desktop app, where the **Approve payment** form waits. After you approve, Lume replies in the original chat.
 
 ## What happens after you approve
 
@@ -55,23 +55,23 @@ sequenceDiagram
   actor You
   participant Server
   participant Shop
-  participant Nod
+  participant Lume
   You->>Server: Security code
   Server->>Server: Check card version, claim one use
   Server->>Shop: Enter card and submit privately
-  Shop-->>Nod: Page after submit, card values masked
-  Nod->>Nod: Check the shop's result
-  Nod-->>You: Order confirmed, or what went wrong
+  Shop-->>Lume: Page after submit, card values masked
+  Lume->>Lume: Check the shop's result
+  Lume-->>You: Order confirmed, or what went wrong
 ```
 
-**Card submitted is not paid.** Vault records that the card was submitted, with the amount. Nod then reads the shop's page and tells you the result, because only the shop and your bank decide whether the payment went through. If the operation was interrupted, Vault shows **Result unknown**: check the order before you try again. See [One use, one result](/trust/outcomes/).
+**Card submitted is not paid.** Vault records that the card was submitted, with the amount. Lume then reads the shop's page and tells you the result, because only the shop and your bank decide whether the payment went through. If the operation was interrupted, Vault shows **Result unknown**: check the order before you try again. See [One use, one result](/trust/outcomes/).
 
-## When Nod never pays
+## When Lume never pays
 
 - With an expired, replaced or already-used request.
 
 :::caution[Limits]
-A saved card can't make your card issuer enforce the amount or the shop. Nod binds its own operation, but a website can still change the cart. Saving a card in Vault isn't a PCI DSS compliance claim.
+A saved card can't make your card issuer enforce the amount or the shop. Lume binds its own operation, but a website can still change the cart. Saving a card in Vault isn't a PCI DSS compliance claim.
 :::
 
 ## Where this is enforced

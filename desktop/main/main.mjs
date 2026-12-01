@@ -69,7 +69,7 @@ const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const engineRoot = app.isPackaged
   ? join(process.resourcesPath, 'engine')
   : resolve(desktopRoot, '..');
-const notificationIcon = join(engineRoot, app.isPackaged ? 'dist/web' : 'public', 'nod-logo.png');
+const notificationIcon = join(engineRoot, app.isPackaged ? 'dist/web' : 'public', 'lume-logo.png');
 const appPages = JSON.parse(readFileSync(join(engineRoot, 'src/shared/app-pages.json'), 'utf8'));
 const posthogConfig = JSON.parse(
   readFileSync(join(engineRoot, 'src/shared/posthog-host.json'), 'utf8'),
@@ -116,9 +116,9 @@ const appName = testInstall
   ? 'nod Setup Test'
   : JSON.parse(await readFile(join(desktopRoot, 'package.json'), 'utf8')).nodBuild
         ?.experimentalWindows10
-    ? 'Nod Windows 10 Experiment'
-    : 'Nod';
-app.setName(process.platform === 'darwin' && app.isPackaged && !testInstall ? 'nod' : appName);
+    ? 'Lume Windows 10 Experiment'
+    : 'Lume';
+app.setName(process.platform === 'darwin' && app.isPackaged && !testInstall ? 'lume' : appName);
 const developmentDataRoot =
   !app.isPackaged || testInstall ? process.env.NOD_DESKTOP_USER_DATA : undefined;
 if (developmentDataRoot && !isAbsolute(developmentDataRoot))
@@ -130,9 +130,9 @@ app.setPath(
       app.getPath('appData'),
       testInstall
         ? 'nod Setup Test'
-        : appName === 'Nod Windows 10 Experiment'
-          ? 'nod-win10-experiment'
-          : 'nod',
+        : appName === 'Lume Windows 10 Experiment'
+          ? 'lume-win10-experiment'
+          : 'lume',
     ),
 );
 const profileRoot = join(app.getPath('userData'), 'profiles', 'local');
@@ -268,7 +268,7 @@ let status = {
   unlockingKeys: false,
   phase: 'idle',
   stage: 'computer',
-  message: 'Set up Nod on your computer.',
+  message: 'Set up Lume on your computer.',
   runtime: {
     phase: 'idle',
     stage: 'computer',
@@ -409,7 +409,7 @@ const readinessNotice = createReadinessNotice({
     if (!eligible() || quitting || !preferences.notifications || foregroundWindow()) return false;
     if (!Notification.isSupported() || isQuietTime(saved.preferences)) return true;
     const notification = new Notification({
-      title: 'Nod is ready',
+      title: 'Lume is ready',
       icon: notificationIcon,
       body: onboardingCompleted
         ? 'Your workspace and browser are ready.'
@@ -484,7 +484,7 @@ function update(value) {
     delete status.details;
   for (const window of [setupWindow, engineWindow])
     if (window && !window.isDestroyed()) window.webContents.send('nod:status', status);
-  if (tray) tray.setToolTip(`Nod — ${status.phase === 'ready' ? 'Running' : status.message}`);
+  if (tray) tray.setToolTip(`Lume — ${status.phase === 'ready' ? 'Running' : status.message}`);
   showDownloadProgress();
   updateReadinessNotice();
   captureLocalSetup();
@@ -700,7 +700,7 @@ async function notifyAssistantMessage(message, threadId) {
   )
     return;
   const notification = new Notification({
-    title: 'Nod',
+    title: 'Lume',
     icon: notificationIcon,
     body: assistantNotificationPreview(message, knownSecrets),
   });
@@ -733,7 +733,7 @@ async function notifyAssistantMessage(message, threadId) {
 function showNotificationConfirmation() {
   if (!preferences.notifications || quitting || !Notification.isSupported()) return;
   const notification = new Notification({
-    title: 'Nod',
+    title: 'Lume',
     icon: notificationIcon,
     body: 'Notifications are on.',
   });
@@ -888,7 +888,7 @@ function saveEngineDownload(event, item, sender, frame) {
     onError: async (recoveryPath) => {
       const { response } = await dialog.showMessageBox({
         type: 'warning',
-        message: 'Nod could not save the file to Downloads.',
+        message: 'Lume could not save the file to Downloads.',
         detail: recoveryPath
           ? 'The downloaded file is available in a temporary folder.'
           : 'Try downloading the file again.',
@@ -1061,7 +1061,7 @@ function showSettings(section = 'general', loading = false) {
     ...bounds,
     minWidth: Math.min(700, bounds.width),
     minHeight: Math.min(600, bounds.height),
-    title: 'Nod',
+    title: 'Lume',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#191919' : '#fafafa',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 20, y: 17 } } : {}),
@@ -1081,11 +1081,11 @@ function showSettings(section = 'general', loading = false) {
   const failed = () => {
     if (quitting || window.isDestroyed() || !pendingRenderers.has(window)) return;
     window.destroy();
-    update({ windowError: 'Nod could not open setup. Try again.' });
+    update({ windowError: 'Lume could not open setup. Try again.' });
     void dialog.showMessageBox({
       type: 'error',
-      message: 'Nod could not open setup.',
-      detail: 'Close and reopen Nod to try again. Your progress is saved.',
+      message: 'Lume could not open setup.',
+      detail: 'Close and reopen Lume to try again. Your progress is saved.',
       buttons: ['OK'],
     });
   };
@@ -1201,7 +1201,7 @@ function showEngine({ focus = true } = {}) {
     ...bounds,
     minWidth: Math.min(700, bounds.width),
     minHeight: Math.min(600, bounds.height),
-    title: 'Nod',
+    title: 'Lume',
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#191919' : '#fafafa',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 20, y: 17 } } : {}),
@@ -1223,7 +1223,7 @@ function showEngine({ focus = true } = {}) {
       `Window renderer stopped (${details.reason}, code ${details.exitCode}).`,
     ).catch(() => {});
     window.destroy();
-    update({ windowError: 'Nod’s window stopped unexpectedly. Try again or report the bug.' });
+    update({ windowError: 'Lume’s window stopped unexpectedly. Try again or report the bug.' });
     void showSettings('general', true);
   });
   const failed = () => {
@@ -1231,7 +1231,7 @@ function showEngine({ focus = true } = {}) {
     welcomeNavigation ||= initialWelcome;
     replayingProductOnboarding ||= initialReplay;
     window.destroy();
-    update({ windowError: 'Nod could not open. Try again.' });
+    update({ windowError: 'Lume could not open. Try again.' });
     if (!setupWindow && (!previousSetup || engineFocusRequested))
       void showSettings('general', true);
   };
@@ -1439,7 +1439,7 @@ function openOnePassword(owner) {
           .map((key) => [key, process.env[key]]),
       ),
       stdio: 'ignore',
-      serviceName: 'Nod 1Password',
+      serviceName: 'Lume 1Password',
       allowLoadingUnsignedLibraries: true,
     },
   );
@@ -1706,7 +1706,7 @@ function captureLocalSetup() {
 }
 
 async function engineRequest(path, options = {}) {
-  if (!engineBound) throw new Error('Nod is not ready.');
+  if (!engineBound) throw new Error('Lume is not ready.');
   return fetch(`${engineOrigin}${path}`, {
     ...options,
     headers: { ...options.headers, ...authenticationHeaders() },
@@ -1815,7 +1815,7 @@ async function checkRemoteConnection(connection) {
     throw new Error(
       response.status === 401 || response.status === 403
         ? 'Your server rejected this token. Check its address and authentication token.'
-        : `This address did not respond as a Nod server (HTTP ${response.status}).`,
+        : `This address did not respond as a Lume server (HTTP ${response.status}).`,
     );
   }
   let account;
@@ -1829,7 +1829,7 @@ async function checkRemoteConnection(connection) {
     account.user.id.length > 200 ||
     typeof account.settings?.onboardingCompleted !== 'boolean'
   )
-    throw new Error('This address did not respond as a Nod server.');
+    throw new Error('This address did not respond as a Lume server.');
   const revision = account.settings.usageDataRevision;
   const usageDataRevision =
     typeof revision === 'string' && /^(?:0|[1-9]\d{0,18})$/.test(revision) ? revision : null;
@@ -1908,7 +1908,7 @@ async function startRemote(connection) {
 }
 
 async function saveConnection(input) {
-  if (quitting) throw new Error('Nod is closing.');
+  if (quitting) throw new Error('Lume is closing.');
   if (input !== null) {
     if (!input || typeof input !== 'object' || Array.isArray(input))
       throw new Error('Enter your server address and authentication token.');
@@ -1954,7 +1954,7 @@ async function stopEngine() {
       }
       finalTimeout = setTimeout(
         () =>
-          reject(new Error('The previous Nod process has not stopped. Quit and reopen the app.')),
+          reject(new Error('The previous Lume process has not stopped. Quit and reopen the app.')),
         5000,
       );
     }, 20_000);
@@ -1986,12 +1986,12 @@ async function transferWelcome() {
         const failure = await response.json().catch(() => undefined);
         const reason = typeof failure?.error === 'string' ? failure.error.trim() : '';
         throw new Error(
-          `Nod could not save your choice (HTTP ${response.status})${reason ? `: ${reason.replace(/[.\s]+$/, '')}` : ''}. Try again.`,
+          `Lume could not save your choice (HTTP ${response.status})${reason ? `: ${reason.replace(/[.\s]+$/, '')}` : ''}. Try again.`,
         );
       }
       const result = await response.json();
       if (result.settings?.usageData !== saved.welcome.usageData)
-        throw new Error('Nod could not confirm your choice. Try again.');
+        throw new Error('Lume could not confirm your choice. Try again.');
       await settings.acknowledgeWelcome(saved.welcome);
     }
     if (engineFailure) throw new Error(engineFailure);
@@ -2000,7 +2000,7 @@ async function transferWelcome() {
     welcomeTransferError = undefined;
     update({
       phase: engineRuntimeReady ? 'ready' : 'preparing',
-      message: engineRuntimeReady ? 'Nod is running on your computer.' : status.runtime.message,
+      message: engineRuntimeReady ? 'Lume is running on your computer.' : status.runtime.message,
       error: undefined,
     });
     if (pendingFeedback || foregroundWindow()) showEngine();
@@ -2019,7 +2019,7 @@ async function transferWelcome() {
 
 async function saveRendererSettings(event, value) {
   if (!isSetup(event) && !isEngine(event)) throw new Error('This action is unavailable.');
-  if (quitting) throw new Error('Nod is closing.');
+  if (quitting) throw new Error('Lume is closing.');
   const allowed = ['theme', 'notifications', 'launchAtLogin'];
   if (isEngine(event) && value?.onboardingCompleted === true && Object.keys(value).length === 1) {
     if (!remoteConnection) await reconcileLocalSetup(true);
@@ -2045,7 +2045,7 @@ async function saveRendererSettings(event, value) {
       setOpenAtLogin(value.launchAtLogin);
       if (opensAtLogin() !== value.launchAtLogin)
         throw new Error(
-          'Open at login could not be updated. Check Nod in your computer’s login items, then try again.',
+          'Open at login could not be updated. Check Lume in your computer’s login items, then try again.',
         );
     } catch (error) {
       if (value.onboardingPreferenceStep !== 'complete' || value.launchAtLogin !== true)
@@ -2086,7 +2086,7 @@ async function accountSetupComplete() {
   const response = await engineRequest('/api/session');
   if (!response.ok)
     throw new Error(
-      `Nod could not read account setup: ${response.status} ${bounded(await response.text()) || response.statusText}`,
+      `Lume could not read account setup: ${response.status} ${bounded(await response.text()) || response.statusText}`,
     );
   return (await response.json()).settings?.onboardingCompleted === true;
 }
@@ -2117,9 +2117,9 @@ async function reconcileLocalSetup(required = false) {
 
 async function finishEnginePreparation(pending = false) {
   await appPreferences.sync();
-  if (quitting || !engine) throw new Error(engineFailure || 'Nod is closing.');
+  if (quitting || !engine) throw new Error(engineFailure || 'Lume is closing.');
   await reconcileLocalSetup();
-  if (quitting || !engine) throw new Error(engineFailure || 'Nod is closing.');
+  if (quitting || !engine) throw new Error(engineFailure || 'Lume is closing.');
   if (!pending && !engineRuntimeReady) {
     engine.postMessage({ type: 'nod-runtime-ready' });
     engineRuntimeReady = true;
@@ -2127,7 +2127,7 @@ async function finishEnginePreparation(pending = false) {
   update({
     phase: pending ? 'preparing' : 'ready',
     stage: pending ? status.runtime.stage : 'ready',
-    message: pending ? status.runtime.message : 'Nod is running on your computer.',
+    message: pending ? status.runtime.message : 'Lume is running on your computer.',
     progress: pending ? status.runtime.progress : undefined,
     secondsLeft: pending ? status.runtime.secondsLeft : undefined,
     engineReady: true,
@@ -2266,9 +2266,9 @@ async function openUpdateDownload() {
       await updateEvent('download-page-failed', { message: detail });
       const { response } = await dialog.showMessageBox({
         type: 'info',
-        message: 'Nod could not open the download page.',
+        message: 'Lume could not open the download page.',
         detail: `${detail}\n\nhttps://nod.n8n.io/docs/get-started/install-desktop/`,
-        buttons: ['Try again', quitting ? 'Quit Nod' : 'Not now'],
+        buttons: ['Try again', quitting ? 'Quit Lume' : 'Not now'],
         defaultId: 1,
         cancelId: 1,
         noLink: true,
@@ -2337,7 +2337,7 @@ function refreshUpdateMenu() {
   if (tray)
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: 'Open Nod', click: showEngine },
+        { label: 'Open Lume', click: showEngine },
         { label: 'Settings…', click: () => showSettings() },
         { label: 'Report bug…', click: showFeedback },
         {
@@ -2355,7 +2355,7 @@ function refreshUpdateMenu() {
           ? [{ label: 'Replay onboarding…', click: replayOnboarding }]
           : []),
         { type: 'separator' },
-        { label: 'Quit Nod', click: () => app.quit() },
+        { label: 'Quit Lume', click: () => app.quit() },
       ]),
     );
   publishUpdateStatus();
@@ -2419,7 +2419,7 @@ async function checkForUpdates(manual = true, restartReady = false, confirmed = 
         if (quitting) return;
         if (!candidate) {
           if (updateRequestedManually)
-            await dialog.showMessageBox({ message: 'Nod is up to date.', buttons: ['OK'] });
+            await dialog.showMessageBox({ message: 'Lume is up to date.', buttons: ['OK'] });
           return;
         }
         if (!updateRequestedManually) {
@@ -2428,7 +2428,7 @@ async function checkForUpdates(manual = true, restartReady = false, confirmed = 
         }
         if (!updateRestartConfirmed) {
           const { response } = await dialog.showMessageBox({
-            message: `Nod ${candidate.version} is ready.`,
+            message: `Lume ${candidate.version} is ready.`,
             buttons: ['Restart', 'Later'],
             defaultId: 1,
             cancelId: 1,
@@ -2462,9 +2462,9 @@ async function checkForUpdates(manual = true, restartReady = false, confirmed = 
         if (!updateRequestedManually && !restarting) throw error;
         const { response } = await dialog.showMessageBox({
           type: 'info',
-          message: restarting ? 'Couldn’t restart Nod' : 'Couldn’t update Nod',
-          detail: `${message}\n\nYou can keep using Nod.`,
-          buttons: [restarting ? 'Retry restart' : 'Try again', 'Download Nod', 'Not now'],
+          message: restarting ? 'Couldn’t restart Lume' : 'Couldn’t update Lume',
+          detail: `${message}\n\nYou can keep using Lume.`,
+          buttons: [restarting ? 'Retry restart' : 'Try again', 'Download Lume', 'Not now'],
           defaultId: 2,
           cancelId: 2,
           noLink: true,
@@ -2497,9 +2497,9 @@ async function notifyUpdate(candidate) {
   )
     return true;
   const notification = new Notification({
-    title: `Nod ${candidate.version} is ready`,
+    title: `Lume ${candidate.version} is ready`,
     icon: notificationIcon,
-    body: 'Restart Nod to use the new version.',
+    body: 'Restart Lume to use the new version.',
   });
   displayedNotifications.add(notification);
   notification.on('show', () => {
@@ -2627,9 +2627,9 @@ async function confirmRestart() {
     : [];
   const { response } = await dialog.showMessageBox({
     type: 'warning',
-    message: work.length ? 'Nod is still working.' : 'Nod could not check its current work.',
+    message: work.length ? 'Lume is still working.' : 'Lume could not check its current work.',
     detail: work.length
-      ? `Restarting now stops ${new Intl.ListFormat('en').format(work)}. You can ask Nod to continue afterwards.`
+      ? `Restarting now stops ${new Intl.ListFormat('en').format(work)}. You can ask Lume to continue afterwards.`
       : 'Restarting now may stop a task in progress.',
     buttons: ['Restart now', 'Later'],
     defaultId: 1,
@@ -2688,7 +2688,7 @@ async function quitApp() {
   else await quit(() => app.exit());
 }
 
-async function quit(complete, failure = 'Nod could not finish shutting down.', update = false) {
+async function quit(complete, failure = 'Lume could not finish shutting down.', update = false) {
   quitting = true;
   startupFeedback.close();
   stayAwake(false);
@@ -2733,7 +2733,7 @@ async function removeAllData() {
     await removeProfile({ dataRoot: profileRoot, resourcesPath: engineRoot });
     app.relaunch();
     app.exit();
-  }, 'Nod could not remove all its data.');
+  }, 'Lume could not remove all its data.');
 }
 
 async function finishQuit(complete, failure, update = false) {
@@ -2750,10 +2750,10 @@ async function finishQuit(complete, failure, update = false) {
       await writeDiagnostic(detail).catch(() => {});
       const { response } = await dialog.showMessageBox({
         type: 'warning',
-        message: installing ? 'Nod could not install the update.' : failure,
-        detail: `${detail}\n\n${installing ? 'Nod has stopped. Try the installation again or download Nod.' : 'Try again to finish quitting.'}`,
+        message: installing ? 'Lume could not install the update.' : failure,
+        detail: `${detail}\n\n${installing ? 'Lume has stopped. Try the installation again or download Lume.' : 'Try again to finish quitting.'}`,
         buttons: installing
-          ? ['Retry installation', 'Download Nod', 'Quit without updating']
+          ? ['Retry installation', 'Download Lume', 'Quit without updating']
           : ['Try again', 'Quit anyway'],
         defaultId: installing ? 2 : 0,
         cancelId: installing ? 2 : 0,
@@ -2774,7 +2774,7 @@ async function finishQuit(complete, failure, update = false) {
 
 async function validateStart() {
   await settings.get();
-  if (quitting) throw new Error('Nod is closing.');
+  if (quitting) throw new Error('Lume is closing.');
 }
 
 async function startEngine({ runtime, signal, pending = false }) {
@@ -2785,19 +2785,19 @@ async function startEngine({ runtime, signal, pending = false }) {
   if (engine && enginePreferencesReady) return finishEnginePreparation(pending);
   if (engine) {
     if (!(await confirmRestart()))
-      throw Object.assign(new Error('Restart Nod when it finishes its current work.'), {
+      throw Object.assign(new Error('Restart Lume when it finishes its current work.'), {
         code: 'NOD_RESTART_DEFERRED',
       });
     await stopEngine();
   }
-  if (quitting) throw new Error('Nod is closing.');
+  if (quitting) throw new Error('Lume is closing.');
   const startup = setupWindow;
   if (startup && pendingRenderers.has(startup)) await setupWindowLoaded;
-  if (quitting || signal.aborted) throw new Error('Nod is closing.');
+  if (quitting || signal.aborted) throw new Error('Lume is closing.');
   if (startup?.isDestroyed() || status.windowError)
-    throw new Error('Nod could not open setup. Reopen the window, then try again.');
+    throw new Error('Lume could not open setup. Reopen the window, then try again.');
   const port = await availablePort(resumePort).catch(() => availablePort());
-  if (quitting || signal.aborted) throw new Error('Nod is closing.');
+  if (quitting || signal.aborted) throw new Error('Lume is closing.');
   engineBound = false;
   authToken = randomBytes(32).toString('base64url');
   knownSecrets.add(authToken);
@@ -2809,7 +2809,7 @@ async function startEngine({ runtime, signal, pending = false }) {
     unlockingKeys: true,
   });
   await new Promise((accept) => setTimeout(accept, 50));
-  if (quitting || signal.aborted) throw new Error('Nod is closing.');
+  if (quitting || signal.aborted) throw new Error('Lume is closing.');
   const providerEnvironment = await settings.environment();
   const owner = await profileOwner();
   if (providerEnvironment.NOD_VAULT_KEY) knownSecrets.add(providerEnvironment.NOD_VAULT_KEY);
@@ -2846,10 +2846,10 @@ async function startEngine({ runtime, signal, pending = false }) {
     ...(tracesToken ? { NOD_TRACES_TOKEN: tracesToken } : {}),
     PI_CODING_AGENT_DIR: join(profileRoot, 'pi'),
   };
-  if (quitting || signal.aborted) throw new Error('Nod is closing.');
+  if (quitting || signal.aborted) throw new Error('Lume is closing.');
   update({
     phase: 'starting',
-    message: 'Starting Nod.',
+    message: 'Starting Lume.',
     needsRuntimeArchive: false,
     unlockingKeys: false,
   });
@@ -2859,7 +2859,7 @@ async function startEngine({ runtime, signal, pending = false }) {
     cwd: engineRoot,
     env: environment,
     stdio: 'pipe',
-    serviceName: 'Nod engine',
+    serviceName: 'Lume engine',
   });
   engine = child;
   child.on('message', (message) => {
@@ -2914,7 +2914,7 @@ async function startEngine({ runtime, signal, pending = false }) {
         (status.phase === 'error' && status.error) ||
         (status.runtime.phase === 'error' && status.runtime.message) ||
         failure ||
-        `Nod’s background service stopped${enginePreferencesReady ? '' : ' before it was ready'}${Number.isInteger(code) ? ` (code ${code})` : ''}. Try again to restart it.`;
+        `Lume’s background service stopped${enginePreferencesReady ? '' : ' before it was ready'}${Number.isInteger(code) ? ` (code ${code})` : ''}. Try again to restart it.`;
     stopNotifications?.({ clear: closingEngine || quitting });
     stopNotifications = undefined;
     if (!closingEngine)
@@ -2958,7 +2958,7 @@ async function startEngine({ runtime, signal, pending = false }) {
   while (Date.now() < deadline && engine === child && !signal.aborted) {
     if (!slow && Date.now() - started > 20_000) {
       slow = true;
-      update({ message: 'Starting Nod. This can take a few minutes.' });
+      update({ message: 'Starting Lume. This can take a few minutes.' });
     }
     try {
       const response = await engineRequest('/api/health');
@@ -2991,7 +2991,7 @@ async function startEngine({ runtime, signal, pending = false }) {
   if (!ready || engine !== child || signal.aborted) {
     await stopEngine();
     throw new Error(
-      failure || 'Nod’s background service did not respond. Try again to restart it.',
+      failure || 'Lume’s background service did not respond. Try again to restart it.',
     );
   }
   enginePreferencesReady = true;
@@ -3082,7 +3082,7 @@ async function chooseComputerDirectory() {
   if (process.platform !== 'win32' || lifecycle.busy || quitting || !status.runtime.needsStorage)
     throw new Error('This setup action is unavailable.');
   const chosen = await dialog.showOpenDialog(setupWindow, {
-    title: 'Choose a folder for Nod’s private computer',
+    title: 'Choose a folder for Lume’s private computer',
     buttonLabel: 'Use this folder',
     properties: ['openDirectory', 'createDirectory'],
   });
@@ -3094,21 +3094,21 @@ async function chooseComputerDirectory() {
       index ? directory.toLowerCase().startsWith(path) : directory.toLowerCase() === path,
     )
   )
-    throw new Error('Choose a folder outside Nod’s own data.');
+    throw new Error('Choose a folder outside Lume’s own data.');
   await settings.save({ computerDirectory: directory });
   return prepare({ retry: true });
 }
 
 async function importRuntime() {
-  if (lifecycle.busy || quitting) throw new Error('Wait for Nod to finish its current setup step.');
+  if (lifecycle.busy || quitting) throw new Error('Wait for Lume to finish its current setup step.');
   const chosen = await dialog.showOpenDialog(setupWindow, {
-    title: 'Choose the Nod Runtime pack',
+    title: 'Choose the Lume Runtime pack',
     buttonLabel: 'Install runtime',
     properties: ['openFile'],
-    filters: [{ name: 'Nod Runtime pack', extensions: ['gz', 'tgz'] }],
+    filters: [{ name: 'Lume Runtime pack', extensions: ['gz', 'tgz'] }],
   });
   if (chosen.canceled || !chosen.filePaths[0] || quitting) return status;
-  if (lifecycle.busy) throw new Error('Wait for Nod to finish its current setup step.');
+  if (lifecycle.busy) throw new Error('Wait for Lume to finish its current setup step.');
   try {
     await lifecycle.install(async ({ signal, onStatus }) => {
       const { installRuntimeArchive } = await import(
@@ -3180,7 +3180,7 @@ else {
       });
       appLinksReady = true;
       // Modified November 23, 2026: preserve the official nod: protocol handler.
-      if (app.isPackaged && !testInstall && appName !== 'Nod Windows 10 Experiment')
+      if (app.isPackaged && !testInstall && appName !== 'Lume Windows 10 Experiment')
         app.setAsDefaultProtocolClient('nod');
       if (
         app.isPackaged &&
@@ -3189,8 +3189,8 @@ else {
         !app.isInApplicationsFolder()
       ) {
         const { response } = await dialog.showMessageBox({
-          message: 'Move Nod to your Applications folder?',
-          detail: 'Nod can update itself only from Applications.',
+          message: 'Move Lume to your Applications folder?',
+          detail: 'Lume can update itself only from Applications.',
           buttons: ['Move to Applications', 'Not Now'],
           defaultId: 0,
           cancelId: 1,
@@ -3318,7 +3318,7 @@ else {
       Menu.setApplicationMenu(
         Menu.buildFromTemplate([
           {
-            label: 'Nod',
+            label: 'Lume',
             submenu: [
               { role: 'about' },
               { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => showSettings() },
@@ -3373,7 +3373,7 @@ else {
         origin: () => engineOrigin,
         headers: authenticationHeaders,
         window: () => engineWindow,
-        icon: join(desktopRoot, 'assets/nod-macos.png'),
+        icon: join(desktopRoot, 'assets/lume-macos.png'),
       });
       ipcMain.handle('nod:renderer-ready', (event) => {
         const window = isSetup(event)
@@ -3557,7 +3557,7 @@ else {
       });
       ipcMain.handle('nod:preferences:theme', async (event, theme) => {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
-        if (quitting) throw new Error('Nod is closing.');
+        if (quitting) throw new Error('Lume is closing.');
         applyPreferences(await settings.save({ theme }));
         return publicPreferences();
       });
@@ -3627,7 +3627,7 @@ else {
           type: 'question',
           message: 'Install Windows Subsystem for Linux?',
           detail:
-            'Windows will ask for administrator approval. Restart your PC after installation, then open Nod again.',
+            'Windows will ask for administrator approval. Restart your PC after installation, then open Lume again.',
           buttons: ['Install WSL', 'Cancel'],
           defaultId: 0,
           cancelId: 1,
@@ -3640,8 +3640,8 @@ else {
         await lifecycle.install(installWsl, { warmup: false });
         update({
           phase: 'error',
-          message: 'Restart your PC, then open Nod again.',
-          error: 'Restart your PC, then open Nod again.',
+          message: 'Restart your PC, then open Lume again.',
+          error: 'Restart your PC, then open Lume again.',
           needsWsl: false,
         });
         return status;
@@ -3658,7 +3658,7 @@ else {
       });
       ipcMain.handle('nod:chat-read:set', async (event, ownerId, threadId, cursor) => {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
-        if (quitting) throw new Error('Nod is closing.');
+        if (quitting) throw new Error('Lume is closing.');
         if (remoteConnection && ownerId !== remoteConnection.owner)
           throw new Error('This chat does not belong to your server.');
         await chatReadCursors.set(remoteConnection?.cursorOwner || ownerId, threadId, cursor);

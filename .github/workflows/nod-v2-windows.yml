@@ -9,8 +9,8 @@
 #
 # Nothing here is signed: NOD_RELEASE_BUILD is left unset, so the installer is unsigned,
 # like the existing win10-* releases. Windows will warn on first run.
-name: Nod v2 Windows build
-run-name: Nod v2 Windows build (${{ inputs.version }})
+name: Lume v2 Windows build
+run-name: Lume v2 Windows build (${{ inputs.version }})
 
 on:
   workflow_dispatch:
@@ -167,10 +167,10 @@ jobs:
       - name: Fail early if the installer is missing
         shell: pwsh
         run: |
-          if (-not (Test-Path 'dist/windows/nod-Setup-x64.exe')) {
-            throw 'dist/windows/nod-Setup-x64.exe is missing; see the listing above'
+          if (-not (Test-Path 'dist/windows/lume-Setup-x64.exe')) {
+            throw 'dist/windows/lume-Setup-x64.exe is missing; see the listing above'
           }
-          Get-Item 'dist/windows/nod-Setup-x64.exe' | Select-Object Name,Length
+          Get-Item 'dist/windows/lume-Setup-x64.exe' | Select-Object Name,Length
 
       - name: Write checksums
         shell: pwsh
@@ -189,8 +189,8 @@ jobs:
         with:
           name: nod-v2-windows-installer
           path: |
-            dist/windows/nod-Setup-x64.exe
-            dist/windows/nod-Runtime-win32-x64.tar.gz
+            dist/windows/lume-Setup-x64.exe
+            dist/windows/lume-Runtime-win32-x64.tar.gz
             dist/windows/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
@@ -203,8 +203,8 @@ jobs:
           DRAFT: ${{ inputs.draft }}
         run: |
           $assets = @(
-            'dist/windows/nod-Setup-x64.exe',
-            'dist/windows/nod-Runtime-win32-x64.tar.gz',
+            'dist/windows/lume-Setup-x64.exe',
+            'dist/windows/lume-Runtime-win32-x64.tar.gz',
             'dist/windows/SHA256SUMS'
           )
           $notes = if (Test-Path 'docs/release-notes-v2.md') { 'docs/release-notes-v2.md' } else { $null }
@@ -215,7 +215,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with $LASTEXITCODE" }
             if ($notes) { gh release edit $env:VERSION --notes-file $notes --repo $env:GITHUB_REPOSITORY }
           } else {
-            $args = @('release', 'create', $env:VERSION, '--repo', $env:GITHUB_REPOSITORY, '--title', "Nod v2 for Windows ($env:VERSION)", '--prerelease')
+            $args = @('release', 'create', $env:VERSION, '--repo', $env:GITHUB_REPOSITORY, '--title', "Lume v2 for Windows ($env:VERSION)", '--prerelease')
             if ($env:DRAFT -eq 'true') { $args += '--draft' }
             if ($notes) { $args += @('--notes-file', $notes) } else { $args += @('--generate-notes') }
             $args += $assets

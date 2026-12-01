@@ -25,7 +25,7 @@ function useLinkState() {
 }
 
 /**
- * Shows a dead link instead of a chat that silently never answers: either Nod's own
+ * Shows a dead link instead of a chat that silently never answers: either Lume's own
  * backend cannot be reached, or the Instinct bridge behind it is down.
  */
 export function InstinctLinkStatus() {
@@ -44,7 +44,7 @@ export function InstinctModePicker() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   if (!state?.available) return null;
-  const label = state.mode === 'instinct' ? 'Instinct' : 'Nod model';
+  const label = state.mode === 'instinct' ? 'Instinct' : 'Lume model';
 
   async function choose(mode: Mode) {
     if (saving || mode === state?.mode) return;
@@ -91,15 +91,15 @@ export function InstinctModePicker() {
         <>
           <ActionMenuItem
             checked={state.mode === 'nod'}
-            textValue="Nod model"
+            textValue="Lume model"
             onClick={() => {
               close();
               void choose('nod');
             }}
           >
             <span>
-              Nod model
-              <small>Nod's own model answers and uses Nod's tools</small>
+              Lume model
+              <small>Lume's own model answers and uses Lume's tools</small>
             </span>
           </ActionMenuItem>
           <ActionMenuItem
@@ -112,7 +112,7 @@ export function InstinctModePicker() {
           >
             <span>
               Instinct
-              <small>Your messages go to Instinct, no model runs in Nod</small>
+              <small>Your messages go to Instinct, no model runs in Lume</small>
             </span>
           </ActionMenuItem>
         </>
@@ -124,7 +124,7 @@ export function InstinctModePicker() {
 /**
  * Project-folder mode: share exactly one folder with Instinct from the composer, see its name
  * next to the send control while it is on, and close it to end access. Nothing is persisted:
- * closing it, switching to Nod's model or restarting Nod all end it.
+ * closing it, switching to Lume's model or restarting Lume all end it.
  */
 export function ProjectFolderControl() {
   const { state, refresh } = useLinkState();
@@ -232,7 +232,7 @@ export function ProjectFolderControl() {
           />
           <p className="project-share-note">
             Read, edit and run stay behind your approval buttons. Access ends when you close it,
-            when you switch back to the Nod model, or when Nod restarts.
+            when you switch back to the Lume model, or when Lume restarts.
           </p>
           {error && <p className="project-share-error">{error}</p>}
           <div className="instinct-approval-actions">
@@ -303,7 +303,7 @@ export function InstinctLinkPanel() {
     <div className="instinct-panel">
       {state.link?.state !== 'unreachable' && (
         <Notice kind="info">
-          Instinct is answering this chat. No model runs in Nod.
+          Instinct is answering this chat. No model runs in Lume.
           {state.project ? ` Project folder: ${state.project}.` : ''}
         </Notice>
       )}

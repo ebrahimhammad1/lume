@@ -132,11 +132,11 @@ Wait for a controlled frame to finish loading before checking an old control bin
 
 ## End-to-end tests
 
-[`tests/e2e.test.ts`](https://github.com/n8n-io/nod/blob/main/tests/e2e.test.ts) checks what a user feels when they send several messages, steer and stop work, or Nod restarts. It starts the real Nod in a child process: the server, the thread worker, the Pi runtime, task sessions, schedules and the trust check, on a disposable schema in the PostgreSQL database at `TEST_DATABASE_URL`. Only the model is scripted, and there is no memory or trust model, so an outside action always asks. The run needs no key and gives the same result every time. The test talks to Nod over its HTTP API, like the web app, and restarts it after a real `SIGKILL`.
+[`tests/e2e.test.ts`](https://github.com/n8n-io/nod/blob/main/tests/e2e.test.ts) checks what a user feels when they send several messages, steer and stop work, or Lume restarts. It starts the real Lume in a child process: the server, the thread worker, the Pi runtime, task sessions, schedules and the trust check, on a disposable schema in the PostgreSQL database at `TEST_DATABASE_URL`. Only the model is scripted, and there is no memory or trust model, so an outside action always asks. The run needs no key and gives the same result every time. The test talks to Lume over its HTTP API, like the web app, and restarts it after a real `SIGKILL`.
 
 ```mermaid
 flowchart LR
-  test([Scenario]):::accent -- messages, replies, Stop --> nod[Real Nod<br/>in a child process]
+  test([Scenario]):::accent -- messages, replies, Stop --> nod[Real Lume<br/>in a child process]
   nod --> pi[Pi runtime]
   pi -- each request --> model[Scripted model]:::muted
   nod --> db[(Disposable<br/>schema)]
@@ -151,7 +151,7 @@ The scripted model behaves like a real one in the ways that matter for the harne
 | `hold:`             | Waits until the scenario calls `release` with the same text, or the turn stops          |
 | Anything else       | Answers `Answer:` and the message. A scheduled run sends the answer with `send_message` |
 
-A `task:` message that also contains `linger:` keeps the chat turn working after it starts the task, until the scenario calls `release` with the same text. Add `hold:` to keep the task working too, as in `task: linger: hold: book the venue`. Use both to interrupt Nod while the chat and its new task run.
+A `task:` message that also contains `linger:` keeps the chat turn working after it starts the task, until the scenario calls `release` with the same text. Add `hold:` to keep the task working too, as in `task: linger: hold: book the venue`. Use both to interrupt Lume while the chat and its new task run.
 
 After each scenario, `nod.violations()` checks the invariants a user relies on:
 
@@ -161,7 +161,7 @@ After each scenario, `nod.violations()` checks the invariants a user relies on:
 - Every owner message gets a reply, a reaction or a task.
 - No owner message runs more than once.
 
-To add a scenario, add a subtest to `tests/e2e.test.ts`. Drive Nod with `send`, `release`, `stopTask`, `stopAll`, `crash` and `restart`, check the user-visible result, then assert that `nod.violations()` is empty. A scenario must fail on the code without the fix it protects: run it against `main` once before you rely on it. Set `NOD_E2E_KEEP=1` to keep the data folder with the saved Pi sessions after a run.
+To add a scenario, add a subtest to `tests/e2e.test.ts`. Drive Lume with `send`, `release`, `stopTask`, `stopAll`, `crash` and `restart`, check the user-visible result, then assert that `nod.violations()` is empty. A scenario must fail on the code without the fix it protects: run it against `main` once before you rely on it. Set `NOD_E2E_KEEP=1` to keep the data folder with the saved Pi sessions after a run.
 
 Point `TEST_DATABASE_URL` at a disposable PostgreSQL, never your normal local database:
 
@@ -178,7 +178,7 @@ CI runs it with the other tests whenever a change reaches the code it imports. C
 
 ## Mac guest protection
 
-Run this check on a Mac with Docker running. It creates a disposable Lima VM from a prepared runtime pack. It tests normal startup, stacked AppArmor signals, mount restrictions, and PostgreSQL data after a restart with the old profile restored. It does not use your Nod profile or connected accounts. The check needs 3 GiB of VM memory. It stops the VM before deleting its files. If the VM cannot stop, the check keeps its control files for recovery.
+Run this check on a Mac with Docker running. It creates a disposable Lima VM from a prepared runtime pack. It tests normal startup, stacked AppArmor signals, mount restrictions, and PostgreSQL data after a restart with the old profile restored. It does not use your Lume profile or connected accounts. The check needs 3 GiB of VM memory. It stops the VM before deleting its files. If the VM cannot stop, the check keeps its control files for recovery.
 
 ```sh title="Terminal"
 pnpm run desktop:prepare
@@ -268,7 +268,7 @@ The selection rules are in [`.github/scripts/ci-scope.mjs`](https://github.com/n
 
 Actionlint 1.7.12 [does not yet accept GitHub's `queue` key](https://github.com/rhysd/actionlint/issues/657). CI ignores that specific parser error and checks the queue values and cancellation settings in its own tests.
 
-Nod keeps no Git notes. Push and manual CI runs on `main` delete any `refs/notes/*` ref on GitHub, such as the AI authorship notes that [git-ai](https://usegitai.com) pushes after each `git push`. GitHub can't block notes refs, and git-ai skips Git hooks, so don't run tools that push notes in this repository.
+Lume keeps no Git notes. Push and manual CI runs on `main` delete any `refs/notes/*` ref on GitHub, such as the AI authorship notes that [git-ai](https://usegitai.com) pushes after each `git push`. GitHub can't block notes refs, and git-ai skips Git hooks, so don't run tools that push notes in this repository.
 
 Pull requests that change Linux build inputs also run **Build Linux desktop**. It builds and installs the Linux x64 Flatpak preview, checks the engine and bundle parts, and uploads the files.
 
@@ -276,7 +276,7 @@ Pull requests that change Linux build inputs also run **Build Linux desktop**. I
 
 ## Related resources
 
-- [Contribute to Nod](/contribute/)
+- [Contribute to Lume](/contribute/)
 - [Capability evals](/contribute/evals/)
 - [Pull requests](/contribute/pull-requests/)
 - [Desktop releases](/contribute/desktop-releases/)

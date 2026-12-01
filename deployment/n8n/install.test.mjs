@@ -391,7 +391,7 @@ async function windowsInstall(options = {}) {
       ? { updateSourceUrl: options.badUpdateSource ? 'https://attacker.invalid' : base }
       : {}),
     installer: entry('nod-Setup-x64.exe', bytes.installer),
-    runtime: entry('nod-Runtime-win32-x64.tar.gz', bytes.runtime),
+    runtime: entry('lume-Runtime-win32-x64.tar.gz', bytes.runtime),
     ...options.manifest,
   };
   const served = { installer: options.installer || bytes.installer, runtime: bytes.runtime };
@@ -420,7 +420,7 @@ async function windowsInstall(options = {}) {
       redirects: { [alias]: redirect },
       files: {
         [url('nod-Setup-x64.exe')]: served.installer.toString('base64'),
-        [url('nod-Runtime-win32-x64.tar.gz')]: served.runtime.toString('base64'),
+        [url('lume-Runtime-win32-x64.tar.gz')]: served.runtime.toString('base64'),
         [url('release-win32-x64.json')]: Buffer.from(JSON.stringify(manifest)).toString('base64'),
       },
     }),
@@ -465,7 +465,7 @@ function Start-Process { param($FilePath, $ArgumentList, $WorkingDirectory, [swi
     return
   }
   if (-not $Wait -or -not $PassThru) { throw 'Installer must finish before launch' }
-  $runtime = Join-Path (Split-Path $FilePath) 'nod-Runtime-win32-x64.tar.gz'
+  $runtime = Join-Path (Split-Path $FilePath) 'lume-Runtime-win32-x64.tar.gz'
   Add-Content $env:NOD_LOG "install $ArgumentList runtime=$([IO.File]::Exists($runtime))"
   if ($fixture.exitCode -eq 0) {
     $script:installed = $true
@@ -553,7 +553,7 @@ test(
       { manifest: { version: '0.3.0' } },
       {
         manifest: {
-          runtime: { file: 'nod-Runtime-win32-x64.tar.gz', bytes: 1, sha256: 'b'.repeat(64) },
+          runtime: { file: 'lume-Runtime-win32-x64.tar.gz', bytes: 1, sha256: 'b'.repeat(64) },
         },
       },
       { running: true },

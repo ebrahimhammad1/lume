@@ -16,7 +16,7 @@ Choose the provider interface that supports the work your app promises. MCP, API
 | Non-interactive service CLI | `type: "cli"`                  | Named credential fields                      |
 | User-supplied n8n instance  | MCP owner endpoint             | Instance address, then OAuth or access token |
 
-Nod's API and CLI adapters connect directly. You do not need to build an MCP wrapper.
+Lume's API and CLI adapters connect directly. You do not need to build an MCP wrapper.
 
 A user sees one app card and selects **Connect**. The app chooses its connection method. Users enter only the address or credentials the app needs. Protocol and install details stay under **Connection details**.
 
@@ -34,7 +34,7 @@ For MCP, confirm the Streamable HTTP address and read tool schema.
 
 For an API, confirm the HTTPS base address, header or OAuth scheme, read check, request methods, and response shape. Use the provider's OpenAPI document when available. The adapter uses HTTP directly; it does not import an OpenAPI document.
 
-For a CLI, confirm the official install source, exact version, command name, credential environment names, and non-interactive read command. Check its Linux support. Nod runs connected CLIs in its private Linux workspace on every host platform.
+For a CLI, confirm the official install source, exact version, command name, credential environment names, and non-interactive read command. Check its Linux support. Lume runs connected CLIs in its private Linux workspace on every host platform.
 
 CLI reads can return JSON or text. Keep arguments as an array. JSON output must go to stdout. Diagnostic text can go to stderr.
 
@@ -44,7 +44,7 @@ Use the least access needed for the advertised work. Add a named maintainer and 
 
 The read check runs after the user selects **Connect**. It must only verify account access. Never use a write, payment, deletion, message send, or GraphQL mutation as that check.
 
-App metadata, read-only hints, and bundled guides do not grant permission for later calls. Nod applies its normal Trust checks to MCP, API, and CLI actions.
+App metadata, read-only hints, and bundled guides do not grant permission for later calls. Lume applies its normal Trust checks to MCP, API, and CLI actions.
 
 ## Related resources
 

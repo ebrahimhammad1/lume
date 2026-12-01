@@ -1723,7 +1723,7 @@ test('a first Windows setup without disk space offers another folder and retries
   const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
   const choose = f.handlers.get('nod:runtime:choose-folder');
   chosen = join(f.profileRoot, 'synthetic-inside');
-  await assert.rejects(choose(event), /outside Nod/);
+  await assert.rejects(choose(event), /outside Lume/);
   assert.equal(await f.storage.store.computerDirectory(), undefined);
   assert.equal(attempts, 1);
   chosen = join(dirname(f.profileRoot), 'synthetic-other-drive');
@@ -3587,7 +3587,7 @@ test('quit removes temporary files and stops downloads before the updater can qu
     });
 });
 
-test('a normal Windows quit installs a ready update after cleanup and leaves Nod closed', async (t) => {
+test('a normal Windows quit installs a ready update after cleanup and leaves Lume closed', async (t) => {
   for (const install of [false, true]) {
     const events = [];
     const candidate = { version: '0.10.0' };
@@ -3632,7 +3632,7 @@ test('quit requests install once, skip installer conflicts, and still close afte
         assert.match(options.detail, /Synthetic PowerShell launch failure/);
         assert.deepEqual(Array.from(options.buttons), [
           'Retry installation',
-          'Download Nod',
+          'Download Lume',
           'Quit without updating',
         ]);
         return { response: 2 };
@@ -3652,7 +3652,7 @@ test('quit requests install once, skip installer conflicts, and still close afte
       { ready: candidate, check: async () => candidate, dispose: async () => {} },
       false,
     );
-    if (mode === 'installer') f.secondInstance(['nod.exe', '--quit']);
+    if (mode === 'installer') f.secondInstance(['lume.exe', '--quit']);
     else f.requestQuit();
     f.requestQuit();
     await exited.promise;
@@ -3661,7 +3661,7 @@ test('quit requests install once, skip installer conflicts, and still close afte
   }
 });
 
-test('an update restart keeps Nod on screen and reopens it as it was', async (t) => {
+test('an update restart keeps Lume on screen and reopens it as it was', async (t) => {
   for (const scenario of ['open', 'minimized', 'setup', 'closed', 'offscreen', 'short-display'])
     await t.test(scenario, async (t) => {
       let shown;
@@ -4481,7 +4481,7 @@ test('an engine crash retires every stale chat window before recovery opens the 
   assert.equal(f.children.length, 2);
 });
 
-test('the engine token waits for the engine Nod started to report its port', async (t) => {
+test('the engine token waits for the engine Lume started to report its port', async (t) => {
   const requests = [];
   const f = await runningDesktop(
     t,
@@ -4759,7 +4759,7 @@ test('the engine reaches 1Password only through a separate helper that may load 
   const [helper] = f.helpers;
   assert.match(helper.file, /[\\/]desktop[\\/]main[\\/]onepassword\.mjs$/);
   assert.equal(helper.options.allowLoadingUnsignedLibraries, true);
-  assert.equal(helper.options.serviceName, 'Nod 1Password');
+  assert.equal(helper.options.serviceName, 'Lume 1Password');
   assert.deepEqual(JSON.parse(JSON.stringify(helper.options.env)), { HOME: '/Users/synthetic' });
   assert.deepEqual(JSON.parse(JSON.stringify(helper.args)), ['0.0.0-test']);
   assert.deepEqual(JSON.parse(JSON.stringify(helper.sent)), [
@@ -5301,7 +5301,7 @@ test('the remote desktop starts without a local runtime and fences tokens to its
       resourceType: 'xhr',
       webContentsId: window.webContents.id,
       frame,
-      requestHeaders: { authorization: 'forged', 'X-Nod-Desktop-Token': 'forged' },
+      requestHeaders: { authorization: 'forged', 'X-Lume-Desktop-Token': 'forged' },
     };
     assert.equal((await f.headers(request)).requestHeaders.Authorization, `Bearer ${token}`);
     const prepared = `/prepared/${randomUUID()}`;
@@ -5418,7 +5418,7 @@ commonName = supplied
       '-days',
       '1',
       '-subj',
-      `/CN=Nod test ${name}`,
+      `/CN=Lume test ${name}`,
       '-config',
       'ca.cnf',
       '-extensions',
@@ -5433,7 +5433,7 @@ commonName = supplied
     '-out',
     'server.csr',
     '-subj',
-    '/CN=Nod test server',
+    '/CN=Lume test server',
     '-config',
     'ca.cnf',
   );
@@ -5570,7 +5570,7 @@ commonName = supplied
     '-days',
     '1',
     '-subj',
-    '/CN=Nod test root',
+    '/CN=Lume test root',
     '-config',
     'ca.cnf',
     '-addext',
@@ -5588,7 +5588,7 @@ commonName = supplied
       '-out',
       `${name}.csr`,
       '-subj',
-      `/CN=Nod test ${name}`,
+      `/CN=Lume test ${name}`,
       '-config',
       'ca.cnf',
     );
@@ -6193,7 +6193,7 @@ test('macOS settings migrate each key from the previous app name without changin
       let reads = 0;
       const encryption = createMacEncryption(f.encryption, {
         readPreviousPassword: async (name) => {
-          assert.equal(name, 'Nod');
+          assert.equal(name, 'Lume');
           reads++;
           if (failure === 'denied')
             throw Object.assign(new Error('Synthetic denial'), {
@@ -7005,7 +7005,7 @@ function updateReleaseFixture(sourceUrl, arch = 'arm64', redirectAssets = false)
   const direct = (tag, file) => `https://github.com/n8n-io/nod/releases/download/${tag}/${file}`;
   const alias = `https://github.com/n8n-io/nod/releases/latest/download/${name('release')}`;
   const redirects = new Map([[alias, direct(release.tag_name, name('release'))]]);
-  const feed = { url: direct(release.tag_name, `nod-${arch}.zip`), name: 'Nod 0.2.0' };
+  const feed = { url: direct(release.tag_name, `nod-${arch}.zip`), name: 'Lume 0.2.0' };
   const assetPath = (owner, entry) =>
     `${base}/releases/${owner.id}/assets/${entry.id}/${entry.name}`;
   const values = sourceUrl
@@ -7144,7 +7144,7 @@ test('public GitHub metadata redirects resolve to verified Mac runtime and Windo
   const native = new EventEmitter();
   native.setFeedURL = () => {};
   native.checkForUpdates = () =>
-    queueMicrotask(() => native.emit('update-downloaded', {}, '', 'Nod 0.2.0'));
+    queueMicrotask(() => native.emit('update-downloaded', {}, '', 'Lume 0.2.0'));
   const updater = createDesktopUpdater({
     source: { latest: async () => macUpdate },
     currentVersion: '0.1.0',
@@ -7180,8 +7180,8 @@ test('public GitHub metadata redirects resolve to verified Mac runtime and Windo
     version: '0.5.2',
     platform: 'win32-x64',
     source: 'a'.repeat(40),
-    installer: { file: 'nod-Setup-x64.exe', bytes: 600, sha256: sha },
-    runtime: { file: 'nod-Runtime-win32-x64.tar.gz', bytes: 700, sha256: sha },
+    installer: { file: 'lume-Setup-x64.exe', bytes: 600, sha256: sha },
+    runtime: { file: 'lume-Runtime-win32-x64.tar.gz', bytes: 700, sha256: sha },
   };
   const calls = [];
   let redirect = manifestUrl;
@@ -7207,8 +7207,8 @@ test('public GitHub metadata redirects resolve to verified Mac runtime and Windo
     calls.some(([url, accept]) => url === manifestUrl && accept === 'application/octet-stream'),
   );
   assert(calls.some(([url]) => url === cdn));
-  assert.equal(update.installer.url, `${base}/download/${tag}/nod-Setup-x64.exe`);
-  assert.equal(update.runtime.url, `${base}/download/${tag}/nod-Runtime-win32-x64.tar.gz`);
+  assert.equal(update.installer.url, `${base}/download/${tag}/lume-Setup-x64.exe`);
+  assert.equal(update.runtime.url, `${base}/download/${tag}/lume-Runtime-win32-x64.tar.gz`);
   assert.equal(update.installer.sha256, sha);
   assert.equal(update.installer.bytes, 600);
   assert.equal(update.runtime.sha256, sha);
@@ -7387,7 +7387,7 @@ test('background update readiness respects notification permission and quiet tim
       },
       currentVersion: '0.1.0',
       prepareRuntime: async () => {},
-      restart: async () => assert.fail('Background readiness cannot restart Nod.'),
+      restart: async () => assert.fail('Background readiness cannot restart Lume.'),
     });
     t.after(() => updater.dispose());
     const prompts = [];
@@ -7434,7 +7434,7 @@ test('background and manual checks still discover releases when an older update 
     currentVersion: '0.3.7',
     source: { latest: async () => ({ version: latest }) },
     prepareRuntime: async (candidate) => prepared.push(candidate.version),
-    restart: async () => assert.fail('Checking cannot restart Nod without a choice.'),
+    restart: async () => assert.fail('Checking cannot restart Lume without a choice.'),
   });
   t.after(() => updater.dispose());
   let prompts = 0;
@@ -7950,7 +7950,7 @@ test('ShipIt waiting promotes a confirmed request and checks current work after 
       installerRunning: async () => active,
       quitAndInstall: () => installs++,
       prompt: (options) => {
-        assert.equal(options.message, 'Nod is still working.');
+        assert.equal(options.message, 'Lume is still working.');
         events.push('work question');
         return { response: 1 };
       },
@@ -8010,7 +8010,7 @@ test('ShipIt waiting restarts a staged update without another source check', asy
   native.setFeedURL = ({ url }) => assert.equal(url, candidate.feedUrl);
   native.checkForUpdates = () => {
     downloads++;
-    queueMicrotask(() => native.emit('update-downloaded', {}, '', 'Nod 0.3.0'));
+    queueMicrotask(() => native.emit('update-downloaded', {}, '', 'Lume 0.3.0'));
   };
   const updater = createDesktopUpdater({
     currentVersion: '0.2.0',
@@ -8095,7 +8095,7 @@ test('ShipIt waiting preserves staged restart intent through later state changes
           installerRunning: async () => active,
           quitAndInstall: () => installs++,
           prompt: (options) => {
-            assert.equal(options.message, 'Nod is still working.');
+            assert.equal(options.message, 'Lume is still working.');
             events.push('work question');
             return { response: 1 };
           },
@@ -8347,7 +8347,7 @@ test('a staged desktop update refreshes to a newer release without downloading t
     },
     native,
     prepareRuntime: async (candidate) => prepared.push(candidate.version),
-    restart: async () => assert.fail('Checking cannot restart Nod.'),
+    restart: async () => assert.fail('Checking cannot restart Lume.'),
   });
   t.after(() => updater.dispose());
   assert.equal((await updater.check()).version, '0.3.9');
@@ -8420,7 +8420,7 @@ test('replacing a Windows installer invalidates readiness if preparation fails',
     prepareRuntime: async () => {
       if (latest === '0.4.1') throw new Error('Synthetic installer replacement failure');
     },
-    restart: async () => assert.fail('An unverified installer cannot restart Nod.'),
+    restart: async () => assert.fail('An unverified installer cannot restart Lume.'),
   });
   t.after(() => updater.dispose());
   await updater.check();
@@ -8660,8 +8660,8 @@ test('Windows downloads stage the verified installer and fetch the runtime pack 
   const base = 'https://updates.example.invalid/nod-desktop';
   const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
   const bytes = {
-    'nod-Setup-x64.exe': Buffer.from('synthetic Windows installer'),
-    'nod-Runtime-win32-x64.tar.gz': Buffer.from('synthetic Windows runtime pack'),
+    'lume-Setup-x64.exe': Buffer.from('synthetic Windows installer'),
+    'lume-Runtime-win32-x64.tar.gz': Buffer.from('synthetic Windows runtime pack'),
   };
   const entry = (file) => ({ file, bytes: bytes[file].length, sha256: digest(bytes[file]) });
   const manifest = {
@@ -8669,8 +8669,8 @@ test('Windows downloads stage the verified installer and fetch the runtime pack 
     platform: 'win32-x64',
     source: 'a'.repeat(40),
     signing: { mode: 'artifact-signing' },
-    installer: entry('nod-Setup-x64.exe'),
-    runtime: entry('nod-Runtime-win32-x64.tar.gz'),
+    installer: entry('lume-Setup-x64.exe'),
+    runtime: entry('lume-Runtime-win32-x64.tar.gz'),
   };
   const item = (id, name, size, sha256) => ({
     id,
@@ -8685,8 +8685,8 @@ test('Windows downloads stage the verified installer and fetch the runtime pack 
     draft: false,
     assets: [
       item(301, 'release-win32-x64.json', 400, 'f'.repeat(64)),
-      item(302, 'nod-Setup-x64.exe', manifest.installer.bytes, manifest.installer.sha256),
-      item(303, 'nod-Runtime-win32-x64.tar.gz', manifest.runtime.bytes, manifest.runtime.sha256),
+      item(302, 'lume-Setup-x64.exe', manifest.installer.bytes, manifest.installer.sha256),
+      item(303, 'lume-Runtime-win32-x64.tar.gz', manifest.runtime.bytes, manifest.runtime.sha256),
     ],
   };
   const served = { ...bytes };
@@ -8721,7 +8721,7 @@ test('Windows downloads stage the verified installer and fetch the runtime pack 
         JSON.stringify({ guest: { file: 'guest.tar.gz', sha256: digest(pack) } }),
       ),
     ]);
-  await installRuntime(bytes['nod-Runtime-win32-x64.tar.gz']);
+  await installRuntime(bytes['lume-Runtime-win32-x64.tar.gz']);
   const directory = join(root, 'updates');
   const updater = createDesktopUpdater({
     source: createUpdateSource({ sourceUrl: base, os: 'win32', fetch: request }),
@@ -8738,11 +8738,11 @@ test('Windows downloads stage the verified installer and fetch the runtime pack 
   });
   const ready = await updater.check();
   assert.equal(ready.version, '0.2.0');
-  assert.deepEqual(downloads, ['nod-Setup-x64.exe']);
-  assert.deepEqual(await readdir(join(directory, '0.2.0')), ['nod-Setup-x64.exe']);
+  assert.deepEqual(downloads, ['lume-Setup-x64.exe']);
+  assert.deepEqual(await readdir(join(directory, '0.2.0')), ['lume-Setup-x64.exe']);
   assert.deepEqual(
-    await readFile(join(directory, '0.2.0', 'nod-Setup-x64.exe')),
-    bytes['nod-Setup-x64.exe'],
+    await readFile(join(directory, '0.2.0', 'lume-Setup-x64.exe')),
+    bytes['lume-Setup-x64.exe'],
   );
   await updater.dispose();
 
@@ -8761,7 +8761,7 @@ test('Windows downloads stage the verified installer and fetch the runtime pack 
     onProgress: (value) => progress.push(value),
     unsigned: signed,
   });
-  assert.deepEqual(downloads, ['nod-Runtime-win32-x64.tar.gz']);
+  assert.deepEqual(downloads, ['lume-Runtime-win32-x64.tar.gz']);
   assert.ok(progress.length >= 2);
   assert.ok(progress.every((value, index) => value > 0 && value >= (progress[index - 1] ?? 0)));
   assert.ok(progress.some((value) => value < 1));
@@ -8801,13 +8801,13 @@ test('Windows downloads stage the verified installer and fetch the runtime pack 
     assert.deepEqual(
       downloads,
       mode === 'local'
-        ? ['nod-Runtime-win32-x64.tar.gz', 'nod-Setup-x64.exe']
-        : ['nod-Setup-x64.exe'],
+        ? ['lume-Runtime-win32-x64.tar.gz', 'lume-Setup-x64.exe']
+        : ['lume-Setup-x64.exe'],
     );
     assert.deepEqual((await readdir(join(directory, '0.2.0'))).sort(), [...downloads].sort());
     assert.deepEqual(
-      await readFile(join(directory, '0.2.0', 'nod-Setup-x64.exe')),
-      bytes['nod-Setup-x64.exe'],
+      await readFile(join(directory, '0.2.0', 'lume-Setup-x64.exe')),
+      bytes['lume-Setup-x64.exe'],
     );
   }
 
@@ -8818,7 +8818,7 @@ test('Windows downloads stage the verified installer and fetch the runtime pack 
   };
   assert.equal(
     await source.runtimeDownloadUrl(runtime),
-    `${base}/releases/12/assets/303/nod-Runtime-win32-x64.tar.gz`,
+    `${base}/releases/12/assets/303/lume-Runtime-win32-x64.tar.gz`,
   );
   await assert.rejects(
     source.runtimeDownloadUrl({ ...runtime, guest: { ...runtime.guest, sha256: 'e'.repeat(64) } }),
@@ -8832,14 +8832,14 @@ test('Windows downloads stage the verified installer and fetch the runtime pack 
       fetch: request,
       unsigned: async (files) => (checked.push(...files), files),
     }),
-    { message: 'The Nod update is not signed by n8n GmbH.' },
+    { message: 'The Lume update is not signed by n8n GmbH.' },
   );
-  assert.deepEqual(checked, [join(directory, '0.2.0', 'nod-Setup-x64.exe')]);
+  assert.deepEqual(checked, [join(directory, '0.2.0', 'lume-Setup-x64.exe')]);
   await assert.rejects(stat(join(directory, candidate.version, candidate.installer.file)), {
     code: 'ENOENT',
   });
 
-  served['nod-Setup-x64.exe'] = Buffer.alloc(bytes['nod-Setup-x64.exe'].length, 'x');
+  served['lume-Setup-x64.exe'] = Buffer.alloc(bytes['lume-Setup-x64.exe'].length, 'x');
   for (const includeRuntime of [true, false]) {
     await assert.rejects(
       stageWindowsUpdate(candidate, {
@@ -8861,7 +8861,7 @@ test('Windows downloads stage the verified installer and fetch the runtime pack 
   );
 });
 
-test('Intel updates use their own app assets and an official Nod runtime release', async () => {
+test('Intel updates use their own app assets and an official Lume runtime release', async () => {
   const f = updateReleaseFixture('https://updates.example.invalid/nod-desktop', 'x64');
   const candidate = await f.source.latest('0.1.0');
   assert.equal(candidate.runtime.platform, 'darwin-x64');
@@ -9475,14 +9475,14 @@ test('a failed browser open keeps an explicit retry and lets a stopped app quit'
         exits++;
       },
       prompt: (options) => {
-        if (options.message === 'Nod could not open the download page.') {
+        if (options.message === 'Lume could not open the download page.') {
           openingPrompts++;
           assert.match(options.detail, /EACCES/);
           assert.match(
             options.detail,
             /https:\/\/nod\.n8n\.io\/docs\/get-started\/install-desktop\//,
           );
-          assert.equal(options.buttons[1], stopped ? 'Quit Nod' : 'Not now');
+          assert.equal(options.buttons[1], stopped ? 'Quit Lume' : 'Not now');
           return { response: openingPrompts === 1 ? 0 : 1 };
         }
         return { response: 1 };
@@ -9591,7 +9591,7 @@ test('the update notice shows failure recovery and keeps newer status after a la
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.match(document.body.textContent, /failure has changed/);
   view.flushSync(() => listener({ ...failed, failure: { ...failed.failure, dismissed: true } }));
-  assert.match(document.body.textContent, /Nod 0.5.1 is ready/);
+  assert.match(document.body.textContent, /Lume 0.5.1 is ready/);
   assert.equal(document.body.textContent.includes('failure has changed'), false);
   view.flushSync(() => listener({ phase: 'ready', checking: false, readyVersion: '0.5.2' }));
   assert.equal(document.body.textContent.includes('failure has changed'), false);
@@ -9599,9 +9599,9 @@ test('the update notice shows failure recovery and keeps newer status after a la
   view.flushSync(() => button('Dismiss').click());
   assert.deepEqual(dismissals, [2]);
   view.flushSync(() => listener({ ...failed, failure: { ...failed.failure, dismissed: true } }));
-  assert.match(document.body.textContent, /Nod 0.5.1 is ready/);
+  assert.match(document.body.textContent, /Lume 0.5.1 is ready/);
   view.flushSync(() => listener({ phase: 'ready', checking: false, readyVersion: '0.5.2' }));
-  assert.match(document.body.textContent, /Nod 0.5.2 is ready/);
+  assert.match(document.body.textContent, /Lume 0.5.2 is ready/);
   assert.equal(document.body.textContent.includes('failure has changed'), false);
   assert.equal(button('Restart to update').disabled, false);
   view.flushSync(() => button('Later').click());
@@ -10017,7 +10017,7 @@ process.stdout.write(JSON.stringify(answer));
     show: (state) =>
       events.push(state.background ? 'background' : state.waiting ? 'waiting' : 'shown'),
     hide: () => events.push('hidden'),
-    focusSelf: () => events.push('focus Nod'),
+    focusSelf: () => events.push('focus Lume'),
     clipboard: {
       save: () => clipboard,
       write: (text) => {
@@ -10865,7 +10865,7 @@ test('computer use pastes into a message body in front and restores the owner cl
   assert.equal(desktop.clipboard(), 'owner copied this');
 });
 
-test('computer use shows Nod working in an app during background steps, then hides it', async (t) => {
+test('computer use shows Lume working in an app during background steps, then hides it', async (t) => {
   const desktop = await fakeDesktop(t, { 'list-windows': mailWindow });
   await desktop.helper.request({
     op: 'press',
@@ -11038,8 +11038,8 @@ async function updateDownloadFixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'nod-update-download-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const bytes = {
-    'nod-Setup-x64.exe': Buffer.from('Synthetic Windows installer bytes'),
-    'nod-Runtime-win32-x64.tar.gz': Buffer.from('Synthetic Windows runtime bytes'),
+    'lume-Setup-x64.exe': Buffer.from('Synthetic Windows installer bytes'),
+    'lume-Runtime-win32-x64.tar.gz': Buffer.from('Synthetic Windows runtime bytes'),
   };
   const entry = (file) => ({
     file,
@@ -11049,8 +11049,8 @@ async function updateDownloadFixture(t) {
   });
   const candidate = {
     version: '0.10.0',
-    installer: entry('nod-Setup-x64.exe'),
-    runtime: entry('nod-Runtime-win32-x64.tar.gz'),
+    installer: entry('lume-Setup-x64.exe'),
+    runtime: entry('lume-Runtime-win32-x64.tar.gz'),
   };
   const options = {
     directory: join(root, 'updates'),
@@ -11897,7 +11897,7 @@ test('startup report facts survive retry and disk failure without keeping diagno
   const f = await runningDesktop(t, async () => assert.fail('The failed engine is not needed.'), {
     initialState: 'idle',
     packaged: true,
-    resourcesPath: '/Applications/Synthetic Owner/Nod.app/Contents/Resources',
+    resourcesPath: '/Applications/Synthetic Owner/Lume.app/Contents/Resources',
     allowStart: true,
     prepareRuntime: async () => {
       attempts++;
@@ -12122,7 +12122,7 @@ test('startup status masks overlapping credentials and private roots in one pass
   const short = 'k7X';
   const secret = short + '-synthetic-private-tail';
   const literalSecret = String.raw`synthetic+(private)[value]\key`;
-  const resourcesPath = '/Applications/Synthetic Private Owner/Nod.app/Contents/Resources';
+  const resourcesPath = '/Applications/Synthetic Private Owner/Lume.app/Contents/Resources';
   const engineRoot = join(resourcesPath, 'engine');
   const calls = [];
   const f = await runningDesktop(t, async () => assert.fail('The engine must not start.'), {

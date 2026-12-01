@@ -96,15 +96,15 @@ const [application] = await packager({
   download: { checksums: electronChecksums },
   platform: 'win32',
   arch: 'x64',
-  win32metadata: { CompanyName: 'n8n GmbH', ProductName: 'Nod', FileDescription: 'Nod' },
-  icon: join(root, 'desktop/assets/nod.ico'),
+  win32metadata: { CompanyName: 'n8n GmbH', ProductName: 'Lume', FileDescription: 'Lume' },
+  icon: join(root, 'desktop/assets/lume.ico'),
   asar: false,
   prune: false,
   overwrite: true,
 });
 console.log('Windows application packaged.');
 await rename(engine, join(application, 'resources/engine'));
-await hardenElectron(join(application, 'nod.exe'));
+await hardenElectron(join(application, 'lume.exe'));
 await copyAgentDesktop(application, 'win32', 'x64');
 if (signed) await signWindowsFiles(await windowsCodeFiles(application));
 const installedRuntime = join(application, 'resources/engine/windows-runtime');
@@ -113,8 +113,8 @@ manifest.transport = {
   sha256: await assetHash(join(installedRuntime, 'bin/docker.exe')),
 };
 await writeFile(join(installedRuntime, 'manifest.json'), JSON.stringify(manifest, null, 2));
-await cp(join(assets, 'guest.tar.gz'), join(output, 'nod-Runtime-win32-x64.tar.gz'));
-const installer = join(output, 'nod-Setup-x64.exe');
+await cp(join(assets, 'guest.tar.gz'), join(output, 'lume-Runtime-win32-x64.tar.gz'));
+const installer = join(output, 'lume-Setup-x64.exe');
 const nsis =
   process.env.NOD_NSIS ||
   join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'NSIS/makensis.exe');
@@ -126,7 +126,7 @@ await run(
     ...compatibilityFlags,
     `/DOUTPUT=${installer}`,
     `/DVERSION=${configuration.version}`,
-    `/DICON=${join(root, 'desktop/assets/nod.ico')}`,
+    `/DICON=${join(root, 'desktop/assets/lume.ico')}`,
     ...(signed
       ? [
           `/DNODE=${process.execPath}`,
@@ -140,11 +140,11 @@ await run(
 if (signed) await signWindowsFiles([installer]);
 await writeFile(
   join(output, 'SHA256SUMS'),
-  `${await assetHash(installer)}  nod-Setup-x64.exe\n${await assetHash(join(output, 'nod-Runtime-win32-x64.tar.gz'))}  nod-Runtime-win32-x64.tar.gz\n`,
+  `${await assetHash(installer)}  lume-Setup-x64.exe\n${await assetHash(join(output, 'lume-Runtime-win32-x64.tar.gz'))}  lume-Runtime-win32-x64.tar.gz\n`,
 );
 console.log(`Windows installer ready: ${installer}`);
 
-const guest = join(output, 'nod-Runtime-win32-x64.tar.gz');
+const guest = join(output, 'lume-Runtime-win32-x64.tar.gz');
 await writeFile(
   join(output, 'release-win32-x64.json'),
   JSON.stringify(
@@ -155,12 +155,12 @@ await writeFile(
       ...(updateSourceUrl ? { updateSourceUrl } : {}),
       signing: { mode: signed ? 'artifact-signing' : 'unsigned' },
       installer: {
-        file: 'nod-Setup-x64.exe',
+        file: 'lume-Setup-x64.exe',
         bytes: (await stat(installer)).size,
         sha256: await assetHash(installer),
       },
       runtime: {
-        file: 'nod-Runtime-win32-x64.tar.gz',
+        file: 'lume-Runtime-win32-x64.tar.gz',
         bytes: (await stat(guest)).size,
         sha256: await assetHash(guest),
       },

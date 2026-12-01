@@ -1163,7 +1163,7 @@ export function createPiAgent(options: {
                   ? { name: tool.deferred.namespace, description: tool.deferred.description }
                   : {
                       name: 'nod',
-                      description: 'Nod tools for apps, browsers, files, memory and tasks.',
+                      description: 'Lume tools for apps, browsers, files, memory and tasks.',
                     },
               }
             : { exposure: 'direct' as const }),
@@ -1207,7 +1207,7 @@ export function createPiAgent(options: {
       tools.push({
         name: 'nod_tool',
         label: 'nod tool',
-        description: `Call one load-on-demand Nod tool by name with its arguments. Use nod_tool_search first to discover a tool and read its schema unless you already know them.${
+        description: `Call one load-on-demand Lume tool by name with its arguments. Use nod_tool_search first to discover a tool and read its schema unless you already know them.${
           manifest ? ` Available: ${manifest}.` : ''
         }`,
         parameters: {
@@ -1234,7 +1234,7 @@ export function createPiAgent(options: {
             );
           // The loop validates only nod_tool's own arguments, so a gateway
           // call would reach the target with unchecked args (an empty {}
-          // crashed bash with 'Cannot read properties of undefined'). Nod
+          // crashed bash with 'Cannot read properties of undefined'). Lume
           // app tools validate inside execute (bind) exactly as on a direct
           // call; sandbox tools rely on the loop's schema validation, which
           // the gateway bypasses - restore it for them with the same
@@ -1560,7 +1560,7 @@ export function createPiAgent(options: {
       ];
       if (guidelines.some((rule) => rule.includes('codemode')))
         guidelines.push(
-          'Codemode can call workspace, web, app and Nod tools. Every call keeps its normal validation, owner authority, approval and stop checks. Read schemas with searchTools or describeTool when needed. Await every call and inspect its result. Use direct tool calls when you need images.',
+          'Codemode can call workspace, web, app and Lume tools. Every call keeps its normal validation, owner authority, approval and stop checks. Read schemas with searchTools or describeTool when needed. Await every call and inspect its result. Use direct tool calls when you need images.',
         );
       if (input.tools.some((tool) => tool.name === 'browser'))
         guidelines.push(

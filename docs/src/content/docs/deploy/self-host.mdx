@@ -1,18 +1,18 @@
 ---
 title: Host your own server
-description: Run one Nod server with Docker, protect it with a token, and connect through the web, desktop app, Telegram, or WhatsApp.
+description: Run one Lume server with Docker, protect it with a token, and connect through the web, desktop app, Telegram, or WhatsApp.
 sidebar:
   order: 1
 ---
 
 import { Aside, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
 
-Run Nod on a Linux server or Mac mini, then use the same assistant from your other devices.
+Run Lume on a Linux server or Mac mini, then use the same assistant from your other devices.
 
 One server belongs to one person. Its access token grants full access to that person's assistant and connected accounts. There is no registration or multi-user setup.
 
 <Aside type="caution" title="Cloud hosting">
-  Cloud VM metadata services can provide cloud credentials to workspace commands. Keep Nod's
+  Cloud VM metadata services can provide cloud credentials to workspace commands. Keep Lume's
   workspace firewall enabled and configure your provider's metadata access controls, such as [AWS
   instance metadata
   options](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-options.html).
@@ -70,7 +70,7 @@ To configure a domain before the first start, run `sh setup.sh`, set `NOD_PUBLIC
 
 <Steps>
 
-1. Get Nod's source and open the server folder.
+1. Get Lume's source and open the server folder.
 
    ```sh title="Terminal"
    git clone https://github.com/n8n-io/nod.git
@@ -146,32 +146,32 @@ The public URL must be an origin: scheme, hostname, and optional port. Paths, qu
 
 You can use your own HTTPS reverse proxy instead of the HTTPS profile, including an origin with a custom port such as `https://nod.example.com:8443`. Forward requests to the stack's loopback port `4310`, or the port you set in `PORT`.
 
-Preserve the public `Host` header and support WebSockets and streaming responses. Set `NOD_PUBLIC_URL` to that exact HTTPS origin. Nod does not trust forwarded headers to decide which origin is allowed.
+Preserve the public `Host` header and support WebSockets and streaming responses. Set `NOD_PUBLIC_URL` to that exact HTTPS origin. Lume does not trust forwarded headers to decide which origin is allowed.
 
 Keep the backend port private. Never expose PostgreSQL, the browser, the workspace, or the Docker connection.
 
-Nod allows five minutes to receive a request body. This does not limit the duration of assistant responses or event streams. Configure your proxy's request limits to suit your connection and expected uploads.
+Lume allows five minutes to receive a request body. This does not limit the duration of assistant responses or event streams. Configure your proxy's request limits to suit your connection and expected uploads.
 
 ## Connect the desktop app
 
-On first launch, the setup screen is already open. If you've already set up Nod, reopen it from your desktop app's menu.
+On first launch, the setup screen is already open. If you've already set up Lume, reopen it from your desktop app's menu.
 
 <Tabs syncKey="platform">
   <TabItem label="macOS" icon="apple">
-    Click Nod in the Dock to bring the app to the front. In the macOS menu bar, open **Nod** next to
+    Click Lume in the Dock to bring the app to the front. In the macOS menu bar, open **Lume** next to
     the Apple menu and choose **Replay onboarding…**
   </TabItem>
   <TabItem label="Windows" icon="seti:windows">
-    Right-click the Nod icon in the system tray and choose **Replay onboarding…**
+    Right-click the Lume icon in the system tray and choose **Replay onboarding…**
   </TabItem>
   <TabItem label="Linux" icon="linux">
-    In the Nod window, choose **Nod → Replay onboarding…**
+    In the Lume window, choose **Lume → Replay onboarding…**
   </TabItem>
 </Tabs>
 
 At the bottom of the setup screen, choose **Connect to a server**. If the app already uses a server, the button says **Change server**. Enter the server address and the value of `NOD_AUTH_TOKEN`, then select **Connect and restart app**.
 
-Use the server's HTTPS address. Nod accepts HTTP only for loopback addresses such as `localhost`. For an HTTP-only server on another device, [open an SSH tunnel](#open-a-remote-server-without-a-domain) and enter `http://localhost:<port>` using the tunnel's local port (`4310` by default).
+Use the server's HTTPS address. Lume accepts HTTP only for loopback addresses such as `localhost`. For an HTTP-only server on another device, [open an SSH tunnel](#open-a-remote-server-without-a-domain) and enter `http://localhost:<port>` using the tunnel's local port (`4310` by default).
 
 The app uses the server's conversation, files, models, and connected accounts. Closing the app does not stop the server.
 
@@ -183,19 +183,19 @@ Model and app connections run on the server too. Use addresses the server can re
 
 ## Connect apps on the server
 
-Open **Apps** and select **Connect**. For apps connected through Composio, Nod opens a sign-in page at your configured `NOD_PUBLIC_URL`. Select **Continue to sign in** and finish authorization in the window it opens. Keep the first page open until the connection finishes. Allow popups for Nod if your browser blocks the sign-in window.
+Open **Apps** and select **Connect**. For apps connected through Composio, Lume opens a sign-in page at your configured `NOD_PUBLIC_URL`. Select **Continue to sign in** and finish authorization in the window it opens. Keep the first page open until the connection finishes. Allow popups for Lume if your browser blocks the sign-in window.
 
-The sign-in page and callback use Nod's normal address and port. The [SSH tunnel](#open-a-remote-server-without-a-domain) or [HTTPS proxy](#add-public-https) you use to open Nod also carries app sign-in. You don't need to forward another port. With HTTPS, set `NOD_PUBLIC_URL` to the exact address you open, such as `https://nod.example.com`.
+The sign-in page and callback use Lume's normal address and port. The [SSH tunnel](#open-a-remote-server-without-a-domain) or [HTTPS proxy](#add-public-https) you use to open Lume also carries app sign-in. You don't need to forward another port. With HTTPS, set `NOD_PUBLIC_URL` to the exact address you open, such as `https://nod.example.com`.
 
 After changing that address or restarting the server, start a fresh connection from **Apps**. Old sign-in pages cannot resume it. These steps also apply when your desktop app connects to the server. A desktop app running its own local assistant keeps its local sign-in flow.
 
 ## Connect Telegram or WhatsApp
 
-Open **Channels** in Nod and follow [Telegram and WhatsApp](/use/channels/). Leave that channel's environment variables blank or unset to configure it in the app. Both share the server's assistant.
+Open **Channels** in Lume and follow [Telegram and WhatsApp](/use/channels/). Leave that channel's environment variables blank or unset to configure it in the app. Both share the server's assistant.
 
 - Telegram polling and the WhatsApp QR connection need outbound internet access. They can work without a public domain.
 - Telegram webhooks and Meta's WhatsApp Cloud API need a public HTTPS address.
-- Private sign-in and payment steps stay in Nod's web or desktop app.
+- Private sign-in and payment steps stay in Lume's web or desktop app.
 
 For environment-managed channels, see the [configuration reference](/deploy/configuration/#channels).
 
@@ -204,7 +204,7 @@ For environment-managed channels, see the [configuration reference](/deploy/conf
 ```mermaid
 flowchart LR
   client[Web or desktop app]:::accent --> proxy[HTTPS proxy]
-  proxy --> server[Nod server]:::accent
+  proxy --> server[Lume server]:::accent
   channels[Telegram or WhatsApp] --> server
   server --> db[(PostgreSQL)]
   server --> runtime[Restricted Docker connection]

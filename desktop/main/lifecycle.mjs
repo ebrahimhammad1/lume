@@ -38,7 +38,7 @@ export function createDesktopLifecycle({
   const controllers = new Set();
 
   function checkOpen(signal) {
-    if (closed || signal?.aborted) throw new Error('Nod is closing.');
+    if (closed || signal?.aborted) throw new Error('Lume is closing.');
   }
 
   function report(value) {
@@ -79,7 +79,7 @@ export function createDesktopLifecycle({
     warming = Promise.resolve()
       .then(async () => {
         checkOpen(controller.signal);
-        report({ message: 'Setting up Nod on this computer…' });
+        report({ message: 'Setting up Lume on this computer…' });
         const prepared = await prepareRuntime({
           signal: controller.signal,
           onStorageReady: async (preparedStorage) => {
@@ -88,7 +88,7 @@ export function createDesktopLifecycle({
               new Promise((_, reject) =>
                 controller.signal.addEventListener(
                   'abort',
-                  () => reject(new Error('Nod is closing.')),
+                  () => reject(new Error('Lume is closing.')),
                   { once: true },
                 ),
               ),
@@ -154,13 +154,13 @@ export function createDesktopLifecycle({
   function install(installer, { warmup: prepare = true } = {}) {
     checkOpen();
     if (warming || starting || installing || runtime)
-      throw new Error('Wait for Nod to finish its current setup step.');
+      throw new Error('Wait for Lume to finish its current setup step.');
     const controller = new AbortController();
     controllers.add(controller);
     installing = Promise.resolve()
       .then(async () => {
         checkOpen(controller.signal);
-        report({ message: 'Setting up Nod on this computer…' });
+        report({ message: 'Setting up Lume on this computer…' });
         await installer({ signal: controller.signal, onStatus: report });
         checkOpen(controller.signal);
         failure = undefined;

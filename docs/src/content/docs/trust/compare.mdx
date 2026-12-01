@@ -1,19 +1,19 @@
 ---
-title: How Nod compares
-description: Nod next to other personal assistants that act on your behalf, on where they run, who decides and what you can check.
+title: How Lume compares
+description: Lume next to other personal assistants that act on your behalf, on where they run, who decides and what you can check.
 sidebar:
   order: 3
 ---
 
-This page compares Nod with other personal assistants that act for you, on the questions a security team asks first.
+This page compares Lume with other personal assistants that act for you, on the questions a security team asks first.
 
-The short version: most assistants run on their vendor's servers and ask you to trust that vendor. Nod runs where you choose, enforces its rules outside the model, and lets you read the code that makes each decision.
+The short version: most assistants run on their vendor's servers and ask you to trust that vendor. Lume runs where you choose, enforces its rules outside the model, and lets you read the code that makes each decision.
 
 ## At a glance
 
 <div class="nod-compare">
 
-|                                  | Nod                                                                                                                   | Instinct                                                                          | Meta Muse                                                 | OpenAI dots                                     |
+|                                  | Lume                                                                                                                   | Instinct                                                                          | Meta Muse                                                 | OpenAI dots                                     |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------- |
 | Where it runs                    | ✅ Your computer, or your own hosting                                                                                 | ❌ Vendor service, connected to your apps and devices [^1]                        | ❌ A dedicated VM on Meta's service [^3]                  | ⚠️ Not documented                               |
 | Who can access your data         | You and the hosting operator. n8n processes default managed app traffic, plus optional feedback, analytics and traces | ❌ Terms grant a "perpetual and irrevocable" licence, including for training [^1] | ⚠️ Meta, "to support, secure or operate the service" [^2] | ⚠️ Not documented                               |
@@ -36,23 +36,23 @@ Based on each vendor's public documentation and press reporting, checked on 11 O
 
 ### Where it runs decides who can read your life
 
-An assistant that reads your email, calendar and documents holds a copy of your life. If it runs on a vendor's servers, that vendor's access policy is your privacy policy. A local Nod assistant keeps its server, database, workspace and browser on your computer. A self-hosted assistant keeps them on your server. Model requests go to the provider you picked. Managed app requests and results pass through the configured connection service and Composio; n8n hosts the default service. See [Your data and privacy](/trust/privacy/).
+An assistant that reads your email, calendar and documents holds a copy of your life. If it runs on a vendor's servers, that vendor's access policy is your privacy policy. A local Lume assistant keeps its server, database, workspace and browser on your computer. A self-hosted assistant keeps them on your server. Model requests go to the provider you picked. Managed app requests and results pass through the configured connection service and Composio; n8n hosts the default service. See [Your data and privacy](/trust/privacy/).
 
 ### A check the agent can't skip
 
-Models can be persuaded. A web page or an email can carry instructions written for an AI. Nod's trust check runs in the server, on the action as it will be sent. A separate review compares it with your own words. It doesn't read the page or email itself, only what Nod puts into the action. The review is a model too, so it can be wrong, but injected text has to get past it rather than simply tell Nod what to do. [See how approvals work](/trust/approvals/).
+Models can be persuaded. A web page or an email can carry instructions written for an AI. Lume's trust check runs in the server, on the action as it will be sent. A separate review compares it with your own words. It doesn't read the page or email itself, only what Lume puts into the action. The review is a model too, so it can be wrong, but injected text has to get past it rather than simply tell Lume what to do. [See how approvals work](/trust/approvals/).
 
 ### Checkable, not just promised
 
-Every Nod user gets the full record: each use of a saved login, each held action, each app action and its cost. And because the code is open, a security team can read the exact rule behind every decision. [Read the principles](/trust/principles/).
+Every Lume user gets the full record: each use of a saved login, each held action, each app action and its cost. And because the code is open, a security team can read the exact rule behind every decision. [Read the principles](/trust/principles/).
 
 ## Where others are ahead
 
 Being honest about gaps is part of the deal.
 
-- **Single-use cards.** Muse pays with single-use card numbers tied to one merchant and amount [^2]. Nod stores a card in its Vault and can't enforce the amount at the card issuer. [See payment limits](/trust/payments/).
-- **Bug bounty.** Meta offers rewards of up to $300,000 for Muse reports [^2]. Nod takes private reports through its [security policy](https://github.com/n8n-io/nod/blob/main/SECURITY.md), without a published bounty.
-- **Key isolation.** Muse swaps placeholder tokens at the network edge [^2]. Nod's server can read a saved value while it uses it. [See the limits](/trust/security-model/).
+- **Single-use cards.** Muse pays with single-use card numbers tied to one merchant and amount [^2]. Lume stores a card in its Vault and can't enforce the amount at the card issuer. [See payment limits](/trust/payments/).
+- **Bug bounty.** Meta offers rewards of up to $300,000 for Muse reports [^2]. Lume takes private reports through its [security policy](https://github.com/n8n-io/nod/blob/main/SECURITY.md), without a published bounty.
+- **Key isolation.** Muse swaps placeholder tokens at the network edge [^2]. Lume's server can read a saved value while it uses it. [See the limits](/trust/security-model/).
 
 ## Related resources
 

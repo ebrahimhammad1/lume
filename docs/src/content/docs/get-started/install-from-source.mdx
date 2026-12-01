@@ -1,15 +1,15 @@
 ---
 title: Install from source
-description: Run Nod from its source code on macOS, Linux or Windows, open it with your access link and keep it updated.
+description: Run Lume from its source code on macOS, Linux or Windows, open it with your access link and keep it updated.
 sidebar:
   order: 3
 ---
 
 import { Steps, TabItem, Tabs } from '@astrojs/starlight/components';
 
-Run Nod from its source code on macOS, Linux or Windows. Choose this to change Nod's code or use a source installation. The [desktop app](/get-started/install-desktop/) is quicker to install on Mac and Windows. Linux x64 also has a [Flatpak preview](/get-started/install-desktop/#linux).
+Run Lume from its source code on macOS, Linux or Windows. Choose this to change Lume's code or use a source installation. The [desktop app](/get-started/install-desktop/) is quicker to install on Mac and Windows. Linux x64 also has a [Flatpak preview](/get-started/install-desktop/#linux).
 
-To run Nod on a VPS, cloud VM, or Mac mini and reach it from other devices, use [Host your own server](/deploy/self-host/).
+To run Lume on a VPS, cloud VM, or Mac mini and reach it from other devices, use [Host your own server](/deploy/self-host/).
 
 ## Requirements
 
@@ -23,11 +23,11 @@ To run Nod on a VPS, cloud VM, or Mac mini and reach it from other devices, use 
 
 ## What `pnpm start` runs
 
-`pnpm start` installs dependencies when they changed, builds the web app and starts four Docker containers: PostgreSQL, the workspace, the workspace's firewall and the browser. Then it starts the Nod server, which serves the web app on `127.0.0.1`.
+`pnpm start` installs dependencies when they changed, builds the web app and starts four Docker containers: PostgreSQL, the workspace, the workspace's firewall and the browser. Then it starts the Lume server, which serves the web app on `127.0.0.1`.
 
 ```mermaid
 flowchart LR
-  you([Your browser]):::accent -- access link --> server[Nod server<br/>and web app]:::accent
+  you([Your browser]):::accent -- access link --> server[Lume server<br/>and web app]:::accent
   server --> db[(PostgreSQL)]
   server --> ws[Workspace<br/>container]
   ws -- network --> fw[Firewall<br/>container]
@@ -35,9 +35,9 @@ flowchart LR
   server -.-> model[Your model<br/>provider]:::muted
 ```
 
-The workspace is where Nod runs commands and keeps files. The browser is where it visits websites. Neither of them receives your provider keys. The workspace reaches the network only through its [firewall](/deploy/self-host/#what-runs-on-the-server), which blocks private addresses.
+The workspace is where Lume runs commands and keeps files. The browser is where it visits websites. Neither of them receives your provider keys. The workspace reaches the network only through its [firewall](/deploy/self-host/#what-runs-on-the-server), which blocks private addresses.
 
-`pnpm start` sets the browser and workspace CPU limits to fit the CPUs available to Docker. To check a Docker VM's allocation, run `docker info --format '{{.NCPU}}'`. If Nod runs slowly, stop Nod, raise the VM's CPU or memory allocation, then run `pnpm start` again to recalculate the limits. For example, to give an existing Colima VM four CPUs and 8 GB of memory:
+`pnpm start` sets the browser and workspace CPU limits to fit the CPUs available to Docker. To check a Docker VM's allocation, run `docker info --format '{{.NCPU}}'`. If Lume runs slowly, stop Lume, raise the VM's CPU or memory allocation, then run `pnpm start` again to recalculate the limits. For example, to give an existing Colima VM four CPUs and 8 GB of memory:
 
 ```sh title="Terminal"
 colima stop
@@ -54,17 +54,17 @@ cd nod
 
 ## Set up the Vault key
 
-Nod encrypts your saved keys, logins and cards with a Vault key.
+Lume encrypts your saved keys, logins and cards with a Vault key.
 
 <Tabs syncKey="platform">
 <TabItem label="macOS" icon="apple">
 
-Nothing to do. Nod creates a key and keeps it in the macOS Keychain item `dev.nod.vault`.
+Nothing to do. Lume creates a key and keeps it in the macOS Keychain item `dev.nod.vault`.
 
 </TabItem>
 <TabItem label="Linux" icon="linux">
 
-Nothing to do for a fresh install. Nod creates a private key at `NOD_DATA_ROOT/vault/master-key` (`.local/vault/master-key` by default). Keep it with your backup; saved credentials can't be read without it.
+Nothing to do for a fresh install. Lume creates a private key at `NOD_DATA_ROOT/vault/master-key` (`.local/vault/master-key` by default). Keep it with your backup; saved credentials can't be read without it.
 
 You can instead set `NOD_VAULT_KEY` yourself. If encrypted data already exists, restore its original key rather than generating a new one. See [Vault configuration](/deploy/configuration/#vault).
 
@@ -82,11 +82,11 @@ Keep the key with your backup; saved credentials can't be read without it. If en
 </TabItem>
 </Tabs>
 
-## Start Nod
+## Start Lume
 
 <Steps>
 
-1. Enable pnpm and start Nod. The first run takes a while.
+1. Enable pnpm and start Lume. The first run takes a while.
 
    ```sh title="Terminal"
    corepack enable
@@ -103,15 +103,15 @@ Keep the key with your backup; saved credentials can't be read without it. If en
 This source setup listens on your computer's loopback interface. For network access, follow [Host your own server](/deploy/self-host/) to configure a server token and HTTPS.
 :::
 
-## Run Nod day to day
+## Run Lume day to day
 
 | To             | Do this                                                                                                                                                                                                 |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stop Nod       | Press Ctrl-C, then run `docker compose stop` to stop the containers.                                                                                                                                    |
-| Update Nod     | Stop it, run `git pull`, then `pnpm start`.                                                                                                                                                             |
+| Stop Lume       | Press Ctrl-C, then run `docker compose stop` to stop the containers.                                                                                                                                    |
+| Update Lume     | Stop it, run `git pull`, then `pnpm start`.                                                                                                                                                             |
 | Get a new link | Delete `access-key` in your data folder (`.local/` by default) and restart. Otherwise the key stays the same across restarts.                                                                           |
 | Find your data | `.local/` (or `NOD_DATA_ROOT`) and the Docker volumes. The Vault key is in `vault/master-key` on Linux, the macOS Keychain item `dev.nod.vault`, or your explicit `NOD_VAULT_KEY`, which Windows needs. |
-| Back up        | Stop Nod, then copy your data folder (`.local/` or `NOD_DATA_ROOT`), the Docker volumes and the Vault key.                                                                                              |
+| Back up        | Stop Lume, then copy your data folder (`.local/` or `NOD_DATA_ROOT`), the Docker volumes and the Vault key.                                                                                              |
 
 :::caution
 There's no tested restore procedure yet. Keep your Vault key with your backup, or your saved credentials can't be read.
@@ -131,7 +131,7 @@ Settings live in `.env`, and you need to restart after you change them. See [Con
 
 ## Related resources
 
-- [What is Nod](/get-started/what-is-nod/)
+- [What is Lume](/get-started/what-is-nod/)
 - [Install the desktop app](/get-started/install-desktop/)
 - [Your first conversation](/get-started/first-conversation/)
 - [Configuration](/deploy/configuration/)

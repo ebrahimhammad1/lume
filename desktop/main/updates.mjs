@@ -153,7 +153,7 @@ export function createUpdateSource({
             runtime.guest.bytes < 1
           )
             throw new Error('The desktop runtime metadata is incompatible.');
-          return direct(runtime.releaseTag, 'nod-Runtime-win32-x64.tar.gz');
+          return direct(runtime.releaseTag, 'lume-Runtime-win32-x64.tar.gz');
         },
         async latest(currentVersion, signal) {
           const found = await latestManifest('release-win32-x64.json', currentVersion, signal);
@@ -163,8 +163,8 @@ export function createUpdateSource({
             manifest.version !== version ||
             manifest.platform !== platform ||
             !sourceHash.test(manifest.source) ||
-            manifest.installer?.file !== 'nod-Setup-x64.exe' ||
-            manifest.runtime?.file !== 'nod-Runtime-win32-x64.tar.gz'
+            manifest.installer?.file !== 'lume-Setup-x64.exe' ||
+            manifest.runtime?.file !== 'lume-Runtime-win32-x64.tar.gz'
           )
             throw new Error('The desktop update metadata is incompatible.');
           const files = {};
@@ -233,7 +233,7 @@ export function createUpdateSource({
         );
         if (
           feed.url !== direct(tag, manifest.update.file) ||
-          ![`Nod ${version}`, `nod ${version}`].includes(feed.name)
+          ![`Lume ${version}`, `nod ${version}`].includes(feed.name)
         )
           throw new Error('The desktop update feed does not match.');
         return {
@@ -323,7 +323,7 @@ export function createUpdateSource({
           throw new Error('The desktop runtime metadata is incompatible.');
         return releaseAssetUrl(
           runtime.releaseTag,
-          { ...runtime.guest, file: 'nod-Runtime-win32-x64.tar.gz' },
+          { ...runtime.guest, file: 'lume-Runtime-win32-x64.tar.gz' },
           signal,
         );
       },
@@ -335,8 +335,8 @@ export function createUpdateSource({
             manifest.version !== version ||
             manifest.platform !== platform ||
             !sourceHash.test(manifest.source) ||
-            manifest.installer?.file !== 'nod-Setup-x64.exe' ||
-            manifest.runtime?.file !== 'nod-Runtime-win32-x64.tar.gz'
+            manifest.installer?.file !== 'lume-Setup-x64.exe' ||
+            manifest.runtime?.file !== 'lume-Runtime-win32-x64.tar.gz'
           )
             throw new Error('The desktop update metadata is incompatible.');
           const files = {};
@@ -424,8 +424,8 @@ export function createDesktopUpdater({
       return ready;
     },
     check() {
-      if (disposed) return Promise.reject(new Error('Nod is closing.'));
-      if (restarting) return Promise.reject(new Error('Nod is restarting.'));
+      if (disposed) return Promise.reject(new Error('Lume is closing.'));
+      if (restarting) return Promise.reject(new Error('Lume is restarting.'));
       if (checking) return checking;
       checking = (async () => {
         onStatus('checking');
@@ -453,13 +453,13 @@ export function createDesktopUpdater({
             const failed = (error) => finish(error);
             const downloaded = (_event, _notes, name) =>
               finish(
-                name === `nod ${candidate.version}` || name === `Nod ${candidate.version}`
+                name === `nod ${candidate.version}` || name === `Lume ${candidate.version}`
                   ? undefined
                   : new Error('The downloaded update does not match the selected version.'),
               );
             const unavailable = () =>
               finish(new Error('The selected desktop update is unavailable.'));
-            const aborted = () => finish(new Error('Nod is closing.'));
+            const aborted = () => finish(new Error('Lume is closing.'));
             const timeout = setTimeout(
               () => finish(new Error('The desktop update download timed out.')),
               downloadTimeout,

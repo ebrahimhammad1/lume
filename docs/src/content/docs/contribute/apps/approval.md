@@ -1,6 +1,6 @@
 ---
 title: Get an app approved
-description: The required evidence and maintainer review before an app connection ships with Nod.
+description: The required evidence and maintainer review before an app connection ships with Lume.
 sidebar:
   order: 8
 ---
@@ -27,7 +27,7 @@ For CLI apps, also check the official source, exact version or download hash, Li
 
 For API apps, check the base address, authentication header or OAuth metadata, read request, and prefix limits. Review any GraphQL read body.
 
-When the contributor supplies the MCP server, include its source or supported service documentation and its own test results. A Nod protocol fixture cannot prove that server's internal behavior.
+When the contributor supplies the MCP server, include its source or supported service documentation and its own test results. A Lume protocol fixture cannot prove that server's internal behavior.
 
 ## Submit the pull request
 
@@ -41,7 +41,7 @@ Repository branch protection determines how GitHub enforces maintainer approval.
 
 ## What the public page means
 
-The catalog lists app definitions included in Nod. It is not a live status page, certification, or provider endorsement. The page version identifies the app definition, not the provider's current health.
+The catalog lists app definitions included in Lume. It is not a live status page, certification, or provider endorsement. The page version identifies the app definition, not the provider's current health.
 
 Approval applies to the reviewed scope and version. It does not guarantee future provider availability. Report broken setup or changed permissions through the linked app source.
 
@@ -53,6 +53,6 @@ Keep existing app IDs stable so saved accounts keep their service binding. Expla
 
 ## Related resources
 
-- [Build an app for Nod](/contribute/apps/)
+- [Build an app for Lume](/contribute/apps/)
 - [Test the app](/contribute/apps/test/)
 - [Pull requests and releases](/contribute/pull-requests/)

@@ -33,11 +33,11 @@ const repository = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const runner = await realpath(process.env.RUNNER_TEMP);
 const root = await mkdtemp(join(runner, 'nod-update-'));
 const profile = join(root, 'profile');
-const installation = join(root, 'installed Nod');
+const installation = join(root, 'installed Lume');
 const events = join(root, 'events.jsonl');
 const stop = join(root, 'stop');
 const output = join(repository, '.local/windows-update-acceptance');
-const executable = join(installation, 'nod.exe');
+const executable = join(installation, 'lume.exe');
 const powershell = join(process.env.SYSTEMROOT, 'System32/WindowsPowerShell/v1.0/powershell.exe');
 const nsis = process.env.NOD_NSIS || join(process.env['ProgramFiles(x86)'], 'NSIS/makensis.exe');
 const configuration = JSON.parse(await readFile(join(repository, 'desktop/package.json')));
@@ -99,7 +99,7 @@ async function start({ hold = false } = {}) {
   });
   return waitFor((entries) => {
     const ready = entries.find((entry) => entry.event === 'ready' && entry.pid === child.pid);
-    assert.ok(ready || child.exitCode === null, `Nod exited before readiness (${child.exitCode}).`);
+    assert.ok(ready || child.exitCode === null, `Lume exited before readiness (${child.exitCode}).`);
     return ready;
   });
 }
@@ -283,21 +283,21 @@ app.whenReady().then(async () => {
       electronVersion: configuration.devDependencies.electron,
       download: { checksums: electronChecksums },
       appVersion: version,
-      win32metadata: { CompanyName: 'n8n GmbH', ProductName: 'Nod', FileDescription: 'Nod' },
+      win32metadata: { CompanyName: 'n8n GmbH', ProductName: 'Lume', FileDescription: 'Lume' },
       overwrite: true,
     });
     await mkdir(join(application, 'resources/engine/windows-runtime'), { recursive: true });
     await writeFile(join(application, 'resources/engine/windows-runtime/manifest.json'), '{}');
     const stage = join(root, `stage-${version}`);
     await mkdir(stage);
-    installers[version] = join(stage, 'nod-Setup-x64.exe');
+    installers[version] = join(stage, 'lume-Setup-x64.exe');
     await run(
       nsis,
       [
         `/DAPP_DIR=${application}`,
         `/DOUTPUT=${installers[version]}`,
         `/DVERSION=${version}`,
-        `/DICON=${join(repository, 'desktop/assets/nod.ico')}`,
+        `/DICON=${join(repository, 'desktop/assets/lume.ico')}`,
         join(repository, 'desktop/scripts/windows-installer.nsi'),
       ],
       { timeout: 600_000 },
@@ -330,13 +330,13 @@ app.whenReady().then(async () => {
       {
         version: '1.0.1',
         installer: {
-          file: 'nod-Setup-x64.exe',
-          url: 'https://updates.example.invalid/nod-Setup-x64.exe',
+          file: 'lume-Setup-x64.exe',
+          url: 'https://updates.example.invalid/lume-Setup-x64.exe',
           bytes: bytes.length,
           sha256: createHash('sha256').update(bytes).digest('hex'),
         },
         runtime: {
-          file: 'nod-Runtime-win32-x64.tar.gz',
+          file: 'lume-Runtime-win32-x64.tar.gz',
           bytes: 1,
           sha256: 'a'.repeat(64),
         },
@@ -349,7 +349,7 @@ app.whenReady().then(async () => {
       },
     );
     if (accepted) await staged;
-    else await assert.rejects(staged, { message: 'The Nod update is not signed by n8n GmbH.' });
+    else await assert.rejects(staged, { message: 'The Lume update is not signed by n8n GmbH.' });
   }
   const system = join(process.env.SYSTEMROOT, 'System32/kernel32.dll');
   assert.deepEqual(await unsignedWindowsFiles([system], { release: true }), []);
@@ -412,13 +412,13 @@ app.whenReady().then(async () => {
   const rejectedSource = join(rejected, 'failed.nsi');
   await writeFile(
     rejectedSource,
-    `Unicode true\nName "Nod rejected update fixture"\nOutFile "${join(rejected, 'nod-Setup-x64.exe')}"\nRequestExecutionLevel user\nSilentInstall silent\nSection\nSetErrorLevel 5\nSectionEnd\n`,
+    `Unicode true\nName "Lume rejected update fixture"\nOutFile "${join(rejected, 'lume-Setup-x64.exe')}"\nRequestExecutionLevel user\nSilentInstall silent\nSection\nSetErrorLevel 5\nSectionEnd\n`,
   );
   await run(nsis, [rejectedSource]);
   receipt.stage = 'rejecting failed update';
   const readyBeforeRejection = (await recorded()).filter((entry) => entry.event === 'ready').length;
   const rejectedUpdate = await replace(rejected);
-  assert.equal(rejectedUpdate.ok, false, 'A rejected installer must fail without opening Nod.');
+  assert.equal(rejectedUpdate.ok, false, 'A rejected installer must fail without opening Lume.');
   await delay(500);
   assert.equal(
     (await recorded()).filter((entry) => entry.event === 'ready').length,

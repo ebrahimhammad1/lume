@@ -28,7 +28,7 @@ export async function validateTestApplication(path) {
     configuration.nodBuild?.testProfile !== true ||
     configuration.nodBuild.release === true
   )
-    throw new Error('This is not an isolated Nod test application.');
+    throw new Error('This is not an isolated Lume test application.');
   return configuration;
 }
 
@@ -88,12 +88,12 @@ async function stop() {
   throw new Error('Quit nod Setup Test before continuing. Its profile has been kept.');
 }
 
-async function build(source = '/Applications/Nod.app/Contents/Resources/engine') {
+async function build(source = '/Applications/Lume.app/Contents/Resources/engine') {
   const release = await runtimeRelease(resolve(source));
   if (!release || release.platform !== `darwin-${process.arch}`)
     throw new Error('Choose an installed engine with a matching runtime-release.json.');
   const assets = await findRuntimeAssets({ resourcesPath: resolve(source), release });
-  if (!assets) throw new Error('The verified runtime is not cached. Open the installed Nod first.');
+  if (!assets) throw new Error('The verified runtime is not cached. Open the installed Lume first.');
   const installed = await lstat(application).catch((error) => {
     if (error.code !== 'ENOENT') throw error;
     return null;
@@ -145,7 +145,7 @@ async function build(source = '/Applications/Nod.app/Contents/Resources/engine')
       '-z',
       String(size),
       String(size),
-      join(root, 'desktop', 'assets', 'nod-macos.png'),
+      join(root, 'desktop', 'assets', 'lume-macos.png'),
       '--out',
       join(iconset, size === 1024 ? 'icon_512x512@2x.png' : `icon_${size}x${size}.png`),
     ]);
@@ -170,7 +170,7 @@ async function build(source = '/Applications/Nod.app/Contents/Resources/engine')
     extendInfo: {
       CFBundleDisplayName: name,
       LSMinimumSystemVersion: release.minimumSystemVersion || '14.0',
-      NSMicrophoneUsageDescription: 'Nod uses your microphone when you record a voice message.',
+      NSMicrophoneUsageDescription: 'Lume uses your microphone when you record a voice message.',
     },
   });
   const built = join(paths[0], `${name}.app`);

@@ -129,7 +129,7 @@ const emptyGroup = (node) =>
 function inspectResult(data, menu = false, target) {
   if (data.complete !== true || !data.tree || data.truncated || data.identity_unproven)
     throw new Error(
-      'POLICY_DENIED: Nod could not read the complete window, so this step did not run.',
+      'POLICY_DENIED: Lume could not read the complete window, so this step did not run.',
     );
   const isTarget = (node) =>
     Boolean(target) && node.role === target.role && (node.name ?? '') === target.name;
@@ -213,7 +213,7 @@ function inspectResult(data, menu = false, target) {
   const checked = placed ?? around(tree, tree);
   if (target && checked !== tree && (found > 1 || !placed))
     throw new Error(
-      'POLICY_DENIED: This window is too large to check whole, and Nod could not tell which part holds that control, so this step did not run.',
+      'POLICY_DENIED: This window is too large to check whole, and Lume could not tell which part holds that control, so this step did not run.',
     );
   return {
     context: render(checked).join('\n'),
@@ -384,7 +384,7 @@ export function createComputerHelper({
   const children = new Set();
   const steps = new AsyncLocalStorage();
   const active = new Map();
-  const stopped = () => new Error('STOPPED: Nod stopped, so this step did not run.');
+  const stopped = () => new Error('STOPPED: Lume stopped, so this step did not run.');
   function alive(started, current) {
     if (
       started !== generation ||
@@ -545,7 +545,7 @@ export function createComputerHelper({
         ]);
         inspectResult(data);
         const node = data.tree;
-        if (secure(node)) throw new Error('POLICY_DENIED: Nod never uses password fields.');
+        if (secure(node)) throw new Error('POLICY_DENIED: Lume never uses password fields.');
         if (node.role !== request.control.role || (node.name ?? '') !== request.control.name)
           throw new Error('STALE_REF: That control changed since this step was checked.');
       }
@@ -663,7 +663,7 @@ export function createComputerHelper({
       if (Date.now() > until) {
         unframe();
         throw new Error(
-          `OWNER_ACTIVE: The owner kept using the computer, so Nod didn't bring ${target.app} to the front and sent nothing. Try again when they pause.`,
+          `OWNER_ACTIVE: The owner kept using the computer, so Lume didn't bring ${target.app} to the front and sent nothing. Try again when they pause.`,
         );
       }
       frame(target, bounds, true);
@@ -790,7 +790,7 @@ export function createComputerHelper({
     if (window && (pasteRoles.has(request.role) || (await chromium(window.pid))))
       return paste(request, target, window);
     if (pasteRoles.has(request.role))
-      throw new Error('ACTION_NOT_SUPPORTED: Nod can type into this area only in its own window.');
+      throw new Error('ACTION_NOT_SUPPORTED: Lume can type into this area only in its own window.');
     return act(request, ['type', check(request.ref, ref, 'ref'), '--stdin'], {
       input: String(request.text ?? ''),
       found: Promise.resolve(window),
@@ -995,14 +995,14 @@ export function createComputerHelper({
         for (const path of (await paths()).filter(Boolean)) {
           const windowed = await windowsProgram(path);
           if (windowed === undefined) continue;
-          if (!windowed) throw new Error(`${name} is not a windowed app, so Nod never starts it.`);
+          if (!windowed) throw new Error(`${name} is not a windowed app, so Lume never starts it.`);
           return { bundle: `${name}.exe`, name, path, program: basename(path) };
         }
       throw new Error(`No program named ${name} is installed. Use the name of its .exe file.`);
     }
     if (sandboxed)
       throw new Error(
-        'ACTION_NOT_SUPPORTED: Nod runs in a Flatpak sandbox, so it can only use apps that are already open. Ask the owner to open the app, then try again.',
+        'ACTION_NOT_SUPPORTED: Lume runs in a Flatpak sandbox, so it can only use apps that are already open. Ask the owner to open the app, then try again.',
       );
     const id = check(request.bundle, desktopId, 'desktop ID').replace(/\.desktop$/, '');
     const directories = [
@@ -1021,12 +1021,12 @@ export function createComputerHelper({
           .map((match) => [match[1], match[2].trim()]),
       );
       if (fields.Type !== 'Application' || fields.Hidden === 'true')
-        throw new Error(`${id} is not an app Nod can open.`);
+        throw new Error(`${id} is not an app Lume can open.`);
       if (fields.Terminal === 'true' || /(^|;)TerminalEmulator(;|$)/.test(fields.Categories ?? ''))
-        throw new Error(`${fields.Name ?? id} runs in a terminal, so Nod never opens it.`);
+        throw new Error(`${fields.Name ?? id} runs in a terminal, so Lume never opens it.`);
       if (refusedCategories.test(fields.Categories ?? ''))
         throw new Error(
-          `${fields.Name ?? id} is a system, settings or file manager app, so Nod never opens it.`,
+          `${fields.Name ?? id} is a system, settings or file manager app, so Lume never opens it.`,
         );
       return {
         bundle: id,

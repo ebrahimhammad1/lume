@@ -1,39 +1,39 @@
 ---
-title: What is Nod
-description: Nod is a personal assistant with its own computer. Learn what it does, where it runs and what it isn't.
+title: What is Lume
+description: Lume is a personal assistant with its own computer. Learn what it does, where it runs and what it isn't.
 sidebar:
   order: 1
 ---
 
 import { Badge, LinkCard, CardGrid } from '@astrojs/starlight/components';
 
-Nod is a personal assistant you talk to in one chat. It has its own Linux workspace and browser, so it can do real work for you, not only answer questions.
+Lume is a personal assistant you talk to in one chat. It has its own Linux workspace and browser, so it can do real work for you, not only answer questions.
 
 <Badge text="Early preview" variant="caution" /> Expect rough edges and breaking changes.
 
-![Nod chat comparing three suppliers in a table, then drafting a reply that it hasn't sent.](../../../assets/screens/chat-light.png)
+![Lume chat comparing three suppliers in a table, then drafting a reply that it hasn't sent.](../../../assets/screens/chat-light.png)
 
-## How Nod fits together
+## How Lume fits together
 
-You have one ongoing conversation with Nod. The app, your web browser, Telegram and WhatsApp all show the same conversation, so you can start a task on your laptop and check on it from your phone.
+You have one ongoing conversation with Lume. The app, your web browser, Telegram and WhatsApp all show the same conversation, so you can start a task on your laptop and check on it from your phone.
 
 ```mermaid
 flowchart LR
   you([You]):::accent --> chat[One conversation<br/>app · browser · Telegram · WhatsApp]
   timers[Schedules and<br/>background checks]:::muted --> chat
-  chat --> Nod[Nod plans the work]:::accent
-  Nod <--> model[Model provider<br/>you choose]:::muted
-  Nod --> ws[Linux workspace<br/>files and commands]
-  Nod --> br[Browser]
-  Nod --> apps[Connected apps]
+  chat --> Lume[Lume plans the work]:::accent
+  Lume <--> model[Model provider<br/>you choose]:::muted
+  Lume --> ws[Linux workspace<br/>files and commands]
+  Lume --> br[Browser]
+  Lume --> apps[Connected apps]
 ```
 
-- **Its own computer.** Nod runs commands and keeps files in a private Linux workspace. It browses the web in its own browser, which you can take over when a site needs you.
-- **Your apps.** Connect Gmail, Calendar, Slack, Notion, Linear and others, and Nod can read and act in them.
-- **Work that runs on its own.** Nod can run tasks on a schedule. When you ask, it also notices new email and app activity that needs you.
-- **Your hosting, your model.** Nod runs on your computer or a [server you host](/deploy/self-host/). Its model requests go to the [provider you choose](/connect/models/) or an [OpenAI-compatible model server](/connect/local-models/) such as Ollama that you run yourself.
+- **Its own computer.** Lume runs commands and keeps files in a private Linux workspace. It browses the web in its own browser, which you can take over when a site needs you.
+- **Your apps.** Connect Gmail, Calendar, Slack, Notion, Linear and others, and Lume can read and act in them.
+- **Work that runs on its own.** Lume can run tasks on a schedule. When you ask, it also notices new email and app activity that needs you.
+- **Your hosting, your model.** Lume runs on your computer or a [server you host](/deploy/self-host/). Its model requests go to the [provider you choose](/connect/models/) or an [OpenAI-compatible model server](/connect/local-models/) such as Ollama that you run yourself.
 
-## What Nod can do
+## What Lume can do
 
 | Area           | Try asking                                                                     |
 | -------------- | ------------------------------------------------------------------------------ |
@@ -42,15 +42,15 @@ flowchart LR
 | Email and apps | "Find client emails from this week that still need a reply and draft answers." |
 | Websites       | "Download last month's invoice from billing.example.com with my saved login."  |
 | Schedules      | "Every Friday at 5 pm, send me a recap of what we finished this week."         |
-| On the go      | Message Nod on Telegram: "Did the supplier reply yet?"                         |
+| On the go      | Message Lume on Telegram: "Did the supplier reply yet?"                         |
 
-Nod is designed to check with you before it sends, posts or deletes anything you didn't ask for. The Nod server runs that check before every such action, but an AI model makes the call, so it can be wrong. Background work that Nod starts on its own only reads and drafts, unless you've told it what to do on its own. See [Trust and Vault](/trust/) for how that works.
+Lume is designed to check with you before it sends, posts or deletes anything you didn't ask for. The Lume server runs that check before every such action, but an AI model makes the call, so it can be wrong. Background work that Lume starts on its own only reads and drafts, unless you've told it what to do on its own. See [Trust and Vault](/trust/) for how that works.
 
-## Where Nod runs
+## Where Lume runs
 
 |          | Local desktop assistant                                                                                                | Local source install                        | Self-hosted server                                              |
 | -------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------- |
-| Best for | Using Nod on your own computer                                                                                         | Running from source, or changing Nod's code | Reaching one assistant from several devices                     |
+| Best for | Using Lume on your own computer                                                                                         | Running from source, or changing Lume's code | Reaching one assistant from several devices                     |
 | Runs on  | Mac (Apple silicon or Intel), Windows 11, Linux x64 preview                                                            | macOS, Linux or Windows with Docker         | A machine with Docker Compose                                   |
 | You need | Mac: macOS 14 or later. Windows local: WSL 2 and virtualization. Linux: Flatpak and a secret store; KVM for local use. | Node.js, pnpm, Docker and Git               | [Server setup](/deploy/self-host/) and HTTPS for network access |
 | Updates  | Automatic on Mac and Windows; install the next bundle on Linux                                                         | `git pull` and restart                      | [Update the server](/deploy/server-operations/)                 |
@@ -59,13 +59,13 @@ The desktop app can also connect to a server. Its chat, files, model connections
 
 Each assistant needs a [model connection](/connect/models/): a supported service's credentials, a ChatGPT plan that supports sign-in, or a model server. [Connect apps](/connect/apps/) by signing in to each app and reviewing its permissions.
 
-## What Nod isn't
+## What Lume isn't
 
 - **It doesn't run models itself.** It connects to a model provider, which bills you for use, or to a [local model](/connect/local-models/) server you run.
-- **It needs a running host.** A local assistant runs only while Nod is open and your computer is awake. A server keeps working while its clients are closed.
+- **It needs a running host.** A local assistant runs only while Lume is open and your computer is awake. A server keeps working while its clients are closed.
 - **It belongs to one person.** Several devices can reach the same server and assistant. Separate installations don't sync their data.
 - **Network access needs setup.** Local source installs listen on loopback by default. A [self-hosted server](/deploy/self-host/) uses an access token and HTTPS.
-- **It isn't finished.** Nod is an early preview, so features and data formats can change.
+- **It isn't finished.** Lume is an early preview, so features and data formats can change.
 
 ## Next steps
 
@@ -78,7 +78,7 @@ Each assistant needs a [model connection](/connect/models/): a supported service
   <LinkCard
     title="Install from source"
     href="/get-started/install-from-source/"
-    description="Run Nod on macOS, Linux or Windows from its code."
+    description="Run Lume on macOS, Linux or Windows from its code."
   />
   <LinkCard
     title="Host your own server"
@@ -88,7 +88,7 @@ Each assistant needs a [model connection](/connect/models/): a supported service
   <LinkCard
     title="Trust and Vault"
     href="/trust/"
-    description="How Nod keeps your accounts and actions under your control."
+    description="How Lume keeps your accounts and actions under your control."
   />
   <LinkCard
     title="Key concepts"
@@ -101,4 +101,4 @@ Each assistant needs a [model connection](/connect/models/): a supported service
 
 - [Your first conversation](/get-started/first-conversation/)
 - [Connect a model](/connect/models/)
-- [How Nod works](/how-it-works/architecture/)
+- [How Lume works](/how-it-works/architecture/)

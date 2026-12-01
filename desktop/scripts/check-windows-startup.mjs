@@ -10,8 +10,8 @@ assert.equal(process.platform, 'win32', 'Use a disposable Windows runner.');
 assert.equal(process.env.GITHUB_ACTIONS, 'true', 'Use a disposable GitHub runner.');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const output = join(root, 'dist/windows');
-const installer = join(output, 'nod-Setup-x64.exe');
-const application = join(process.env.LOCALAPPDATA, 'Programs/nod/nod.exe');
+const installer = join(output, 'lume-Setup-x64.exe');
+const application = join(process.env.LOCALAPPDATA, 'Programs/nod/lume.exe');
 const profile = join(process.env.APPDATA, 'nod/profiles/local');
 const log = join(profile, 'logs/startup.log');
 const wsl = join(process.env.SYSTEMROOT, 'System32/wsl.exe');
@@ -29,8 +29,8 @@ async function lines() {
 }
 
 async function running() {
-  return (await run('tasklist.exe', ['/FI', 'IMAGENAME eq nod.exe', '/FO', 'CSV', '/NH'])).includes(
-    'nod.exe',
+  return (await run('tasklist.exe', ['/FI', 'IMAGENAME eq lume.exe', '/FO', 'CSV', '/NH'])).includes(
+    'lume.exe',
   );
 }
 
@@ -52,7 +52,7 @@ async function launch(name, { limit = 900_000, reported = true, attempts = 1 } =
   }
   const seen = (await lines()).length;
   const started = Date.now();
-  console.log(`Opening Nod: ${name}.`);
+  console.log(`Opening Lume: ${name}.`);
   spawn(application, [], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
   for (;;) {
     const fresh = (await lines()).slice(seen);
@@ -60,7 +60,7 @@ async function launch(name, { limit = 900_000, reported = true, attempts = 1 } =
     const prepared = fresh.find((line) => line.includes('Local runtime prepared.'));
     if (failed || Date.now() - started > limit) {
       console.log(fresh.map((line) => line.slice(0, 400)).join('\n'));
-      assert.fail(failed ? `Nod failed to start: ${name}.` : `Nod did not start in time: ${name}.`);
+      assert.fail(failed ? `Lume failed to start: ${name}.` : `Lume did not start in time: ${name}.`);
     }
     if (prepared) {
       const steps = Object.fromEntries(
@@ -89,10 +89,10 @@ async function launch(name, { limit = 900_000, reported = true, attempts = 1 } =
 }
 
 async function close() {
-  console.log('Quitting Nod.');
+  console.log('Quitting Lume.');
   await run(application, ['--quit'], { timeout: 60_000 }).catch(() => {});
   for (let attempt = 0; (await running()) && attempt < 180; attempt++) await delay(1000);
-  assert.equal(await running(), false, 'Nod did not quit.');
+  assert.equal(await running(), false, 'Lume did not quit.');
 }
 
 async function quit() {
@@ -109,8 +109,8 @@ async function returning() {
   await writeFile(path, JSON.stringify({ ...saved, onboardingPreferenceStep: 'complete' }));
 }
 
-assert.equal(await present(application), false, 'Nod is already installed on this runner.');
-assert.equal(await present(profile), false, 'A Nod profile already exists on this runner.');
+assert.equal(await present(application), false, 'Lume is already installed on this runner.');
+assert.equal(await present(profile), false, 'A Lume profile already exists on this runner.');
 const protection = await run(powershell, [
   '-NoProfile',
   '-NonInteractive',
@@ -133,15 +133,15 @@ try {
         '--repo',
         process.env.GITHUB_REPOSITORY,
         '--pattern',
-        'nod-Setup-x64.exe',
+        'lume-Setup-x64.exe',
         '--pattern',
-        'nod-Runtime-win32-x64.tar.gz',
+        'lume-Runtime-win32-x64.tar.gz',
         '--dir',
         folder,
       ],
       { timeout: 900_000 },
     );
-    await install(join(folder, 'nod-Setup-x64.exe'));
+    await install(join(folder, 'lume-Setup-x64.exe'));
     await launch(`first setup on ${previous}`, { reported: false, attempts: 3, limit: 480_000 });
     await quit();
     await returning();

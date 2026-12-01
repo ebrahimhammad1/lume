@@ -160,6 +160,15 @@ jobs:
           node desktop/scripts/prepare-windows-runtime.mjs --prebuilt-images
           if ($LASTEXITCODE -ne 0) { throw "prepare-windows-runtime failed with $LASTEXITCODE" }
 
+      - name: Make NSIS available
+        shell: pwsh
+        run: |
+          $nsis = 'C:\Program Files (x86)\NSIS'
+          if (-not (Test-Path "$nsis\makensis.exe")) { choco install nsis -y --no-progress }
+          if (Test-Path "$nsis\makensis.exe") { $nsis | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
+          & "$nsis\makensis.exe" /VERSION
+          if ($LASTEXITCODE -ne 0) { throw "makensis is unavailable" }
+
       - name: Build the installer
         shell: pwsh
         env:

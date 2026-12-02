@@ -100,13 +100,27 @@ jobs:
       - name: List the prepared assets
         run: ls -la .local/windows-runtime-assets
 
-      - name: Upload the runtime assets
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-runtime-assets
-          path: .local/windows-runtime-assets
-          if-no-files-found: error
-          retention-days: 7
+      # Artifact storage on this account is full, so the prepared assets travel through
+      # the draft release instead: every file goes up as runtime-assets-<path>, under the
+      # 2 GiB per-asset limit, and the build job downloads them back from there.
+      - name: Publish the runtime assets to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null || {
+            echo "The $VERSION release does not exist yet; create the draft before building." >&2
+            exit 1
+          }
+          cd .local/windows-runtime-assets
+          find . -type f -print | sort | while read -r file; do
+            asset="runtime-assets-$(printf '%s' "${file#./}" | tr '/' '-')"
+            echo "$file -> $asset ($(stat -c %s "$file") bytes)"
+            gh release upload "$VERSION" "${file}#${asset}" --clobber --repo "$GITHUB_REPOSITORY"
+          done
+          echo 'Runtime assets on the release:'
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | select(.name | startswith("runtime-assets-")) | "\(.name)\t\(.size)"'
 
   build:
     name: Build the Windows installer
@@ -158,11 +172,28 @@ jobs:
           pnpm run build
           if ($LASTEXITCODE -ne 0) { throw "pnpm run build failed with $LASTEXITCODE" }
 
-      - name: Download the prepared runtime assets
-        uses: actions/download-artifact@v4
-        with:
-          name: windows-runtime-assets
-          path: .local/windows-runtime-assets
+      - name: Download the prepared runtime assets from the draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          $dir = '.local/windows-runtime-assets'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          New-Item -ItemType Directory -Force "$dir/images" | Out-Null
+          gh release download $env:VERSION --repo $env:GITHUB_REPOSITORY --dir $dir --pattern 'runtime-assets-*'
+          if ($LASTEXITCODE -ne 0) { throw "no runtime-assets-* assets on the $env:VERSION release" }
+          Get-ChildItem $dir -Filter 'runtime-assets-*' -File | ForEach-Object {
+            $name = $_.Name.Substring('runtime-assets-'.Length)
+            if ($name.StartsWith('images-')) {
+              Move-Item -Force $_.FullName (Join-Path "$dir/images" $name.Substring('images-'.Length))
+            } else {
+              Move-Item -Force $_.FullName (Join-Path $dir $name)
+            }
+          }
+          Get-ChildItem $dir -Recurse -File |
+            Select-Object FullName,Length |
+            Format-Table -AutoSize | Out-String -Width 300 | Write-Host
 
       - name: Prepare the Windows runtime from the prebuilt assets
         shell: pwsh

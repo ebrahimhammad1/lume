@@ -1681,18 +1681,19 @@ button.task-chip:is(:hover, :focus-visible) {
   flex: none;
   overflow: visible;
 }
-.task-mark-ring {
+.task-mark-arc {
   fill: none;
   stroke: var(--foreground);
   stroke-width: 4;
-}
-.task-mark-dot {
-  fill: var(--brand-pink);
-}
-.task-mark-orbit {
+  stroke-linecap: round;
   transform-box: view-box;
   transform-origin: 16px 16px;
-  animation: ob-spin 1.6s linear infinite;
+  animation: ob-spin 1.2s linear infinite;
+}
+.task-mark-frame {
+  fill: none;
+  stroke: var(--success);
+  stroke-width: 2.6;
 }
 .task-mark-fill {
   fill: var(--accent-soft);
@@ -1703,9 +1704,6 @@ button.task-chip:is(:hover, :focus-visible) {
   font-size: 20px;
   font-weight: 600;
 }
-.task-mark[data-status='done'] .task-mark-ring {
-  stroke: var(--success);
-}
 .task-mark-check {
   fill: none;
   stroke: var(--success);
@@ -1714,7 +1712,7 @@ button.task-chip:is(:hover, :focus-visible) {
   stroke-linejoin: round;
 }
 @media (prefers-reduced-motion: reduce) {
-  .task-mark-orbit {
+  .task-mark-arc {
     animation: none;
   }
 }

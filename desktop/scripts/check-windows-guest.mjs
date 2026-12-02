@@ -172,7 +172,7 @@ try {
     found.browser,
     'sh',
     '-c',
-    'command -v kasmvncserver || command -v Xvnc || command -v Xtigervnc',
+    'command -v kasmvncserver || command -v Xvnc || command -v Xtigervnc || command -v Xvfb',
   ]);
   report(
     2,
@@ -262,12 +262,30 @@ try {
   console.log(
     `DIAGNOSTIC psql as nod: code=${asProduct.code} out=${clean(asProduct.out)} err=${clean(asProduct.err).slice(0, 200)}`,
   );
-  const query = await docker(distro, [
+  // Ask as the user the app itself creates: the runtime starts postgres with
+  // POSTGRES_USER=nod (desktop/runtime/index.mjs:793). The shell probe below is kept
+  // only as evidence; it reported role "postgres" even though the container carries
+  // POSTGRES_USER=nod and the same psql works when the user is passed directly.
+  const shellProbe = await docker(distro, [
     'exec',
     found.postgres,
     'sh',
     '-c',
     'psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-postgres}" -tAc "select 1"',
+  ]);
+  console.log(
+    `DIAGNOSTIC shell probe: code=${shellProbe.code} out=${clean(shellProbe.out)} err=${clean(shellProbe.err).slice(0, 160)}`,
+  );
+  const query = await docker(distro, [
+    'exec',
+    found.postgres,
+    'psql',
+    '-U',
+    'nod',
+    '-d',
+    'nod',
+    '-tAc',
+    'select 1',
   ]);
   if (!clean(query.out).includes('1'))
     throw new Error(`psql failed: ${clean(query.err || query.out).slice(0, 200)}`);

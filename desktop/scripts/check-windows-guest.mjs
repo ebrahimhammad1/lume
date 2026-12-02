@@ -117,10 +117,12 @@ try {
   } else {
     distro = await distroName();
     const guestFile = join(root, 'resources/engine/windows-runtime/guest.tar.gz');
-    const size = (await stat(guestFile).catch(() => ({ size: 0 }))).size;
+    const archive = await stat(guestFile).catch(() => null);
+    const from = archive
+      ? `the ${archive.size}-byte archive the installer placed`
+      : 'the archive the installer placed, which Lume removes once it has imported it';
     if (!distro) report(1, 'FAIL', `no nod- distro registered (${started.detail})`);
-    else
-      report(1, 'PASS', `distro ${distro} imported from a ${size}-byte guest (${started.detail})`);
+    else report(1, 'PASS', `distro ${distro} imported from ${from} (${started.detail})`);
   }
 } catch (error) {
   report(1, 'FAIL', String(error.message || error).slice(0, 300));
@@ -131,29 +133,26 @@ try {
   if (!distro) throw new Error('no guest distro');
   const found = await containers(distro);
   if (!found.browser) throw new Error('no browser container');
-  const version = await docker(distro, [
+  const fetch = (url) => [
     'exec',
     found.browser,
     'sh',
     '-c',
-    'curl -s --max-time 20 http://127.0.0.1:9222/json/version',
-  ]);
+    `if command -v curl >/dev/null 2>&1; then curl -s --max-time 20 '${url}'; elif command -v wget >/dev/null 2>&1; then wget -qO- --timeout=20 '${url}'; else echo 'no-http-client'; exit 9; fi`,
+  ];
+  const version = await docker(distro, fetch('http://127.0.0.1:9222/json/version'));
+  if (clean(version.out).includes('no-http-client')) {
+    report(
+      2,
+      'BLOCKED',
+      `the browser container ${found.browser} has neither curl nor wget to ask its debugging port`,
+    );
+    throw { blocked: true };
+  }
   if (version.code !== 0 || !version.out.includes('webSocketDebuggerUrl'))
     throw new Error(`CDP not answering: ${clean(version.err || version.out).slice(0, 200)}`);
-  const opened = await docker(distro, [
-    'exec',
-    found.browser,
-    'sh',
-    '-c',
-    'curl -s --max-time 30 -X PUT "http://127.0.0.1:9222/json/new?https://example.com"',
-  ]);
-  const loaded = await docker(distro, [
-    'exec',
-    found.browser,
-    'sh',
-    '-c',
-    'curl -s --max-time 20 http://127.0.0.1:9222/json/list',
-  ]);
+  const opened = await docker(distro, fetch('http://127.0.0.1:9222/json/new?https://example.com'));
+  const loaded = await docker(distro, fetch('http://127.0.0.1:9222/json/list'));
   const target = JSON.parse(loaded.out || '[]').find((entry) =>
     /example\.com/.test(entry.url || ''),
   );
@@ -171,7 +170,7 @@ try {
     `browser ${found.browser}: CDP ok, target ${target.url}, viewer ${clean(viewer.out) || 'not found'}`,
   );
 } catch (error) {
-  report(2, 'FAIL', String(error.message || error).slice(0, 300));
+  if (!(error && error.blocked)) report(2, 'FAIL', String(error.message || error).slice(0, 300));
 }
 
 // 3. File tools in the workspace container: write, read, edit, run.
@@ -232,7 +231,7 @@ try {
     found.postgres,
     'sh',
     '-c',
-    'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select 1"',
+    'psql -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-postgres}" -tAc "select 1"',
   ]);
   if (!clean(query.out).includes('1'))
     throw new Error(`psql failed: ${clean(query.err || query.out).slice(0, 200)}`);

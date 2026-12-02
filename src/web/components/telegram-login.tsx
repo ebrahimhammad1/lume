@@ -81,7 +81,7 @@ export function TelegramLogin() {
       {step === 'checking' && <p className="field-hint">Checking the Telegram login.</p>}
       {step === 'done' && (
         <p className="field-hint">
-          Logged in to Telegram. The Instinct link can use this login.{' '}
+          Logged in to Telegram. The Instinct link picks this login up with your next message.{' '}
           <Button type="button" variant="ghost" size="sm" onClick={() => setStep('idle')}>
             Log in again
           </Button>

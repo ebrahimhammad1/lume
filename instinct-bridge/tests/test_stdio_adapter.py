@@ -106,6 +106,22 @@ class AdapterTests(unittest.TestCase):
         a.handle_line(f"NOD#{RID} ASK hi")
         self.assertEqual(out.lines, [f"NOD#{RID} TEXT Instinct link failed: Telegram is not logged in."])
 
+    def test_login_after_start_is_picked_up_without_a_restart(self):
+        import nodbridge.stdio_adapter as adapter
+        out = Out()
+        a = Adapter(None, out, startup_error="Telegram is not logged in.", env={"NOD_TG_API_ID": "1"},
+                    reply_timeout=1.0, append_window=0.15)
+        t = MockTransport(lambda s: [f"#nod:{peek_id(s)} OK\nhello from Instinct"])
+        original = adapter.build_transport
+        adapter.build_transport = lambda env: (t, None)
+        try:
+            a.handle_line(f"NOD#{RID} ASK hi there")
+            self.assertTrue(out.wait(lambda l: l.startswith(f"NOD#{RID} TEXT ")))
+            self.assertIn(f"NOD#{RID} TEXT hello from Instinct", out.lines)
+            self.assertEqual(t.sent, [f"#nod:{RID} chat\nhi there"])
+        finally:
+            adapter.build_transport = original
+
     def test_send_failure_fails_visibly(self):
         class Broken(MockTransport):
             def send(self, text): raise OSError("network is down")

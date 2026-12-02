@@ -19,6 +19,7 @@ from .protocol import (ID_RE, ProtocolError, peek_id, split_request, strip_conti
 
 REPLY_TIMEOUT = 180.0
 APPEND_WINDOW = 10.0
+RETRY_SECONDS = 5.0
 FRAME_BYTES = 3500
 MAX_PARTS = 6
 _FRAME = re.compile(r"^NOD#([a-f0-9]{8,32}) (ASK|TEXT|READ|EDIT|RUN|RESULT|DENIED|MORE)(?: ([\s\S]*))?$")
@@ -52,11 +53,15 @@ def frames(rid, kind, payload):
 
 class Adapter:
     def __init__(self, transport, emit, reply_timeout=REPLY_TIMEOUT,
-                 append_window=APPEND_WINDOW, startup_error=None):
+                 append_window=APPEND_WINDOW, startup_error=None, env=None):
         """transport: send(text)/next_message(timeout) or None when Telegram is unusable
-        (startup_error says why). emit(line): writes one frame line to Nod."""
+        (startup_error says why). emit(line): writes one frame line to Nod. env: the
+        environment the transport was built from, so a login made after Nod started can
+        be picked up without restarting Nod."""
         self.t, self.emit = transport, emit
         self.startup_error = startup_error
+        self.env = env
+        self.retry_at = 0.0
         self.reply_timeout, self.append_window = reply_timeout, append_window
         self.more = {}          # id -> parts of a multi-frame message from Nod
         self.active = {}        # id -> {"deadline", "first_reply", "text", "done"}
@@ -65,6 +70,25 @@ class Adapter:
         if self.t:
             threading.Thread(target=self._pump, daemon=True).start()
         threading.Thread(target=self._watch, daemon=True).start()
+
+    def _transport(self):
+        """The transport, or a new attempt at one. Nod launches this adapter once, at
+        startup, so a Telegram login finished afterwards only reaches it here. At most one
+        attempt every RETRY_SECONDS: a bridge that stays logged out must not make every
+        message wait on a fresh connect."""
+        if self.t or not self.env:
+            return self.t
+        now = time.monotonic()
+        if now < self.retry_at:
+            return None
+        self.retry_at = now + RETRY_SECONDS
+        t, err = build_transport(self.env)
+        if t is None:
+            self.startup_error = err
+            return None
+        self.t, self.startup_error = t, None
+        threading.Thread(target=self._pump, daemon=True).start()
+        return self.t
 
     def _say(self, rid, kind, text):
         for line in frames(rid, kind, text):
@@ -94,7 +118,7 @@ class Adapter:
             return self._to_telegram(rid, kind.lower(), payload)
 
     def _ask(self, rid, text):
-        if not self.t:
+        if not self._transport():
             return self._fail(rid, self.startup_error or "Telegram is not available.")
         with self.lock:
             self.active[rid] = {"deadline": time.monotonic() + self.reply_timeout,
@@ -102,7 +126,7 @@ class Adapter:
         self._to_telegram(rid, "chat", text, ask=True)
 
     def _to_telegram(self, rid, kind, text, ask=False):
-        if not self.t:
+        if not self._transport():
             return self._fail(rid, self.startup_error or "Telegram is not available.")
         try:
             parts = split_request(rid, kind, text or "(empty)", 4000, allow_reply=True)
@@ -208,7 +232,7 @@ def main(stdin=None, stdout=None, env=None):
             stdout.flush()
 
     t, err = build_transport(env)
-    a = Adapter(t, emit, startup_error=err)
+    a = Adapter(t, emit, startup_error=err, env=env)
     for line in stdin:
         a.handle_line(unescape(line))
     a.stop = True

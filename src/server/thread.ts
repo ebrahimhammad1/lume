@@ -2863,7 +2863,15 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
     } else {
       const offline = offlineFailure(error, selectedModel?.provider);
       failure = offline ? 'offline' : error instanceof ModelRequestError ? 'model' : 'unknown';
-      const text = offline ? `${offline.reason} (${offline.code}).` : failureText(error);
+      // The bridge answers a missing Telegram login with its own text, which names a terminal
+      // command. The owner gets what is wrong in his terms, and the Settings path below says
+      // where to fix it.
+      const loginNeeded = error instanceof LinkFailure && /not logged in/i.test(error.message);
+      const text = offline
+        ? `${offline.reason} (${offline.code}).`
+        : loginNeeded
+          ? 'Instinct is not logged in to Telegram.'
+          : failureText(error);
       const alternative = failure === 'model' ? dependencies.modelAlternative?.() : undefined;
       const server = Boolean(offline && dependencies.desktopRuntime);
       if (
@@ -2875,7 +2883,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
             error instanceof LinkFailure,
           next:
             alternative ??
-            (error instanceof LinkFailure && /not logged in/i.test(error.message)
+            (loginNeeded
               ? 'Open Settings > General > Telegram app > Telegram login, log in to Telegram, then send the message again.'
               : server
                 ? offlineHint

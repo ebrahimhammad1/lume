@@ -245,7 +245,9 @@ function Workspace({
       <a href="#workspace" className="skip-link">
         Skip to content
       </a>
-      {desktopSettingsAvailable() && <DesktopToolbar actionsRef={setToolbarActions} />}
+      {desktopSettingsAvailable() && (
+        <DesktopToolbar actionsRef={setToolbarActions} onBrowser={() => navigate('/browser')} />
+      )}
       {!settingsPage(path) && (
         <Sidebar
           path={path}
@@ -586,7 +588,10 @@ function AuthenticatedApp({
     onUsageData: (usageData) => onAccountUpdate({ usageData }),
     onTraces: (traces) => onAccountUpdate({ traces }),
   };
-  const allowed = path !== '/browser' || session.capabilities.developer;
+  // The desktop app has a Browser button in its top bar, so the page is open there; elsewhere
+  // it stays a developer page.
+  const allowed =
+    path !== '/browser' || session.capabilities.developer || desktopSettingsAvailable();
   const match = /^\/(vault|credentials|payments)\/([^/]+)\/?$/.exec(path);
   return (
     <>
@@ -743,7 +748,10 @@ function AccountApp({
         ? '/onboarding'
         : path === '/onboarding'
           ? '/'
-          : (secure && (path !== '/browser' || session.capabilities.developer)) ||
+          : (secure &&
+                (path !== '/browser' ||
+                  session.capabilities.developer ||
+                  desktopSettingsAvailable())) ||
               settingsPage(path) ||
               sidebarItems.some((item) => item.path === path) ||
               preparedWorkId(path)

@@ -121,6 +121,23 @@ body {
   gap: var(--chat-action-gap);
   margin-left: auto;
 }
+.desktop-toolbar-browser {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.desktop-toolbar-browser:hover {
+  background: rgba(127, 127, 127, 0.12);
+}
 .desktop-toolbar button {
   -webkit-app-region: no-drag;
   pointer-events: auto;

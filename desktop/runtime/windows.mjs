@@ -44,22 +44,54 @@ export function windowsEnvironment() {
   return environment;
 }
 
-export async function protectWindowsProfile(root, resourcesPath) {
+// Hardening a folder against other users is defence in depth, never a reason for
+// setup to stop: a folder on a drive that refuses the ACL write (exFAT, FAT32, a
+// network path, a folder this account does not own) is still perfectly usable, so
+// the failure is reported back to the caller and the folder is probed instead.
+export async function protectWindowsProfile(root, resourcesPath, options = {}) {
+  const run = options.execute || execute;
   await mkdir(root, { recursive: true });
   if ((await lstat(root)).isSymbolicLink()) throw new Error('The Lume profile cannot be a link.');
-  const env = { ...windowsEnvironment(), NOD_PROFILE_PATH: root };
-  await execute(
-    join(env.SYSTEMROOT, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-File',
-      join(resourcesPath, 'desktop/runtime/protect-profile.ps1'),
-    ],
-    { env },
-  );
+  const env = { ...(options.env || windowsEnvironment()), NOD_PROFILE_PATH: root };
+  let output;
+  try {
+    output = await run(
+      join(env.SYSTEMROOT, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        join(resourcesPath, 'desktop/runtime/protect-profile.ps1'),
+      ],
+      { env },
+    );
+  } catch (error) {
+    await assertUsableFolder(root, error);
+    return { hardened: false, detail: String(error?.message || error) };
+  }
+  const detail = String(output || '').trim();
+  return { hardened: /^hardened/m.test(detail), detail };
+}
+
+// The folder still has to be writable, whatever the ACL layer says about it.
+async function assertUsableFolder(root, cause) {
+  const probe = join(root, `.lume-write-${randomBytes(6).toString('hex')}`);
+  try {
+    await writeFile(probe, 'lume');
+    await rm(probe, { force: true });
+  } catch (error) {
+    throw Object.assign(
+      new Error(
+        'Lume cannot write to that folder. Choose a folder on a drive Lume can write to, then select Try again.',
+      ),
+      {
+        code: 'NOD_COMPUTER_FOLDER_UNUSABLE',
+        details: [root, error.code || error.message, cause?.message].filter(Boolean).join('\n'),
+      },
+    );
+  }
 }
 
 async function runWsl(wsl, args, options, source = 'host') {

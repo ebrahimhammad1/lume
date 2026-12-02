@@ -10,6 +10,7 @@ import {
 } from 'node:crypto';
 import {
   appendFile,
+  chmod,
   mkdir,
   mkdtemp,
   open,
@@ -5953,6 +5954,47 @@ test('remote connection verification rejects redirects before a second server re
   assert.equal(redirected, 0);
   assert.equal(await f.storage.store.connection(), null);
   await f.close();
+});
+
+test('Windows profile hardening never stops setup when a folder refuses the ACL write', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'nod-profile-acl-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const profile = join(directory, 'profile');
+  const windows = { SYSTEMROOT: 'C:\\Windows' };
+  const refused = async () => {
+    throw Object.assign(new Error('Lume runtime command failed (1): UnauthorizedAccessException'), {
+      exitCode: 1,
+    });
+  };
+  assert.deepEqual(await protectWindowsProfile(profile, directory, { execute: refused, env: windows }), {
+    hardened: false,
+    detail: 'Lume runtime command failed (1): UnauthorizedAccessException',
+  });
+  assert.deepEqual(await readdir(profile), [], 'the write probe is cleaned up');
+  assert.deepEqual(
+    await protectWindowsProfile(profile, directory, {
+      execute: async () => 'skipped: exFAT volume\n',
+      env: windows,
+    }),
+    { hardened: false, detail: 'skipped: exFAT volume' },
+  );
+  assert.deepEqual(
+    await protectWindowsProfile(profile, directory, { execute: async () => 'hardened\n', env: windows }),
+    { hardened: true, detail: 'hardened' },
+  );
+  if (process.platform !== 'win32') {
+    const blocked = join(directory, 'blocked');
+    await mkdir(blocked);
+    await chmod(blocked, 0o500);
+    await assert.rejects(
+      protectWindowsProfile(blocked, directory, { execute: refused, env: windows }),
+      (error) => {
+        assert.equal(error.code, 'NOD_COMPUTER_FOLDER_UNUSABLE');
+        assert.match(error.message, /cannot write to that folder/i);
+        return true;
+      },
+    );
+  }
 });
 
 test(

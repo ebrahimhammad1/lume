@@ -101,7 +101,7 @@ jobs:
         run: ls -la .local/windows-runtime-assets
 
       - name: Upload the runtime assets
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-runtime-assets
           path: .local/windows-runtime-assets
@@ -635,7 +635,7 @@ jobs:
         if: always()
         # Diagnostics are a convenience: a full artifact quota must not decide this job.
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nod-v2-windows-functional-logs
           path: |

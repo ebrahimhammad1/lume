@@ -246,7 +246,10 @@ function settingsBridge() {
 
 export function getDesktopSettings() {
   const bridge = settingsBridge();
-  return bridge.protocolVersion === 1 ? bridge.getPreferences() : bridge.getSettings();
+  // The preferences call carries no Telegram app state, so a build that can save the Telegram
+  // app reads the full settings, or Settings would say "Not set" after every reload.
+  const full = typeof bridge.saveTelegram === 'function' && typeof bridge.getSettings === 'function';
+  return bridge.protocolVersion === 1 && !full ? bridge.getPreferences() : bridge.getSettings();
 }
 
 export function saveDesktopSettings(change: DesktopSettingsChange) {

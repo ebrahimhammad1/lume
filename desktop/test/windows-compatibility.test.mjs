@@ -198,20 +198,61 @@ test('installer downloads the runtime from the address baked into it', async () 
 test('the hosted runtime replaces the built one and its checksum is baked in', async () => {
   const { createHash } = await import('node:crypto');
   const { createServer } = await import('node:http');
-  const { mkdtemp, rm, stat, writeFile } = await import('node:fs/promises');
+  const { mkdir, mkdtemp, readFile, rm, stat, writeFile } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
   const { fileURLToPath } = await import('node:url');
   const { spawn } = await import('node:child_process');
-  const { gzipSync } = await import('node:zlib');
+  const { gunzipSync } = await import('node:zlib');
+  const { c: createArchive } = await import('tar');
 
-  const expanded = Buffer.from('guest root filesystem');
-  const archive = gzipSync(expanded);
+  // The images the archive carries, which are not the ones this build produced.
+  const hosted = [
+    {
+      name: 'workspace',
+      reference: 'nod-desktop-workspace:experiment',
+      id: `sha256:${'1'.repeat(64)}`,
+      file: 'images/workspace.tar.zst',
+      sha256: '2'.repeat(64),
+      size: 2033928799,
+    },
+    {
+      name: 'browser',
+      reference: 'nod-desktop-browser:experiment',
+      id: `sha256:${'3'.repeat(64)}`,
+      file: 'images/browser.tar.zst',
+      sha256: '4'.repeat(64),
+      size: 1293597639,
+    },
+    {
+      name: 'postgres',
+      reference: 'postgres:17-alpine',
+      id: `sha256:${'5'.repeat(64)}`,
+      file: 'images/postgres.tar.zst',
+      sha256: '6'.repeat(64),
+      size: 297521485,
+    },
+  ];
+  const staging = await mkdtemp(join(tmpdir(), 'lume-guest-'));
+  await mkdir(join(staging, 'opt/nod-assets'), { recursive: true });
+  await writeFile(
+    join(staging, 'opt/nod-assets/manifest.json'),
+    JSON.stringify({ version: 1, platform: 'win32-x64', images: hosted }),
+  );
+  const archivePath = join(staging, 'guest.tar.gz');
+  await createArchive({ gzip: true, file: archivePath, cwd: staging }, ['opt/nod-assets/manifest.json']);
+  const archive = await readFile(archivePath);
+  const expanded = gunzipSync(archive);
   const directory = await mkdtemp(join(tmpdir(), 'lume-runtime-'));
   const write = (name, body) => writeFile(join(directory, name), body);
+  const transport = { file: 'bin/docker.exe', sha256: 'a'.repeat(64) };
   await write(
     'manifest.json',
-    JSON.stringify({ images: ['workspace'], guest: { file: 'guest.tar.gz', bytes: 1 } }),
+    JSON.stringify({
+      images: [{ name: 'workspace', id: `sha256:${'9'.repeat(64)}` }],
+      transport,
+      guest: { file: 'guest.tar.gz', bytes: 1 },
+    }),
   );
   await write(
     'runtime-win32-x64-abc.json',
@@ -244,8 +285,11 @@ test('the hosted runtime replaces the built one and its checksum is baked in', a
       const document = JSON.parse(await readFile(join(directory, name), 'utf8'));
       assert.deepEqual(document.guest, expected, name);
     }
+    // The images come from the archive, not from the manifest this build produced, so
+    // the installer names the images the guest actually carries.
     assert.deepEqual(await readFile(join(directory, 'manifest.json'), 'utf8').then(JSON.parse), {
-      images: ['workspace'],
+      images: hosted,
+      transport,
       guest: expected,
     });
     assert.deepEqual(await readFile(join(directory, 'guest.tar.gz')), archive);
@@ -253,5 +297,6 @@ test('the hosted runtime replaces the built one and its checksum is baked in', a
   } finally {
     server.close();
     await rm(directory, { recursive: true, force: true });
+    await rm(staging, { recursive: true, force: true });
   }
 });

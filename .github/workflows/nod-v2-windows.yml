@@ -38,6 +38,9 @@ on:
 
 permissions:
   contents: write
+  # The functional job downloads the installer artifact from another run when
+  # installer_run_id is set, which needs actions: read on the job token.
+  actions: read
 
 concurrency:
   group: nod-v2-windows-${{ inputs.version }}

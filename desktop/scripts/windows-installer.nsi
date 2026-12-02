@@ -2,6 +2,25 @@
 Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
+
+; The Windows runtime is not inside the installer: the build writes it next to the
+; installer as lume-Runtime-win32-x64.tar.gz, and this script either copies it from
+; there or downloads it from the release the installer was built for.
+!ifndef RUNTIME_FILE
+  !define RUNTIME_FILE "lume-Runtime-win32-x64.tar.gz"
+!endif
+!ifndef RUNTIME_DOWNLOAD_URL
+  !define RUNTIME_DOWNLOAD_URL ""
+!endif
+!ifndef RUNTIME_SHA256
+  !define RUNTIME_SHA256 ""
+!endif
+!ifndef RUNTIME_BYTES
+  !define RUNTIME_BYTES "0"
+!endif
+!ifndef RUNTIME_DOWNLOAD_SCRIPT
+  !define RUNTIME_DOWNLOAD_SCRIPT "${__FILEDIR__}\guest-download.ps1"
+!endif
 !ifdef NOD_EXPERIMENTAL_WINDOWS10
   !define NOD_INSTALL_KEY "lume-win10-experiment"
   !define NOD_DISPLAY_NAME "Lume Windows 10 Experiment"
@@ -36,6 +55,7 @@ Function .onInit
     SetErrorLevel 1
     Abort
   ${EndIf}
+  !ifndef NOD_ALLOW_ANY_WINDOWS
   ReadRegStr $0 HKLM "Software\Microsoft\Windows NT\CurrentVersion" "CurrentBuildNumber"
   !ifdef NOD_EXPERIMENTAL_WINDOWS10
     ${If} $0 < 19045
@@ -55,6 +75,7 @@ Function .onInit
       SetErrorLevel 1
       Abort
     ${EndIf}
+  !endif
   !endif
 FunctionEnd
 
@@ -127,6 +148,75 @@ FunctionEnd
 !insertmacro CLOSE_NOD ""
 !insertmacro CLOSE_NOD "un."
 
+; Places guest.tar.gz where the app expects it. The file beside the installer is
+; already handled by the section; this keeps a verified copy from an earlier install
+; and otherwise downloads the runtime from the release this installer was built for.
+Function EnsureGuest
+  StrCpy $R3 "$INSTDIR\resources\engine\windows-runtime\guest.tar.gz"
+  StrCpy $R1 "$INSTDIR\resources\engine\windows-runtime\guest.tar.gz.part"
+  IfFileExists "$R3" 0 guest_need_file
+    nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "${RUNTIME_DOWNLOAD_SCRIPT}" -VerifyOnly -Destination "$R3" -Sha256 "${RUNTIME_SHA256}" -Bytes "${RUNTIME_BYTES}"'
+    Pop $R6
+    Pop $R7
+    StrCmp $R6 "0" guest_done
+  guest_need_file:
+  StrCmp "${RUNTIME_DOWNLOAD_URL}" "" guest_no_url
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "/oname=guest-download.ps1" "${RUNTIME_DOWNLOAD_SCRIPT}"
+  StrCpy $R5 ""
+  IfSilent guest_silent_mode
+  Goto guest_mode_ready
+  guest_silent_mode:
+  StrCpy $R5 "-Silent"
+  guest_mode_ready:
+  guest_try:
+    Delete "$R1"
+    Delete "$PLUGINSDIR\guest-download.txt"
+    DetailPrint "Downloading your private computer..."
+    nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\guest-download.ps1" -Url "${RUNTIME_DOWNLOAD_URL}" -Destination "$R1" -Sha256 "${RUNTIME_SHA256}" -Bytes "${RUNTIME_BYTES}" -ReasonFile "$PLUGINSDIR\guest-download.txt" $R5'
+    Pop $R6
+    Pop $R7
+    StrCmp $R6 "0" guest_downloaded
+    StrCpy $R2 "The download did not finish."
+    IfFileExists "$PLUGINSDIR\guest-download.txt" 0 guest_reason_ready
+      FileOpen $R8 "$PLUGINSDIR\guest-download.txt" r
+      FileRead $R8 $R2
+      FileClose $R8
+    guest_reason_ready:
+    StrCmp $R6 "2" guest_cancelled
+    StrCmp $R5 "-Silent" guest_failed
+    MessageBox MB_RETRYCANCEL|MB_ICONSTOP "Lume could not download its private computer.$\r$\n$\r$\n$R2$\r$\n$\r$\nSelect Retry to try again." /SD IDCANCEL IDRETRY guest_try
+    Goto guest_failed
+  guest_cancelled:
+    DetailPrint "The download was cancelled."
+    Delete "$R1"
+    SetErrorLevel 1
+    Abort
+  guest_failed:
+    Delete "$R1"
+    SetErrorLevel 1
+    Abort
+  guest_downloaded:
+    ClearErrors
+    Delete "$R3"
+    Rename "$R1" "$R3"
+    IfErrors 0 guest_cleanup
+      MessageBox MB_ICONSTOP "Lume could not save its private computer. Check free disk space, then run this installer again." /SD IDOK
+      Delete "$R1"
+      SetErrorLevel 1
+      Abort
+  guest_cleanup:
+    Delete "$PLUGINSDIR\guest-download.ps1"
+    Delete "$PLUGINSDIR\guest-download.txt"
+    SetOutPath "$INSTDIR"
+    Goto guest_done
+  guest_no_url:
+    DetailPrint "No download address for the private computer was set; Lume asks for it on first run."
+  guest_done:
+  ClearErrors
+FunctionEnd
+
 Section "nod"
   Call CheckInstallDirectory
   Call CloseNod
@@ -152,13 +242,15 @@ Section "nod"
   File /r "${APP_DIR}\*"
   Rename "$INSTDIR\previous-resources\engine\windows-runtime\guest.tar.gz" "$INSTDIR\resources\engine\windows-runtime\guest.tar.gz"
   RMDir /r "$INSTDIR\previous-resources"
-  IfFileExists "$EXEDIR\lume-Runtime-win32-x64.tar.gz" 0 runtime_copied
+  IfFileExists "$EXEDIR\${RUNTIME_FILE}" 0 guest_check_installed
     ClearErrors
-    CopyFiles /SILENT "$EXEDIR\lume-Runtime-win32-x64.tar.gz" "$INSTDIR\resources\engine\windows-runtime\guest.tar.gz"
+    CopyFiles /SILENT "$EXEDIR\${RUNTIME_FILE}" "$INSTDIR\resources\engine\windows-runtime\guest.tar.gz"
     IfErrors 0 runtime_copied
       MessageBox MB_ICONSTOP "Lume could not copy its runtime. Check free disk space, then run this installer again." /SD IDOK
       SetErrorLevel 1
       Abort
+  guest_check_installed:
+  Call EnsureGuest
   runtime_copied:
   CreateDirectory "$SMPROGRAMS\${NOD_DISPLAY_NAME}"
   CreateShortcut "$SMPROGRAMS\${NOD_DISPLAY_NAME}\${NOD_DISPLAY_NAME}.lnk" "$INSTDIR\lume.exe"

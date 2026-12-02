@@ -14,7 +14,7 @@ import { signWindowsFiles, windowsCodeFiles } from './windows-signing.mjs';
 if (process.platform !== 'win32' || process.arch !== 'x64')
   throw new Error('Build the Windows app on Windows x64.');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const output = join(root, 'dist/windows');
+const output = resolve(process.env.NOD_OUTPUT_DIR || join(root, 'dist/windows'));
 const stage = join(root, 'dist/windows-staging');
 const source = join(stage, 'app');
 const engine = join(stage, 'engine');
@@ -114,6 +114,25 @@ manifest.transport = {
 };
 await writeFile(join(installedRuntime, 'manifest.json'), JSON.stringify(manifest, null, 2));
 await cp(join(assets, 'guest.tar.gz'), join(output, 'lume-Runtime-win32-x64.tar.gz'));
+// Baked in at build time so the installer can point at any host. A build with no
+// hosting address keeps today's behaviour: the runtime comes from beside the exe, or
+// the app asks for it on first run.
+const runtimeFile = 'lume-Runtime-win32-x64.tar.gz';
+const runtimeUrl = process.env.NOD_RUNTIME_DOWNLOAD_URL || '';
+if (runtimeUrl) {
+  if (!URL.canParse(runtimeUrl)) throw new Error('The Windows runtime download URL is invalid.');
+  const parsed = new URL(runtimeUrl);
+  const insecure = process.env.NOD_ALLOW_INSECURE_RUNTIME_URL === 'true';
+  if (parsed.protocol !== 'https:' && !(insecure && parsed.protocol === 'http:'))
+    throw new Error('The Windows runtime download URL must use HTTPS.');
+  if (parsed.username || parsed.password || /[?#]/.test(runtimeUrl))
+    throw new Error('The Windows runtime download URL must not carry credentials or parameters.');
+}
+console.log(
+  runtimeUrl
+    ? `The installer downloads the runtime from ${runtimeUrl}`
+    : 'The installer has no runtime download URL; the runtime comes from beside the exe or on first run.',
+);
 const installer = join(output, 'lume-Setup-x64.exe');
 const nsis =
   process.env.NOD_NSIS ||
@@ -127,6 +146,12 @@ await run(
     `/DOUTPUT=${installer}`,
     `/DVERSION=${configuration.version}`,
     `/DICON=${join(root, 'desktop/assets/lume.ico')}`,
+    `/DRUNTIME_FILE=${runtimeFile}`,
+    `/DRUNTIME_DOWNLOAD_URL=${runtimeUrl}`,
+    `/DRUNTIME_SHA256=${manifest.guest.sha256}`,
+    `/DRUNTIME_BYTES=${manifest.guest.bytes}`,
+    `/DRUNTIME_DOWNLOAD_SCRIPT=${join(root, 'desktop/scripts/guest-download.ps1')}`,
+    ...(process.env.NOD_ALLOW_ANY_WINDOWS === 'true' ? ['/DNOD_ALLOW_ANY_WINDOWS'] : []),
     ...(signed
       ? [
           `/DNODE=${process.execPath}`,

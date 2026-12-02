@@ -169,3 +169,29 @@ test('Windows esbuild loader fails closed when target binary is absent', async (
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('installer downloads the runtime from the address baked into it', async () => {
+  const script = await readFile(
+    new URL('../scripts/windows-installer.nsi', import.meta.url),
+    'utf8',
+  );
+  const build = await readFile(new URL('../scripts/build-windows.mjs', import.meta.url), 'utf8');
+  const downloader = await readFile(
+    new URL('../scripts/guest-download.ps1', import.meta.url),
+    'utf8',
+  );
+  // The file beside the installer still wins.
+  assert.ok(script.includes('IfFileExists "$EXEDIR\\${RUNTIME_FILE}"'));
+  assert.ok(script.includes('guest-download.ps1'));
+  assert.ok(script.includes('MB_RETRYCANCEL'));
+  assert.ok(script.includes('${RUNTIME_SHA256}'));
+  assert.ok(script.includes('${RUNTIME_DOWNLOAD_URL}'));
+  // The address is a build-time define, not derived from the repository or the release.
+  assert.ok(build.includes('/DRUNTIME_DOWNLOAD_URL=${runtimeUrl}'));
+  assert.ok(build.includes("process.env.NOD_RUNTIME_DOWNLOAD_URL || ''"));
+  assert.ok(!build.includes('releases/download/${'));
+  // Verification and cleanup live in the downloader.
+  assert.ok(downloader.includes('Get-FileHash'));
+  assert.ok(downloader.includes('Remove-Item -LiteralPath $Destination -Force'));
+  assert.ok(downloader.includes('exit 3'));
+});

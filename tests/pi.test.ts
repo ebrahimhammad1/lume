@@ -4200,6 +4200,16 @@ test('ChatGPT sign-in validates callbacks, exchanges PKCE once, verifies the acc
     `${callback}#fragment`,
   ])
     assert.throws(() => signIn.complete(new URL(invalid)), ModelAuthError);
+  // The panel names the reason, and the message never carries the code or the client.
+  assert.throws(
+    () => signIn.complete(new URL(callback.href.replace('&client_id=fixture-client', ''))),
+    (error: Error) => {
+      assert.ok(error instanceof ModelAuthError);
+      assert.match(error.message, /\(invalid_callback\)/);
+      assert.doesNotMatch(error.message, /fixture-code|fixture-client|fixture-secret/);
+      return true;
+    },
+  );
   const wrong = new URL(`http://127.0.0.1:${port}/auth/callback?state=foreign&code=fixture-code`);
   const invalidResponse = await fetch(wrong);
   assert.equal(invalidResponse.status, 400);
@@ -4337,6 +4347,7 @@ test('ChatGPT sign-in validates callbacks, exchanges PKCE once, verifies the acc
   await assert.rejects(refused.result, (error: Error) => {
     assert.ok(error instanceof ModelAuthError);
     assert.match(error.message, /Plus or Pro/);
+    assert.match(error.message, /\(invalid_grant\)/);
     assert.deepEqual(
       [
         (error.cause as { statusCode?: number }).statusCode,
@@ -4358,6 +4369,8 @@ test('ChatGPT sign-in validates callbacks, exchanges PKCE once, verifies the acc
     assert.ok(error instanceof ModelAuthError);
     assert.doesNotMatch(error.message, /Plus or Pro/);
     assert.match(error.message, /Try again/);
+    assert.match(error.message, /\(slow_down\)/);
+    assert.doesNotMatch(error.message, /fixture/);
     return true;
   });
 

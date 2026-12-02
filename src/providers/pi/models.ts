@@ -506,7 +506,7 @@ export function createPiModelBackend(options: { fetch?: typeof fetch } = {}): Mo
       const controller = new AbortController();
       const signal = AbortSignal.any([requestedSignal, controller.signal]);
       const refused = (message: string, reason: string) =>
-        new ModelAuthError(message, false, { cause: { reason } });
+        new ModelAuthError(`${message} (${reason})`, false, { cause: { reason } });
       const canceled = (reason = 'aborted') => refused('ChatGPT sign-in was canceled.', reason);
       if (signal.aborted) throw canceled();
       const saved = chatgptCredentialSchema.safeParse(previous).data;
@@ -678,12 +678,17 @@ export function createPiModelBackend(options: { fetch?: typeof fetch } = {}): Mo
           };
         } catch (error) {
           if (error instanceof ModelAuthError) throw error;
+          // Name the reason in the message the panel shows. Only a bounded code-like
+          // token is copied, never the provider's text, which can carry account data.
+          const code = Object(error).code;
+          const reason =
+            typeof code === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(code) ? ` (${code})` : '';
           throw new ModelAuthError(
             signal.aborted
               ? 'ChatGPT sign-in was canceled.'
               : error instanceof TokenRejected && error.code === 'invalid_grant'
-                ? 'OpenAI didn’t approve this connection. Use a ChatGPT Plus or Pro plan, or add an API key.'
-                : 'ChatGPT sign-in didn’t finish. Try again.',
+                ? `OpenAI didn’t approve this connection. Use a ChatGPT Plus or Pro plan, or add an API key.${reason}`
+                : `ChatGPT sign-in didn’t finish. Try again.${reason}`,
             false,
             { cause: error },
           );

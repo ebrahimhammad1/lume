@@ -1,3 +1,4 @@
+import { LinkFailure } from './instinct-link/link.ts';
 import {
   presentationImages,
   presentationSchema,
@@ -2868,8 +2869,17 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
       if (
         await failTurn(turnId, dependencies.present, text, {
           failure,
-          expected: error instanceof ToolFailureError || error instanceof OutputLimitError,
-          next: alternative ?? (server ? offlineHint : undefined),
+          expected:
+            error instanceof ToolFailureError ||
+            error instanceof OutputLimitError ||
+            error instanceof LinkFailure,
+          next:
+            alternative ??
+            (error instanceof LinkFailure && /not logged in/i.test(error.message)
+              ? 'Open Settings > General > Telegram app > Telegram login, log in to Telegram, then send the message again.'
+              : server
+                ? offlineHint
+                : undefined),
           contextExhausted: error instanceof ContextLimitError,
           cause: offline
             ? { ...offline, ...(server ? { link: 'server' as const } : {}) }

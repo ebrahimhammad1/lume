@@ -159,7 +159,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "pnpm run build failed with $LASTEXITCODE" }
 
       - name: Download the prepared runtime assets
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: windows-runtime-assets
           path: .local/windows-runtime-assets

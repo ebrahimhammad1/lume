@@ -39,6 +39,14 @@ on:
         description: Skip preparing the runtime images and reuse the runtime-assets-* already on the draft release
         type: boolean
         default: false
+      verify_reuse:
+        description: Only run the runtime reuse check (install the published installer, let the app import the runtime, install it again over that); builds nothing
+        type: boolean
+        default: false
+      verify_installer_url:
+        description: Installer the reuse check installs (default is the published one)
+        required: false
+        default: https://github.com/ebrahimhammad1/lume-downloads/releases/download/v2/lume-Setup-x64.exe
       feed_url:
         description: Public address of the update manifest the built app checks (must sit beside the published installer)
         required: false
@@ -51,13 +59,13 @@ permissions:
   actions: read
 
 concurrency:
-  group: nod-v2-windows-${{ inputs.version }}
+  group: nod-v2-windows-${{ inputs.version }}${{ inputs.verify_reuse && '-reuse-check' || '' }}
   cancel-in-progress: false
 
 jobs:
   runtime-images:
     name: Prepare runtime images (Linux)
-    if: github.repository == 'ebrahimhammad1/lume' && inputs.installer_run_id == '' && inputs.runtime_assets_from_release != true
+    if: github.repository == 'ebrahimhammad1/lume' && inputs.installer_run_id == '' && inputs.runtime_assets_from_release != true && inputs.verify_reuse != true
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -153,7 +161,7 @@ jobs:
   build:
     name: Build the Windows installer
     needs: runtime-images
-    if: ${{ !cancelled() && inputs.installer_run_id == '' }}
+    if: ${{ !cancelled() && inputs.installer_run_id == '' && inputs.verify_reuse != true }}
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
@@ -549,7 +557,7 @@ jobs:
     # Server 2022 (build 20348), a Windows 10-era kernel below the old 22000 refusal.
     name: Install and start on a Windows 10-era kernel
     needs: build
-    if: ${{ always() && !cancelled() && github.repository == 'ebrahimhammad1/lume' }}
+    if: ${{ always() && !cancelled() && github.repository == 'ebrahimhammad1/lume' && inputs.verify_reuse != true }}
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
@@ -601,7 +609,7 @@ jobs:
   functional:
     name: Functional check on Windows
     needs: build
-    if: ${{ always() && !cancelled() && github.repository == 'ebrahimhammad1/lume' }}
+    if: ${{ always() && !cancelled() && github.repository == 'ebrahimhammad1/lume' && inputs.verify_reuse != true }}
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -790,3 +798,103 @@ jobs:
           Write-Host "items 2-5 outcome: ${{ steps.guest.outcome }}"
           Write-Host "item 6 outcome: ${{ steps.instinct.outcome }}"
           if ('${{ steps.startup.outcome }}' -eq 'failure' -or '${{ steps.guest.outcome }}' -eq 'failure') { throw 'A functional check failed; see the step logs above.' }
+
+  reuse-verify:
+    name: Runtime reuse check (install twice)
+    if: ${{ inputs.verify_reuse == true && github.repository == 'ebrahimhammad1/lume' }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Download the installer
+        shell: pwsh
+        env:
+          INSTALLER_URL: ${{ inputs.verify_installer_url }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path dist/reuse | Out-Null
+          $setup = Join-Path $env:GITHUB_WORKSPACE 'dist/reuse/lume-Setup-x64.exe'
+          Invoke-WebRequest -Uri $env:INSTALLER_URL -OutFile $setup -UseBasicParsing
+          $sums = $env:INSTALLER_URL -replace 'lume-Setup-x64\.exe$', 'SHA256SUMS'
+          try {
+            $text = (Invoke-WebRequest -Uri $sums -UseBasicParsing).Content
+            $text = if ($text -is [byte[]]) { [Text.Encoding]::UTF8.GetString($text) } else { [string]$text }
+            $expected = (($text -split "`n" | Where-Object { $_ -match 'lume-Setup-x64\.exe\s*$' }) -split '\s+')[0]
+          } catch { $expected = $null }
+          $actual = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          Write-Host "installer: $((Get-Item $setup).Length) bytes, sha256 $actual"
+          if ($expected) { Write-Host "SHA256SUMS says $expected"; if ($expected.Trim() -ne $actual) { throw 'the installer does not match SHA256SUMS' } } else { Write-Host 'no SHA256SUMS beside the installer; not compared' }
+          (Get-Item (Join-Path $env:LOCALAPPDATA 'Programs/lume/lume.exe') -ErrorAction SilentlyContinue) | ForEach-Object { throw 'Lume is already installed on this runner' }
+
+      - name: Install 1, open the app, wait for the runtime import, quit
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Received { ([Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | ForEach-Object { $_.GetIPv4Statistics().BytesReceived } | Measure-Object -Sum).Sum }
+          $setup = Join-Path $env:GITHUB_WORKSPACE 'dist/reuse/lume-Setup-x64.exe'
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs/lume/lume.exe'
+          $before = Received
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          $install = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
+          $clock.Stop()
+          $mb = [math]::Round(((Received) - $before) / 1MB)
+          Write-Host "INSTALL 1: exit $($install.ExitCode), $([math]::Round($clock.Elapsed.TotalSeconds))s, about $mb MB received on the network"
+          if ($install.ExitCode -ne 0) { throw 'install 1 failed' }
+          $profile = Join-Path $env:APPDATA 'Lume/profiles/local'
+          $startup = Join-Path $profile 'logs/startup.log'
+          Write-Host '--- installer check log after install 1 ---'
+          foreach ($path in @((Join-Path $profile 'desktop-runtime/installer-check.log'), (Join-Path $env:TEMP 'lume-runtime-check.log'))) { if (Test-Path $path) { Write-Host "[$path]"; Get-Content $path | ForEach-Object { Write-Host $_ } } }
+          $seen = if (Test-Path $startup) { @(Get-Content $startup).Count } else { 0 }
+          $started = Get-Date
+          Start-Process -FilePath $exe | Out-Null
+          $done = $false
+          while (((Get-Date) - $started).TotalMinutes -lt 30) {
+            Start-Sleep -Seconds 5
+            if (-not (Test-Path $startup)) { continue }
+            $fresh = @(Get-Content $startup | Select-Object -Skip $seen)
+            if ($fresh | Where-Object { $_ -match 'Startup failed|Local runtime failed' }) { $fresh | Select-Object -Last 40 | ForEach-Object { Write-Host $_ }; throw 'the app failed to start after install 1' }
+            if ($fresh | Where-Object { $_ -match 'Local runtime prepared\.' }) { $done = $true; break }
+          }
+          Write-Host "APP RUN 1: runtime prepared=$done after $([math]::Round(((Get-Date) - $started).TotalSeconds))s"
+          if (-not $done) { throw 'the runtime was not prepared in 30 minutes' }
+          & $exe --quit
+          for ($i = 0; $i -lt 120 -and (Get-Process lume -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }
+          Get-Process lume -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          $runtimeFolder = Join-Path $profile 'desktop-runtime'
+          Write-Host '--- desktop-runtime folder after the app run ---'
+          Get-ChildItem $runtimeFolder -ErrorAction SilentlyContinue | Select-Object Name,Length | Format-Table -AutoSize | Out-String | Write-Host
+          Write-Host '--- runtime-check.log (app) ---'
+          Get-Content (Join-Path $runtimeFolder 'runtime-check.log') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+          Write-Host '--- state.json (password left out) ---'
+          try { $state = Get-Content (Join-Path $runtimeFolder 'state.json') -Raw | ConvertFrom-Json; Write-Host ("version=$($state.version) distribution=$($state.distribution) guest=$($state.guest) initializing=$($state.initializing) hasPassword=$([bool]$state.password)") } catch { Write-Host "state.json unreadable: $($_.Exception.Message)" }
+          $env:WSL_UTF8 = '1'
+          wsl.exe --list --verbose --all 2>&1 | Out-String | Write-Host
+          $guestInstall = Join-Path $env:LOCALAPPDATA 'Programs/lume/resources/engine/windows-runtime/guest.tar.gz'
+          Write-Host "guest.tar.gz in the install folder after run 1: $(Test-Path $guestInstall)"
+
+      - name: Install 2 over the same install
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Received { ([Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | ForEach-Object { $_.GetIPv4Statistics().BytesReceived } | Measure-Object -Sum).Sum }
+          $setup = Join-Path $env:GITHUB_WORKSPACE 'dist/reuse/lume-Setup-x64.exe'
+          $profile = Join-Path $env:APPDATA 'Lume/profiles/local'
+          $log = Join-Path $profile 'desktop-runtime/installer-check.log'
+          $linesBefore = if (Test-Path $log) { @(Get-Content $log).Count } else { 0 }
+          $tempLog = Join-Path $env:TEMP 'lume-runtime-check.log'
+          $tempBefore = if (Test-Path $tempLog) { @(Get-Content $tempLog).Count } else { 0 }
+          $before = Received
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          $install = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
+          $clock.Stop()
+          $mb = [math]::Round(((Received) - $before) / 1MB)
+          Write-Host "INSTALL 2: exit $($install.ExitCode), $([math]::Round($clock.Elapsed.TotalSeconds))s, about $mb MB received on the network"
+          Write-Host '--- installer-check.log lines written by install 2 ---'
+          if (Test-Path $log) { Get-Content $log | Select-Object -Skip $linesBefore | ForEach-Object { Write-Host $_ } }
+          if (Test-Path $tempLog) { Write-Host "[$tempLog, new lines]"; Get-Content $tempLog | Select-Object -Skip $tempBefore | ForEach-Object { Write-Host $_ } }
+          $guestInstall = Join-Path $env:LOCALAPPDATA 'Programs/lume/resources/engine/windows-runtime/guest.tar.gz'
+          Write-Host "guest.tar.gz in the install folder after install 2: $(Test-Path $guestInstall)"
+          Write-Host '--- desktop-runtime folder after install 2 ---'
+          Get-ChildItem (Join-Path $profile 'desktop-runtime') -ErrorAction SilentlyContinue | Select-Object Name,Length | Format-Table -AutoSize | Out-String | Write-Host
+          if ($install.ExitCode -ne 0) { throw 'install 2 failed' }
+          if ($mb -gt 200) { throw "VERDICT: install 2 downloaded the runtime again (about $mb MB). The line above that names the reason is in installer-check.log." }
+          Write-Host "VERDICT: install 2 reused the runtime (about $mb MB received, $([math]::Round($clock.Elapsed.TotalSeconds))s)."

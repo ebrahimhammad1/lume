@@ -1420,6 +1420,11 @@ function baseEnvironment() {
       'NOD_ONBOARDING_EMAIL_URL',
       'OTEL_EXPORTER_OTLP_ENDPOINT',
       'AWS_BEDROCK_FORCE_HTTP1',
+      // The Instinct link is opt-in through the environment: without these three the engine
+      // never sees the bridge command and the link stays off even when the user sets them.
+      'NOD_INSTINCT_LINK_COMMAND',
+      'NOD_INSTINCT_LINK_ARGS',
+      'NOD_INSTINCT_LINK_ROOT',
     ]
       .filter((key) => typeof process.env[key] === 'string')
       .map((key) => [key, process.env[key]]),
@@ -3100,7 +3105,8 @@ async function chooseComputerDirectory() {
 }
 
 async function importRuntime() {
-  if (lifecycle.busy || quitting) throw new Error('Wait for Lume to finish its current setup step.');
+  if (lifecycle.busy || quitting)
+    throw new Error('Wait for Lume to finish its current setup step.');
   const chosen = await dialog.showOpenDialog(setupWindow, {
     title: 'Choose the Lume Runtime pack',
     buttonLabel: 'Install runtime',

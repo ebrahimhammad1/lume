@@ -26,7 +26,7 @@ on:
       branch:
         description: Branch to build
         required: true
-        default: integration-all
+        default: main
       runtime_url:
         description: Runtime download URL baked into the installer (empty keeps the current behaviour)
         required: false

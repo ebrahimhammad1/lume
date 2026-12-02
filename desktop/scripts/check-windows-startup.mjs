@@ -12,7 +12,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const output = join(root, 'dist/windows');
 const installer = join(output, 'lume-Setup-x64.exe');
 const application = join(process.env.LOCALAPPDATA, 'Programs/lume/lume.exe');
-const profile = join(process.env.APPDATA, 'nod/profiles/local');
+// The packaged app keeps its profile under %APPDATA%\Lume (desktop/main/main.mjs
+// sets userData to appData + 'lume' after the rename); 'nod' is the pre-rename name.
+const profile = join(process.env.APPDATA, 'Lume/profiles/local');
 const log = join(profile, 'logs/startup.log');
 const wsl = join(process.env.SYSTEMROOT, 'System32/wsl.exe');
 const powershell = join(process.env.SYSTEMROOT, 'System32/WindowsPowerShell/v1.0/powershell.exe');

@@ -9,7 +9,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const root = join(process.env.LOCALAPPDATA, 'Programs/lume');
 const application = join(root, 'lume.exe');
-const profile = join(process.env.APPDATA, 'nod/profiles/local');
+// The packaged app keeps its profile under %APPDATA%\Lume (desktop/main/main.mjs
+// sets userData to appData + 'lume' after the rename); 'nod' is the pre-rename name.
+const profile = join(process.env.APPDATA, 'Lume/profiles/local');
 const log = join(profile, 'logs/startup.log');
 const wsl = join(process.env.SYSTEMROOT, 'System32/wsl.exe');
 const failures = [];

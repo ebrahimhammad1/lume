@@ -495,18 +495,21 @@ jobs:
           wsl.exe --list --verbose --all 2>&1 | Out-String | Write-Host
           Write-Host "wsl --list --verbose --all exit code: $LASTEXITCODE"
           Write-Host '--- Lume startup log ---'
-          $log = Join-Path $env:APPDATA 'nod/profiles/local/logs/startup.log'
-          if (Test-Path $log) {
-            Write-Host "startup.log exists, $((Get-Item $log).Length) bytes"
-            Get-Content $log -Tail 60 | ForEach-Object { Write-Host $_ }
-          } else {
-            Write-Host "startup.log is missing at $log"
-          }
-          $profileDir = Join-Path $env:APPDATA 'nod'
-          if (Test-Path $profileDir) {
-            Get-ChildItem $profileDir -Recurse -Depth 2 | Select-Object FullName,Length | Format-Table -AutoSize | Out-String -Width 300 | Write-Host
-          } else {
-            Write-Host "$profileDir does not exist"
+          # The packaged app keeps its profile under %APPDATA%\Lume; 'nod' is the old name.
+          foreach ($name in @('Lume', 'nod')) {
+            $log = Join-Path $env:APPDATA "$name/profiles/local/logs/startup.log"
+            if (Test-Path $log) {
+              Write-Host "startup.log exists at $log, $((Get-Item $log).Length) bytes"
+              Get-Content $log -Tail 60 | ForEach-Object { Write-Host $_ }
+            } else {
+              Write-Host "startup.log is missing at $log"
+            }
+            $profileDir = Join-Path $env:APPDATA $name
+            if (Test-Path $profileDir) {
+              Get-ChildItem $profileDir -Recurse -Depth 2 | Select-Object FullName,Length | Format-Table -AutoSize | Out-String -Width 300 | Write-Host
+            } else {
+              Write-Host "$profileDir does not exist"
+            }
           }
           # Recording only; this step must not fail the job.
           exit 0

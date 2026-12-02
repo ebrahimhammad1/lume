@@ -112,15 +112,24 @@ jobs:
             echo "The $VERSION release does not exist yet; create the draft before building." >&2
             exit 1
           }
+          # Copy each file to its asset name first: gh release upload renames with
+          # path#name only in newer releases, and a silently unrenamed asset breaks
+          # the build job's pattern download.
+          stage=$(mktemp -d)
           cd .local/windows-runtime-assets
           find . -type f -print | sort | while read -r file; do
             asset="runtime-assets-$(printf '%s' "${file#./}" | tr '/' '-')"
-            echo "$file -> $asset ($(stat -c %s "$file") bytes)"
-            gh release upload "$VERSION" "${file}#${asset}" --clobber --repo "$GITHUB_REPOSITORY"
+            cp "$file" "$stage/$asset"
           done
-          echo 'Runtime assets on the release:'
-          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json assets \
-            --jq '.assets[] | select(.name | startswith("runtime-assets-")) | "\(.name)\t\(.size)"'
+          ls -l "$stage"
+          gh release upload "$VERSION" "$stage"/* --clobber --repo "$GITHUB_REPOSITORY"
+          count=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '[.assets[] | select(.name | startswith("runtime-assets-"))] | length')
+          echo "runtime-assets-* assets on the release: $count"
+          if [ "${count:-0}" -lt 2 ]; then
+            echo 'The runtime assets did not land on the release under their asset names.' >&2
+            exit 1
+          fi
 
   build:
     name: Build the Windows installer

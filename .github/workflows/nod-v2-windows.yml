@@ -47,6 +47,10 @@ on:
         description: Installer the reuse check installs (default is the published one)
         required: false
         default: https://github.com/ebrahimhammad1/lume-downloads/releases/download/v2/lume-Setup-x64.exe
+      verify_second_installer_url:
+        description: Installer the reuse check installs second, over the first install (empty installs the first one again)
+        required: false
+        default: ''
       feed_url:
         description: Public address of the update manifest the built app checks (must sit beside the published installer)
         required: false
@@ -873,10 +877,31 @@ jobs:
 
       - name: Install 2 over the same install
         shell: pwsh
+        env:
+          SECOND_INSTALLER_URL: ${{ inputs.verify_second_installer_url }}
         run: |
           $ErrorActionPreference = 'Stop'
           function Received { ([Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | ForEach-Object { $_.GetIPv4Statistics().BytesReceived } | Measure-Object -Sum).Sum }
           $setup = Join-Path $env:GITHUB_WORKSPACE 'dist/reuse/lume-Setup-x64.exe'
+          if ($env:SECOND_INSTALLER_URL) {
+            # The chain being tested: an older install ran once, then this installer runs over it.
+            $setup = Join-Path $env:GITHUB_WORKSPACE 'dist/reuse/lume-Setup-2.exe'
+            Invoke-WebRequest -Uri $env:SECOND_INSTALLER_URL -OutFile $setup -UseBasicParsing
+            Write-Host "second installer: $((Get-Item $setup).Length) bytes, sha256 $((Get-FileHash $setup -Algorithm SHA256).Hash.ToLower())"
+            $sums2 = $env:SECOND_INSTALLER_URL -replace 'lume-Setup-x64\.exe$', 'SHA256SUMS'
+            try {
+              $text2 = (Invoke-WebRequest -Uri $sums2 -UseBasicParsing).Content
+              $text2 = if ($text2 -is [byte[]]) { [Text.Encoding]::UTF8.GetString($text2) } else { [string]$text2 }
+              $expected2 = (($text2 -split "`n" | Where-Object { $_ -match 'lume-Setup-x64\.exe\s*$' }) -split '\s+')[0]
+              Write-Host "second SHA256SUMS says $expected2"
+            } catch { Write-Host 'no SHA256SUMS beside the second installer; not compared' }
+            $profileDir = Join-Path $env:APPDATA 'Lume/profiles/local/desktop-runtime'
+            if (Test-Path $profileDir) {
+              $listing = (Get-ChildItem $profileDir | ForEach-Object { $_.Name + '=' + $_.Length }) -join '; '
+              Write-Host "profile before install 2: $listing"
+            } else { Write-Host 'profile before install 2: absent' }
+            Write-Host "app data folders: $((Get-ChildItem $env:APPDATA -Directory | ForEach-Object { $_.Name }) -join ', ')"
+          }
           $profile = Join-Path $env:APPDATA 'Lume/profiles/local'
           $log = Join-Path $profile 'desktop-runtime/installer-check.log'
           $linesBefore = if (Test-Path $log) { @(Get-Content $log).Count } else { 0 }

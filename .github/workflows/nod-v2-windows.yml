@@ -337,3 +337,84 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "gh release create failed with $LASTEXITCODE" }
           }
           gh release view $env:VERSION --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,assets
+
+  functional:
+    name: Functional check on Windows
+    needs: build
+    if: github.repository == 'ebrahimhammad1/lume'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out the branch to test
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.23.0
+
+      - name: Enable pnpm
+        shell: pwsh
+        run: |
+          corepack enable
+          corepack prepare --activate
+          pnpm --version
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          pnpm install --frozen-lockfile --reporter=append-only
+          if ($LASTEXITCODE -ne 0) { throw "root install failed with $LASTEXITCODE" }
+          pnpm install --frozen-lockfile --dir desktop --reporter=append-only
+          if ($LASTEXITCODE -ne 0) { throw "desktop install failed with $LASTEXITCODE" }
+
+      - name: Download the built installer
+        uses: actions/download-artifact@v4
+        with:
+          name: nod-v2-windows-installer
+          path: dist/windows
+
+      - name: Record what this runner can do
+        shell: pwsh
+        run: |
+          Write-Host "Windows build: $([Environment]::OSVersion.Version.Build)"
+          Write-Host "Virtualization firmware: $((Get-CimInstance Win32_Processor).VirtualizationFirmwareEnabled)"
+          wsl.exe --status 2>&1 | Out-String | Write-Host
+          wsl.exe --list --verbose 2>&1 | Out-String | Write-Host
+          Get-ChildItem dist/windows | Select-Object Name,Length | Format-Table -AutoSize | Out-String | Write-Host
+
+      - name: Item 1 - app starts and imports the guest
+        id: startup
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          node desktop/scripts/check-windows-startup.mjs
+          if ($LASTEXITCODE -ne 0) { throw "startup check failed with $LASTEXITCODE" }
+
+      - name: Items 2-5 - browser, file tools, chat page, postgres
+        id: guest
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          node desktop/scripts/check-windows-guest.mjs
+          if ($LASTEXITCODE -ne 0) { throw "guest check failed with $LASTEXITCODE" }
+
+      - name: Item 6 - scripts/check-nod-instinct.ps1 -Tests
+        id: instinct
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\check-nod-instinct.ps1 -Tests 2>&1 | Tee-Object -FilePath dist/functional-instinct.txt
+          Write-Host "check-nod-instinct exit code: $LASTEXITCODE"
+
+      - name: Summarise the functional check
+        if: always()
+        shell: pwsh
+        run: |
+          Write-Host "item 1 outcome: ${{ steps.startup.outcome }}"
+          Write-Host "items 2-5 outcome: ${{ steps.guest.outcome }}"
+          Write-Host "item 6 outcome: ${{ steps.instinct.outcome }}"
+          if ('${{ steps.startup.outcome }}' -eq 'failure' -or '${{ steps.guest.outcome }}' -eq 'failure') { throw 'A functional check failed; see the step logs above.' }

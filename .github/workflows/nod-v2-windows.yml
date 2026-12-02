@@ -538,6 +538,41 @@ jobs:
           powershell -ExecutionPolicy Bypass -File scripts\check-nod-instinct.ps1 -Tests 2>&1 | Tee-Object -FilePath dist/functional-instinct.txt
           Write-Host "check-nod-instinct exit code: $LASTEXITCODE"
 
+      - name: Diagnose the run cwd report and the failing vault test
+        if: always()
+        shell: pwsh
+        run: |
+          Write-Host "TEMP=$env:TEMP TMP=$env:TMP"
+          cmd /c echo cmd TEMP=%TEMP%
+          foreach ($path in @('D:\tmp', $env:TEMP)) {
+            if (Test-Path $path) {
+              Get-Item $path -Force | Select-Object FullName, LinkType, Target | Format-List | Out-String | Write-Host
+            } else { Write-Host "$path does not exist" }
+          }
+          $lines = @(
+            'import os, subprocess, sys, tempfile'
+            'if len(sys.argv) > 1 and sys.argv[1] == "child":'
+            '    print("child cwd", os.getcwd())'
+            '    raise SystemExit(0)'
+            'd = tempfile.mkdtemp()'
+            'print("mkdtemp", d)'
+            'print("realpath", os.path.realpath(d))'
+            'print("parent cwd", os.getcwd())'
+            'for name, cmd in (("pwd", "pwd"), ("cd", "cd")):'
+            '    r = subprocess.run(cmd, shell=True, cwd=d, capture_output=True, text=True)'
+            '    print(name, "rc", r.returncode, "out", repr(r.stdout), "err", repr(r.stderr[:200]))'
+            'r = subprocess.run([sys.executable, __file__, "child"], cwd=d, capture_output=True, text=True)'
+            'print("pycwd rc", r.returncode, "out", repr(r.stdout), "err", repr(r.stderr[:200]))'
+          )
+          Set-Content -Path "$env:TEMP\cwd-diagnose.py" -Value ($lines -join "`n")
+          python "$env:TEMP\cwd-diagnose.py"
+          Push-Location instinct-bridge
+          python -m unittest discover -s tests -p "test_bridge.py" -k run_one_line_edit_confined -v 2>&1 | Select-Object -Last 15
+          Pop-Location
+          pnpm exec tsx --test --test-name-pattern "local settings and successful UI actions" tests/vault.test.ts 2>&1 | Select-Object -Last 40
+          # Recording only; this step must not fail the job.
+          exit 0
+
       - name: Upload the functional diagnostics
         if: always()
         uses: actions/upload-artifact@v4

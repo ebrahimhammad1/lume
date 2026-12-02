@@ -135,30 +135,38 @@ try {
   if (!distro) throw new Error('no guest distro');
   const found = await containers(distro);
   if (!found.browser) throw new Error('no browser container');
-  const fetch = (url) => [
-    'exec',
-    found.browser,
-    'sh',
-    '-c',
-    `if command -v curl >/dev/null 2>&1; then curl -s --max-time 20 '${url}'; elif command -v wget >/dev/null 2>&1; then wget -qO- --timeout=20 '${url}'; else echo 'no-http-client'; exit 9; fi`,
-  ];
-  const version = await docker(distro, fetch('http://127.0.0.1:9222/json/version'));
-  if (clean(version.out).includes('no-http-client')) {
-    report(
-      2,
-      'BLOCKED',
-      `the browser container ${found.browser} has neither curl nor wget to ask its debugging port`,
+  // The image carries node and answers on the worker's control socket, so ask it the way
+  // the app does instead of relying on curl or wget, which this image does not carry.
+  const ask = [
+    'const net=require("node:net"),{randomUUID}=require("node:crypto");',
+    'const id=randomUUID();',
+    'const socket=net.connect("/data/control.sock");',
+    'let buffer="";',
+    'const request={type:"request",request:{id,namespace:"sk-000000000000000000000000",method:"act",threadId:"functional",input:{action:"open",url:"https://example.com"}}};',
+    'const timer=setTimeout(()=>{console.error("no reply from the browser worker in 90s");process.exit(1)},90000);',
+    'timer.unref();',
+    'socket.on("connect",()=>socket.write(JSON.stringify(request)+"\\n"));',
+    'socket.on("data",(chunk)=>{buffer+=chunk;const end=buffer.indexOf("\\n");if(end>=0){clearTimeout(timer);process.stdout.write(buffer.slice(0,end));socket.end();}});',
+    'socket.on("error",(error)=>{clearTimeout(timer);console.error(error.message);process.exit(1)});',
+  ].join('');
+  const opened = await docker(distro, ['exec', found.browser, 'node', '-e', ask], {
+    timeout: 180_000,
+  });
+  let reply;
+  try {
+    reply = JSON.parse(clean(opened.out));
+  } catch {
+    throw new Error(
+      `the browser worker did not answer: code=${opened.code} ${clean(opened.err || opened.out).slice(0, 200)}`,
     );
-    throw { blocked: true };
   }
-  if (version.code !== 0 || !version.out.includes('webSocketDebuggerUrl'))
-    throw new Error(`CDP not answering: ${clean(version.err || version.out).slice(0, 200)}`);
-  const opened = await docker(distro, fetch('http://127.0.0.1:9222/json/new?https://example.com'));
-  const loaded = await docker(distro, fetch('http://127.0.0.1:9222/json/list'));
-  const target = JSON.parse(loaded.out || '[]').find((entry) =>
-    /example\.com/.test(entry.url || ''),
-  );
-  if (!target) throw new Error(`no example.com target (${clean(opened.out).slice(0, 160)})`);
+  if (reply.ok !== true)
+    throw new Error(
+      `the browser worker refused to open a page: ${clean(String(reply.error || ''))} ${clean(String(reply.detail || '')).slice(0, 160)}`,
+    );
+  const pageUrl = reply.result && reply.result.url;
+  if (!pageUrl || new URL(pageUrl).origin !== 'https://example.com')
+    throw new Error(`the browser opened ${pageUrl || 'nothing'} instead of https://example.com`);
   const viewer = await docker(distro, [
     'exec',
     found.browser,
@@ -169,10 +177,10 @@ try {
   report(
     2,
     'PASS',
-    `browser ${found.browser}: CDP ok, target ${target.url}, viewer ${clean(viewer.out) || 'not found'}`,
+    `browser ${found.browser}: opened ${pageUrl} through the worker's control socket, viewer ${clean(viewer.out) || 'not found'}`,
   );
 } catch (error) {
-  if (!(error && error.blocked)) report(2, 'FAIL', String(error.message || error).slice(0, 300));
+  report(2, 'FAIL', String(error.message || error).slice(0, 300));
 }
 
 // 3. File tools in the workspace container: write, read, edit, run.
@@ -228,6 +236,32 @@ try {
   const found = await containers(distro);
   if (!found.postgres) throw new Error('no postgres container');
   const ready = await docker(distro, ['exec', found.postgres, 'pg_isready']);
+  // Diagnostics only: the user the container was initialised with, and whether psql
+  // works as the product's own user. Neither line changes the verdict below.
+  const environment = await docker(distro, [
+    'exec',
+    found.postgres,
+    'sh',
+    '-c',
+    'env | grep -i "^POSTGRES" | sort',
+  ]);
+  console.log(
+    `DIAGNOSTIC postgres env: ${clean(environment.out).replace(/\n/g, ' ') || clean(environment.err).slice(0, 200)}`,
+  );
+  const asProduct = await docker(distro, [
+    'exec',
+    found.postgres,
+    'psql',
+    '-U',
+    'nod',
+    '-d',
+    'nod',
+    '-tAc',
+    'select 1',
+  ]);
+  console.log(
+    `DIAGNOSTIC psql as nod: code=${asProduct.code} out=${clean(asProduct.out)} err=${clean(asProduct.err).slice(0, 200)}`,
+  );
   const query = await docker(distro, [
     'exec',
     found.postgres,

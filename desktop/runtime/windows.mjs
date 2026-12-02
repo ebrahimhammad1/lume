@@ -269,6 +269,17 @@ export async function stageWindowsUpdate(
   for (const name of await readdir(directory))
     if (/^\d+\.\d+\.\d+$/.test(name) && name !== candidate.version)
       await rm(join(directory, name), { recursive: true, force: true });
+  // A running build that is not signed by the publisher (an unsigned test build) cannot ask its
+  // updates to be: the hash in the feed, fetched over HTTPS from the address built into the app,
+  // is the proof instead. A build signed by the publisher keeps requiring the signature, and a
+  // signature check that cannot run counts as required.
+  const requireSignature = installRoot
+    ? await unsigned([join(installRoot, 'lume.exe')], { signal }).then(
+        (list) => list.length === 0,
+        () => true,
+      )
+    : true;
+  const verify = requireSignature ? unsigned : async () => [];
   // Try the partial update first. Any failure, or a host that cannot serve ranges, leaves
   // the full installer path below exactly as it was.
   let patched;
@@ -285,7 +296,7 @@ export async function stageWindowsUpdate(
         installRoot,
         fetch,
         signal,
-        unsigned: (list) => unsigned(list, { signal }),
+        unsigned: (list) => verify(list, { signal }),
         onProgress: (progress) => onProgress(progress * 0.9),
       });
     } catch (error) {
@@ -322,7 +333,7 @@ export async function stageWindowsUpdate(
     onProgress(done / total);
   }
   if (patched) return target;
-  if ((await unsigned([join(target, candidate.installer.file)], { signal })).length) {
+  if ((await verify([join(target, candidate.installer.file)], { signal })).length) {
     await rm(join(target, candidate.installer.file), { force: true });
     throw new Error(`The Lume update is not signed by ${windowsPublisher.name}.`);
   }

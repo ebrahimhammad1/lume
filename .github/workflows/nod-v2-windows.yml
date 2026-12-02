@@ -196,16 +196,18 @@ jobs:
           New-Item -ItemType Directory -Force -Path $serve | Out-Null
           Copy-Item (Join-Path $assets 'guest.tar.gz') (Join-Path $serve 'lume-Runtime-win32-x64.tar.gz') -Force
           $port = 8731
-          $serverLog = Join-Path $env:GITHUB_WORKSPACE '.local/serve.log'
-          $server = Start-Process -FilePath 'python' -ArgumentList '-m','http.server',"$port",'--bind','127.0.0.1','--directory',$serve -PassThru -WindowStyle Hidden -RedirectStandardError $serverLog -RedirectStandardOutput (Join-Path $env:GITHUB_WORKSPACE '.local/serve.out')
+          $requests = Join-Path $env:GITHUB_WORKSPACE '.local/serve-requests.log'
+          Remove-Item $requests -Force -ErrorAction SilentlyContinue
+          $server = Start-Process -FilePath 'node' -ArgumentList 'desktop/scripts/runtime-server.mjs',$serve,"$port",$requests -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 3
           function Get-RuntimeRequests {
-            if (-not (Test-Path $serverLog)) { return 0 }
-            $text = Get-Content $serverLog -Raw
-            if (-not $text) { return 0 }
-            return ([regex]::Matches($text, 'GET /lume-Runtime-win32-x64\.tar\.gz')).Count
+            if (-not (Test-Path $requests)) { return 0 }
+            return @(Get-Content $requests | Where-Object { $_ -match '^GET /lume-Runtime-win32-x64\.tar\.gz' }).Count
           }
           $installed = Join-Path $env:LOCALAPPDATA 'Programs/lume/resources/engine/windows-runtime/guest.tar.gz'
+          # Run the installer from a directory that holds nothing else, so the runtime
+          # cannot come from beside the exe and the download path is the one under test.
+          $alone = Join-Path $env:GITHUB_WORKSPACE '.local/smoke-install'
           try {
             $env:NOD_OUTPUT_DIR = Join-Path $env:GITHUB_WORKSPACE 'dist/smoke'
             $env:NOD_RUNTIME_DOWNLOAD_URL = "http://127.0.0.1:$port/lume-Runtime-win32-x64.tar.gz"
@@ -215,10 +217,13 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "the smoke build failed with $LASTEXITCODE" }
             $setup = Join-Path $env:GITHUB_WORKSPACE 'dist/smoke/lume-Setup-x64.exe'
             if (-not (Test-Path $setup)) { throw 'the smoke installer is missing' }
+            New-Item -ItemType Directory -Force -Path $alone | Out-Null
+            Copy-Item $setup (Join-Path $alone 'lume-Setup-x64.exe') -Force
+            $solo = Join-Path $alone 'lume-Setup-x64.exe'
 
             Remove-Item $installed -Force -ErrorAction SilentlyContinue
-            Write-Host 'Installing with the runtime served over HTTP...'
-            $first = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
+            Write-Host 'Installing with the runtime served over HTTP and nothing beside the installer...'
+            $first = Start-Process -FilePath $solo -ArgumentList '/S' -Wait -PassThru
             Write-Host "installer exit code: $($first.ExitCode)"
             if ($first.ExitCode -ne 0) { throw "the installer exited with $($first.ExitCode)" }
             if (-not (Test-Path $installed)) { throw 'the installer did not place guest.tar.gz' }
@@ -227,9 +232,10 @@ jobs:
             Write-Host "guest.tar.gz: $gotBytes bytes, sha256 $gotHash"
             if ($gotBytes -ne $bytes) { throw "guest.tar.gz is $gotBytes bytes, expected $bytes" }
             if ($gotHash -ne $sha) { throw 'guest.tar.gz did not match the manifest checksum' }
-            Write-Host 'The installer downloaded and verified the runtime.'
             $requestsAfterInstall = Get-RuntimeRequests
-            Write-Host "runtime requests served so far: $requestsAfterInstall"
+            Write-Host "runtime requests served during the install: $requestsAfterInstall"
+            if ($requestsAfterInstall -lt 1) { throw 'the installer never asked the server for the runtime' }
+            Write-Host 'The installer downloaded and verified the runtime.'
 
             Write-Host 'Starting Lume to confirm first run needs no download...'
             $app = Start-Process -FilePath (Join-Path $env:LOCALAPPDATA 'Programs/lume/lume.exe') -PassThru
@@ -248,11 +254,13 @@ jobs:
             if ($stray) { throw "Lume wrote a downloaded runtime on first run: $($stray.FullName -join ', ')" }
             Write-Host 'First run made no runtime download request.'
 
+            # Lume removes guest.tar.gz once it has imported the guest, so a missing file
+            # here is the expected state, not a failure.
             Stop-Process -Id $server.Id -Force
             Start-Sleep -Seconds 2
-            Remove-Item $installed -Force
+            Remove-Item $installed -Force -ErrorAction SilentlyContinue
             Write-Host 'Installing with the server down; this must fail and leave nothing behind...'
-            $second = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
+            $second = Start-Process -FilePath $solo -ArgumentList '/S' -Wait -PassThru
             Write-Host "installer exit code with the server down: $($second.ExitCode)"
             if ($second.ExitCode -eq 0) { throw 'the installer reported success without the runtime' }
             if (Test-Path $installed) { throw 'the installer left guest.tar.gz after a failed download' }
@@ -261,6 +269,7 @@ jobs:
           } finally {
             if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
             Remove-Item (Join-Path $env:GITHUB_WORKSPACE 'dist/smoke') -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item $alone -Recurse -Force -ErrorAction SilentlyContinue
           }
 
       - name: List what the build produced

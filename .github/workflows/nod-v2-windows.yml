@@ -223,6 +223,12 @@ jobs:
           }
           Get-Item 'dist/windows/lume-Setup-x64.exe' | Select-Object Name,Length
 
+      - name: Assert the Windows admission policy in the source and the installer manifest
+        shell: pwsh
+        run: |
+          node desktop/scripts/check-installer-admission.mjs
+          if ($LASTEXITCODE -ne 0) { throw "the admission check failed with $LASTEXITCODE" }
+
       - name: Write checksums
         shell: pwsh
         run: |

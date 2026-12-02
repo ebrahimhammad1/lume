@@ -32,14 +32,14 @@ on:
         required: false
         default: ''
       installer_run_id:
-        description: Reuse the installer artifact from this run id and only run the functional check (empty builds everything)
+        description: Skip the build and test the installer currently in the draft release (empty builds everything)
         required: false
         default: ''
 
 permissions:
   contents: write
-  # The functional job downloads the installer artifact from another run when
-  # installer_run_id is set, which needs actions: read on the job token.
+  # The Windows jobs read the installer back from the draft release, which needs contents:
+  # write (above). actions: read stays for the runtime images artifact handoff.
   actions: read
 
 concurrency:
@@ -241,16 +241,34 @@ jobs:
           $lines | Set-Content -Encoding ascii dist/windows/SHA256SUMS
           Get-Content dist/windows/SHA256SUMS
 
-      - name: Upload the installer as a workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: nod-v2-windows-installer
-          path: |
-            dist/windows/lume-Setup-x64.exe
-            dist/windows/lume-Runtime-win32-x64.tar.gz
-            dist/windows/SHA256SUMS
-          if-no-files-found: error
-          retention-days: 14
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          $assets = @(
+            'dist/windows/lume-Setup-x64.exe',
+            'dist/windows/lume-Runtime-win32-x64.tar.gz',
+            'dist/windows/SHA256SUMS'
+          )
+          $notes = if (Test-Path 'docs/release-notes-v2.md') { 'docs/release-notes-v2.md' } else { $null }
+          gh release view $env:VERSION --repo $env:GITHUB_REPOSITORY 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $env:VERSION exists; uploading assets with --clobber"
+            gh release upload $env:VERSION @assets --clobber --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with $LASTEXITCODE" }
+            if ($notes) { gh release edit $env:VERSION --notes-file $notes --repo $env:GITHUB_REPOSITORY }
+          } else {
+            $args = @('release', 'create', $env:VERSION, '--repo', $env:GITHUB_REPOSITORY, '--title', "Lume v2 for Windows ($env:VERSION)", '--prerelease')
+            if ($env:DRAFT -eq 'true') { $args += '--draft' }
+            if ($notes) { $args += @('--notes-file', $notes) } else { $args += @('--generate-notes') }
+            $args += $assets
+            & gh @args
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed with $LASTEXITCODE" }
+          }
+          gh release view $env:VERSION --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,assets
 
       - name: Check the installer downloads the runtime
         shell: pwsh
@@ -391,35 +409,6 @@ jobs:
             Remove-Item $alone -Recurse -Force -ErrorAction SilentlyContinue
           }
 
-      - name: Publish the release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ inputs.version }}
-          DRAFT: ${{ inputs.draft }}
-        run: |
-          $assets = @(
-            'dist/windows/lume-Setup-x64.exe',
-            'dist/windows/lume-Runtime-win32-x64.tar.gz',
-            'dist/windows/SHA256SUMS'
-          )
-          $notes = if (Test-Path 'docs/release-notes-v2.md') { 'docs/release-notes-v2.md' } else { $null }
-          gh release view $env:VERSION --repo $env:GITHUB_REPOSITORY 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host "Release $env:VERSION exists; uploading assets with --clobber"
-            gh release upload $env:VERSION @assets --clobber --repo $env:GITHUB_REPOSITORY
-            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with $LASTEXITCODE" }
-            if ($notes) { gh release edit $env:VERSION --notes-file $notes --repo $env:GITHUB_REPOSITORY }
-          } else {
-            $args = @('release', 'create', $env:VERSION, '--repo', $env:GITHUB_REPOSITORY, '--title', "Lume v2 for Windows ($env:VERSION)", '--prerelease')
-            if ($env:DRAFT -eq 'true') { $args += '--draft' }
-            if ($notes) { $args += @('--notes-file', $notes) } else { $args += @('--generate-notes') }
-            $args += $assets
-            & gh @args
-            if ($LASTEXITCODE -ne 0) { throw "gh release create failed with $LASTEXITCODE" }
-          }
-          gh release view $env:VERSION --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,assets
-
   admission:
     # The functional job runs on windows-latest, which is Server 2025 (build 26100), so an OS
     # gate passes there by construction. This job installs and starts the same installer on
@@ -437,14 +426,23 @@ jobs:
           Write-Host "Windows build: $build"
           if ($build -ge 22000) { throw "this runner is not a Windows 10-era kernel (build $build)" }
 
-      - name: Download the built installer
-        uses: actions/download-artifact@v4
-        with:
-          name: nod-v2-windows-installer
-          path: dist/windows
-          run-id: ${{ inputs.installer_run_id || github.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ebrahimhammad1/lume
+      - name: Download the installer and runtime from the draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/windows | Out-Null
+          gh release download $env:VERSION --repo $env:GITHUB_REPOSITORY --pattern 'lume-*' --dir dist/windows --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release download failed with $LASTEXITCODE" }
+          gh release download $env:VERSION --repo $env:GITHUB_REPOSITORY --pattern 'SHA256SUMS' --dir dist/windows --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release download failed with $LASTEXITCODE" }
+          Get-ChildItem dist/windows | Select-Object Name,Length | Format-Table -AutoSize | Out-String | Write-Host
+          $expected = ((Get-Content 'dist/windows/SHA256SUMS' | Where-Object { $_ -match 'lume-Setup-x64\.exe$' }) -split '\s+')[0]
+          if (-not $expected) { throw 'SHA256SUMS has no line for lume-Setup-x64.exe' }
+          $actual = (Get-FileHash 'dist/windows/lume-Setup-x64.exe' -Algorithm SHA256).Hash.ToLower()
+          if ($expected -ne $actual) { throw "the installer is $actual, SHA256SUMS says $expected" }
+          Write-Host "installer sha256 $actual matches SHA256SUMS"
 
       - name: Install silently and start the app
         shell: pwsh
@@ -499,15 +497,23 @@ jobs:
           pnpm install --frozen-lockfile --dir desktop --reporter=append-only
           if ($LASTEXITCODE -ne 0) { throw "desktop install failed with $LASTEXITCODE" }
 
-      - name: Download the built installer
-        uses: actions/download-artifact@v4
-        with:
-          name: nod-v2-windows-installer
-          path: dist/windows
-          # Empty means this run's own artifact; a run id reuses an earlier build.
-          run-id: ${{ inputs.installer_run_id || github.run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          repository: ebrahimhammad1/lume
+      - name: Download the installer and runtime from the draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/windows | Out-Null
+          gh release download $env:VERSION --repo $env:GITHUB_REPOSITORY --pattern 'lume-*' --dir dist/windows --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release download failed with $LASTEXITCODE" }
+          gh release download $env:VERSION --repo $env:GITHUB_REPOSITORY --pattern 'SHA256SUMS' --dir dist/windows --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release download failed with $LASTEXITCODE" }
+          Get-ChildItem dist/windows | Select-Object Name,Length | Format-Table -AutoSize | Out-String | Write-Host
+          $expected = ((Get-Content 'dist/windows/SHA256SUMS' | Where-Object { $_ -match 'lume-Setup-x64\.exe$' }) -split '\s+')[0]
+          if (-not $expected) { throw 'SHA256SUMS has no line for lume-Setup-x64.exe' }
+          $actual = (Get-FileHash 'dist/windows/lume-Setup-x64.exe' -Algorithm SHA256).Hash.ToLower()
+          if ($expected -ne $actual) { throw "the installer is $actual, SHA256SUMS says $expected" }
+          Write-Host "installer sha256 $actual matches SHA256SUMS"
 
       - name: Record what this runner can do
         shell: pwsh
@@ -627,6 +633,8 @@ jobs:
 
       - name: Upload the functional diagnostics
         if: always()
+        # Diagnostics are a convenience: a full artifact quota must not decide this job.
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: nod-v2-windows-functional-logs

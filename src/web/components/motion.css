@@ -163,12 +163,14 @@
   }
 }
 .ob-glyph-bounce > circle,
+.ob-glyph-bounce > rect,
 .ob-glyph-bounce > .ob-glyph-orbit {
   transform-box: view-box;
   transform-origin: center;
 }
 
-.ob-glyph-bounce > circle {
+.ob-glyph-bounce > circle,
+.ob-glyph-bounce > rect {
   animation: ob-bounce-ring 1.5s 0.25s var(--ease-enter) infinite;
 }
 

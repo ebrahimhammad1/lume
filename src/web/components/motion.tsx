@@ -50,13 +50,16 @@ export function NodGlyph({
       fill="var(--brand-pink)"
     />
   );
-  const dot = reaction ? (
-    <g key={reaction.count} className="ob-glyph-react" data-reaction={reaction.kind}>
-      {circle}
-    </g>
-  ) : (
-    circle
-  );
+  // The Lume mark has no dot. The accent dot survives only where it is the motion
+  // (thinking, bouncing, download progress), never as part of the resting mark.
+  const dot =
+    mode === 'still' && !orbiting && !reaction ? null : reaction ? (
+      <g key={reaction.count} className="ob-glyph-react" data-reaction={reaction.kind}>
+        {circle}
+      </g>
+    ) : (
+      circle
+    );
   return (
     <svg
       className={cn(
@@ -86,7 +89,8 @@ export function NodGlyph({
           )}
         </>
       )}
-      <circle cx="16" cy="16" r="10" stroke="currentColor" strokeWidth="4" />
+      <rect x="10.5" y="7.875" width="4.125" height="16.25" rx="2.0625" fill="currentColor" />
+      <rect x="10.5" y="20" width="11.625" height="4.125" rx="2.0625" fill="currentColor" />
       <g
         className="ob-glyph-orbit"
         data-phase={phase}

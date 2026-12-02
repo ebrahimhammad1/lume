@@ -25,14 +25,12 @@ const source = await readFile(join(root, 'desktop/scripts/windows-installer.nsi'
 const onInit = source.slice(source.indexOf('Function .onInit'));
 const warning = onInit.slice(onInit.indexOf('!else'));
 const normal = warning.slice(0, warning.indexOf('!endif'));
-if (
-  normal.includes('${If} $0 < 19041') &&
-  normal.indexOf('$0 < 19041') < normal.indexOf('$0 < 22000')
-)
-  pass('the source admits Windows 10 2004 and warns below 22000');
-else fail('the source no longer admits Windows 10 2004 before warning');
-if (normal.includes('/SD IDCANCEL IDOK windows10_continue')) pass('the warning defaults to cancel');
-else fail('the Windows 10 warning no longer defaults to cancel');
+if (normal.includes('${If} $0 < 19041') && !normal.includes('22000'))
+  pass('the source admits Windows 10 2004 and refuses only below it');
+else fail('the source no longer admits Windows 10 2004 without a prompt');
+if ((normal.match(/MessageBox/g) ?? []).length === 1 && !normal.includes('MB_OKCANCEL'))
+  pass('the admit path shows no dialog and only the floor is refused');
+else fail('the admit path asks the user something or warns on Windows 10');
 if (source.includes(GONE)) fail('the source refuses Windows 11 below the floor again');
 else pass('the Windows 11-only refusal is gone from the source');
 

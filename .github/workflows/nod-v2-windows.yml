@@ -420,6 +420,52 @@ jobs:
           }
           gh release view $env:VERSION --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,assets
 
+  admission:
+    # The functional job runs on windows-latest, which is Server 2025 (build 26100), so an OS
+    # gate passes there by construction. This job installs and starts the same installer on
+    # Server 2022 (build 20348), a Windows 10-era kernel below the old 22000 refusal.
+    name: Install and start on a Windows 10-era kernel
+    needs: build
+    if: ${{ always() && !cancelled() && github.repository == 'ebrahimhammad1/lume' }}
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Record the runner's build number
+        shell: pwsh
+        run: |
+          $build = [Environment]::OSVersion.Version.Build
+          Write-Host "Windows build: $build"
+          if ($build -ge 22000) { throw "this runner is not a Windows 10-era kernel (build $build)" }
+
+      - name: Download the built installer
+        uses: actions/download-artifact@v4
+        with:
+          name: nod-v2-windows-installer
+          path: dist/windows
+          run-id: ${{ inputs.installer_run_id || github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ebrahimhammad1/lume
+
+      - name: Install silently and start the app
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:GITHUB_WORKSPACE 'dist/windows/lume-Setup-x64.exe'
+          if (-not (Test-Path $setup)) { throw 'the installer artifact is missing' }
+          Write-Host "installing $setup silently; the runtime archive sits beside it"
+          $install = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
+          Write-Host "installer exit code: $($install.ExitCode)"
+          if ($install.ExitCode -ne 0) {
+            throw "the installer refused this Windows version (exit $($install.ExitCode))"
+          }
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs/lume/lume.exe'
+          if (-not (Test-Path $exe)) { throw 'lume.exe was not installed' }
+          Write-Host "installed: $((Get-Item $exe).Length) bytes at $exe"
+          $app = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 90
+          if ($app.HasExited) { throw "Lume exited on this kernel with code $($app.ExitCode)" }
+          Write-Host 'Lume stayed running for 90s on this kernel.'
+          Get-Process lume -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
   functional:
     name: Functional check on Windows
     needs: build

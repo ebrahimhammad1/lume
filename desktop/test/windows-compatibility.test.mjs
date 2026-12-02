@@ -33,7 +33,7 @@ test('installer preserves architecture and build floors and defaults to cancel',
   assert.ok(script.includes('/SD IDCANCEL IDOK experimental_continue'));
   assert.ok(script.includes('WSL 2 is still required'));
 });
-test('normal builds admit Windows 10 2004 with a warning and keep the upstream floor below it', async () => {
+test('normal builds admit Windows 10 2004 with no prompt and refuse below it', async () => {
   const script = await readFile(
     new URL('../scripts/windows-installer.nsi', import.meta.url),
     'utf8',
@@ -44,14 +44,10 @@ test('normal builds admit Windows 10 2004 with a warning and keep the upstream f
   const normal = script.slice(start, script.indexOf('!endif', start));
   assert.ok(normal.includes('${If} $0 < 19041'));
   assert.ok(normal.includes('Lume needs Windows 10 version 2004 (build 19041) or later.'));
-  assert.ok(
-    normal.includes(
-      'Windows 10 detected. Runtime compatibility has not been verified on this version of Windows. WSL 2 is still required.',
-    ),
-  );
-  assert.ok(normal.includes('/SD IDCANCEL IDOK windows10_continue'));
-  assert.ok(normal.indexOf('$0 < 19041') < normal.indexOf('$0 < 22000'));
-  assert.ok(normal.indexOf('$0 < 22000') < normal.indexOf('windows10_continue:'));
+  assert.equal(normal.match(/MessageBox/g).length, 1);
+  assert.ok(!normal.includes('MB_OKCANCEL'));
+  assert.ok(!normal.includes('WSL 2 is still required'));
+  assert.ok(!normal.includes('22000'));
 });
 
 test('build propagates opt-in and packaged app blocks upstream automatic updates', async () => {

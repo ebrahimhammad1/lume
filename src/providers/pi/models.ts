@@ -552,13 +552,17 @@ export function createPiModelBackend(options: { fetch?: typeof fetch } = {}): Mo
         }
         const codes = callback.searchParams.getAll('code');
         const issued = callback.searchParams.getAll('client_id');
+        // A normal authorization-code redirect carries no client id, so one is optional:
+        // with none, the id we sent in the authorize request is the one to use.
         const clientId = saved
           ? issued.length === 0 || (issued.length === 1 && issued[0] === saved.clientId)
             ? saved.clientId
             : undefined
-          : issued.length === 1 && issued[0] && issued[0] !== registration
-            ? issued[0]
-            : undefined;
+          : issued.length === 0
+            ? registration
+            : issued.length === 1 && issued[0]
+              ? issued[0]
+              : undefined;
         if (codes.length !== 1 || !codes[0] || !clientId)
           throw refused('This sign-in callback is invalid.', 'invalid_callback');
         claimed = true;

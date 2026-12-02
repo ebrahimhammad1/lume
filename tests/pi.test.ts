@@ -4192,8 +4192,6 @@ test('ChatGPT sign-in validates callbacks, exchanges PKCE once, verifies the acc
     `${callback}&code=second`,
     `${callback}&error=denied`,
     `${callback}&client_id=second`,
-    callback.href.replace('&client_id=fixture-client', ''),
-    callback.href.replace('fixture-client', 'dynamic_agent_client'),
     callback.href.replace(signIn.state, 'foreign'),
     callback.href.replace('127.0.0.1', 'localhost'),
     callback.href.replace('/auth/callback', '/wrong'),
@@ -4202,7 +4200,7 @@ test('ChatGPT sign-in validates callbacks, exchanges PKCE once, verifies the acc
     assert.throws(() => signIn.complete(new URL(invalid)), ModelAuthError);
   // The panel names the reason, and the message never carries the code or the client.
   assert.throws(
-    () => signIn.complete(new URL(callback.href.replace('&client_id=fixture-client', ''))),
+    () => signIn.complete(new URL(`${callback}&client_id=second`)),
     (error: Error) => {
       assert.ok(error instanceof ModelAuthError);
       assert.match(error.message, /\(invalid_callback\)/);
@@ -4389,6 +4387,26 @@ test('ChatGPT sign-in validates callbacks, exchanges PKCE once, verifies the acc
   interrupted.abort();
   await assert.rejects(active.result, /canceled/);
   assert.ok(servers.every((server) => !server.listening));
+
+  // A first sign-in callback with only code and state is accepted, and the client id we
+  // sent in the authorize request is the one the token request uses.
+  holdExchange = false;
+  tokenStatus = 200;
+  identity = {};
+  scope = 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct';
+  const plain = await start();
+  const plainCallback = new URL(new URL(plain.url).searchParams.get('redirect_uri')!);
+  plainCallback.search = new URLSearchParams({
+    state: plain.state,
+    code: 'plain-code',
+  }).toString();
+  plain.complete(plainCallback);
+  const plainCredential = await plain.result;
+  assert.equal(plainCredential.type, 'oauth');
+  if (plainCredential.type !== 'oauth') throw new Error('Expected OAuth.');
+  assert.equal(plainCredential.clientId, 'dynamic_agent_client');
+  assert.equal(grants.at(-1)!.get('client_id'), 'dynamic_agent_client');
+  assert.equal(grants.at(-1)!.get('code'), 'plain-code');
 });
 
 test('Pi ChatGPT refresh distinguishes rejected credentials from transient service failures', async (t) => {

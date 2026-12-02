@@ -184,6 +184,7 @@ Function EnsureGuest
     Pop $R6
     Pop $R7
     StrCmp $R6 "0" guest_prepared
+    DetailPrint "No private computer to reuse: $R7"
     nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\guest-reuse.ps1" -Sha256 "${RUNTIME_SHA256}" -Bytes "${RUNTIME_BYTES}" -ProfileRoot "$APPDATA\${NOD_APP_DATA}\profiles\local" -Destination "$R3"'
     Pop $R6
     Pop $R7

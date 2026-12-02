@@ -385,3 +385,25 @@ test('the release manifest the build writes is the one the app reads', async () 
   assert.ok(workflow.includes('NOD_DESKTOP_UPDATE_MANIFEST_URL: ${{ inputs.feed_url }}'));
   assert.ok(workflow.includes('NOD_DESKTOP_VERSION: 2.0.${{ github.run_number }}'));
 });
+
+test('a reinstall keeps the verified runtime and says why it downloads', async () => {
+  const app = await readFile(new URL('../runtime/windows.mjs', import.meta.url), 'utf8');
+  const reuser = await readFile(new URL('../scripts/guest-reuse.ps1', import.meta.url), 'utf8');
+  const script = await readFile(
+    new URL('../scripts/windows-installer.nsi', import.meta.url),
+    'utf8',
+  );
+  // The archive stays in the profile after setup; only another runtime's archive goes.
+  assert.ok(app.includes('const kept = join(controlRoot, archiveName)'));
+  assert.ok(!/await rm\(archive, \{ force: true \}\);\n  \}\n  progress.step = 'start'/.test(app));
+  // A registered computer that is not listed is started before it is removed.
+  assert.ok(app.indexOf("'/bin/true'") > 0);
+  assert.ok(app.indexOf("'/bin/true'") < app.indexOf("host(['--unregister', distribution]"));
+  assert.ok(reuser.includes("'/bin/true'"));
+  // Reasons are logged by the app and by the installer script.
+  assert.ok(app.includes('runtime-check.log'));
+  assert.ok(reuser.includes('installer-check.log'));
+  assert.ok(script.includes('No private computer to reuse'));
+  // The reason helper must not write to the pipeline, or Test-Prepared would always be true.
+  assert.ok(reuser.includes('[Console]::Out.WriteLine($text)'));
+});

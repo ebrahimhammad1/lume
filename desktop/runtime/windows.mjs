@@ -3,6 +3,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import {
   access,
+  appendFile,
+  copyFile,
   lstat,
   mkdir,
   readdir,
@@ -398,7 +400,37 @@ async function prepareWindows(options, onComputerStart, progress) {
   progress.step = 'wsl';
   const { ready, registered } = await distributions(wsl, hostEnvironment, signal);
   let existing = ready.includes(distribution);
+  const note = async (line) =>
+    appendFile(join(controlRoot, 'runtime-check.log'), `${new Date().toISOString()} ${line}\n`).catch(
+      () => {},
+    );
+  await note(
+    `computer ${distribution}: listed=${existing} registered=${registered.includes(distribution)} state=${saved ? `guest ${saved.guest === manifest.guest.sha256 ? 'matches' : 'differs'}${saved.initializing ? ', initializing' : ''}` : 'missing'}`,
+  );
+  if (
+    !existing &&
+    registered.includes(distribution) &&
+    saved &&
+    !saved.initializing &&
+    saved.distribution === distribution
+  ) {
+    // Registered but not listed as ready: start it before deciding it is lost, because
+    // removing it forces the whole runtime to be downloaded and imported again.
+    existing = await runWsl(
+      wsl,
+      ['--distribution', distribution, '--user', 'root', '--exec', '/bin/true'],
+      { env: hostEnvironment, signal, timeout: 120_000 },
+      'guest',
+    ).then(
+      () => true,
+      () => false,
+    );
+    await note(`computer ${distribution}: start attempt ${existing ? 'worked' : 'failed'}`);
+  }
   if (registered.includes(distribution) && (!existing || !saved || saved.initializing)) {
+    await note(
+      `computer ${distribution}: removing it (${!existing ? 'it did not start' : !saved ? 'no state file' : 'setup was interrupted'})`,
+    );
     await host(['--unregister', distribution], { timeout: 300_000 });
     existing = false;
   }
@@ -434,6 +466,11 @@ async function prepareWindows(options, onComputerStart, progress) {
   onComputerStart();
   if (!existing || saved.guest !== manifest.guest.sha256) {
     status({ phase: 'installing', message: 'Installing your private computer…' });
+    await note(
+      !existing
+        ? `installing: no usable computer (${saved ? 'state file found' : 'no state file'})`
+        : 'installing: computer was prepared from a different runtime',
+    );
     const placed = join(assets, manifest.guest.file);
     const present = await stat(placed).then(
       async (file) =>
@@ -442,6 +479,11 @@ async function prepareWindows(options, onComputerStart, progress) {
       () => false,
     );
     if (!present) await rm(placed, { force: true });
+    await note(
+      present
+        ? 'archive: using the verified file placed by the installer'
+        : 'archive: none placed by the installer, it will be downloaded or resumed',
+    );
     const archiveName = `guest-${manifest.guest.sha256.slice(0, 12)}.tar.gz`;
     for (const name of await readdir(controlRoot))
       if (/^guest-[a-f0-9]{12}\.tar\.gz$/.test(name) && name !== archiveName)
@@ -485,6 +527,7 @@ async function prepareWindows(options, onComputerStart, progress) {
           );
         const message = 'Downloading your private computer…';
         progress.step = 'download';
+        await note('downloading the runtime');
         status({ phase: 'downloading', message, progress: 0 });
         await download(
           { ...manifest.guest, url: await options.resolveDownloadUrl(manifest, signal) },
@@ -541,7 +584,15 @@ async function prepareWindows(options, onComputerStart, progress) {
     } finally {
       await rm(image, { force: true });
     }
-    await rm(archive, { force: true });
+    // Keep the verified archive in the profile so a reinstall or a repair never needs the
+    // download again. Only an archive for another runtime is removed (above).
+    const kept = join(controlRoot, archiveName);
+    if (archive !== kept) {
+      await copyFile(archive, kept)
+        .then(() => rm(archive, { force: true }))
+        .catch(() => rm(kept, { force: true }));
+    }
+    await note(`archive: kept ${archiveName}`);
   }
   progress.step = 'start';
   status({ phase: 'starting', message: 'Starting your private computer…' });

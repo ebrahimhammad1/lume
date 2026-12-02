@@ -19,6 +19,19 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Every decision is written down, so a download that should not have happened can be
+# explained afterwards. The file sits in the profile when there is one, else in TEMP.
+$logPath = Join-Path $env:TEMP 'lume-runtime-check.log'
+if ($ProfileRoot -and (Test-Path -LiteralPath (Join-Path $ProfileRoot 'desktop-runtime') -PathType Container)) {
+  $logPath = Join-Path $ProfileRoot 'desktop-runtime\installer-check.log'
+}
+function Write-Reason([string]$text) {
+  try {
+    Add-Content -LiteralPath $logPath -Value ("{0} {1}" -f (Get-Date).ToString('s'), $text)
+  } catch {}
+  [Console]::Out.WriteLine($text)
+}
+
 # The installer runs this script from its own process, where the module that provides
 # Get-FileHash is not always available, so the hash comes straight from .NET.
 function Get-Sha256([string]$path) {
@@ -56,23 +69,39 @@ function Get-StateFile([string]$root) {
 }
 
 function Test-Prepared([string]$statePath) {
-  if (-not $statePath) { return $false }
+  if (-not $statePath) { Write-Reason 'no state file found'; return $false }
   try {
     $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
   } catch {
-    return $false
+    Write-Reason 'state file unreadable'; return $false
   }
-  if ($null -eq $state) { return $false }
-  if ($state.version -ne 1) { return $false }
-  if (-not $state.distribution) { return $false }
-  if ("$($state.password)" -notmatch '^[a-f0-9]{64}$') { return $false }
-  if ($state.initializing) { return $false }
-  if ("$($state.guest)" -ne $Sha256.ToLowerInvariant()) { return $false }
+  if ($null -eq $state) { Write-Reason 'state file empty'; return $false }
+  if ($state.version -ne 1) { Write-Reason 'state version differs'; return $false }
+  if (-not $state.distribution) { Write-Reason 'state has no computer name'; return $false }
+  if ("$($state.password)" -notmatch '^[a-f0-9]{64}$') { Write-Reason 'state has no password'; return $false }
+  if ($state.initializing) { Write-Reason 'setup was interrupted (initializing)'; return $false }
+  if ("$($state.guest)" -ne $Sha256.ToLowerInvariant()) { Write-Reason ('state names another runtime: ' + "$($state.guest)"); return $false }
   $wsl = Join-Path $env:SYSTEMROOT 'System32\wsl.exe'
-  if (-not (Test-Path -LiteralPath $wsl -PathType Leaf)) { return $false }
+  if (-not (Test-Path -LiteralPath $wsl -PathType Leaf)) { Write-Reason 'wsl.exe missing'; return $false }
+  $name = "$($state.distribution)"
   $listed = ((& $wsl --list --quiet 2>$null | Out-String) -replace "`0", '')
   foreach ($line in ($listed -split "`r?`n")) {
-    if ($line.Trim() -eq "$($state.distribution)") { return $true }
+    if ($line.Trim() -eq $name) { Write-Reason "computer $name is listed"; return $true }
+  }
+  # Registered but not listed as ready: try to start it before giving up on it.
+  $all = ((& $wsl --list --all --quiet 2>$null | Out-String) -replace "`0", '')
+  $registered = $false
+  foreach ($line in ($all -split "`r?`n")) {
+    if ($line.Trim() -eq $name) { $registered = $true }
+  }
+  if (-not $registered) { Write-Reason "computer $name is not registered"; return $false }
+  try {
+    $process = Start-Process -FilePath $wsl -ArgumentList @('--distribution', $name, '--user', 'root', '--exec', '/bin/true') -WindowStyle Hidden -PassThru
+    if (-not $process.WaitForExit(120000)) { try { $process.Kill() } catch {}; Write-Reason "computer $name did not start in time"; return $false }
+    if ($process.ExitCode -eq 0) { Write-Reason "computer $name started"; return $true }
+    Write-Reason "computer $name failed to start (exit $($process.ExitCode))"
+  } catch {
+    Write-Reason "computer $name could not be started"
   }
   return $false
 }
@@ -94,13 +123,17 @@ if ($ProfileRoot) { $searchRoot = Join-Path $ProfileRoot 'desktop-runtime' }
 if ($searchRoot -and (Test-Path -LiteralPath $searchRoot -PathType Container)) {
   $archives = Get-ChildItem -LiteralPath $searchRoot -Filter 'guest-*.tar.gz' -File -ErrorAction SilentlyContinue
   foreach ($archive in $archives) {
-    if (-not (Test-Archive $archive.FullName)) { continue }
+    if (-not (Test-Archive $archive.FullName)) { Write-Reason ("archive does not match: " + $archive.Name); continue }
     if ($Destination) {
       Copy-Item -LiteralPath $archive.FullName -Destination $Destination -Force
     } else {
       Write-Output $archive.FullName
     }
+    Write-Reason ("reusing archive " + $archive.Name)
     exit 0
   }
+  if (-not $archives) { Write-Reason 'no kept archive in the profile' }
+} else {
+  Write-Reason 'no desktop-runtime folder in the profile'
 }
 exit 1

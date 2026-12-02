@@ -316,6 +316,10 @@ export function createAgentRuntime(dependencies: {
     let streamSubmitted = false;
     let speakNext = !context.taskContext;
     let replyOwed = false;
+    // True once send_message has delivered the reply and no other tool has run since. The
+    // plain text a model writes after that ("No further action needed.") is not part of the
+    // conversation, so it is dropped instead of becoming a second bubble.
+    let closingSent = false;
     let answered = false;
     let lastNote = '';
     let reported = false;
@@ -396,7 +400,7 @@ export function createAgentRuntime(dependencies: {
     };
 
     const flushText = () => {
-      if (bufferedText && !stopped && speaks) {
+      if (bufferedText && !stopped && speaks && !closingSent) {
         if ((speakNext || replyOwed) && (taskStart?.revision !== requestRevision || replyOwed))
           context.delta(bufferedText, (streamId ??= randomUUID()));
         streamedText += bufferedText;
@@ -591,6 +595,7 @@ export function createAgentRuntime(dependencies: {
           assertActive();
           await untilAborted(pendingReplies, signal);
           assertActive();
+          closingSent = false;
           await context.emit('tool_start', label, event({ command }));
           assertActive();
           const output = await untilAborted(execute(), signal);
@@ -603,6 +608,17 @@ export function createAgentRuntime(dependencies: {
             const delivery = output as ReplyDelivery;
             if (delivery.delivered && revision === requestRevision) finalDelivered = true;
           }
+          if (
+            name === 'send_message' &&
+            !context.taskContext &&
+            !context.background &&
+            (output as ReplyDelivery | null)?.delivered &&
+            revision === requestRevision &&
+            !['update', 'handoff'].includes(
+              String((params as { intent?: unknown } | null)?.intent ?? ''),
+            )
+          )
+            closingSent = true;
           if (
             name === 'send_message' ||
             name === 'create_audio' ||
@@ -1212,6 +1228,7 @@ export function createAgentRuntime(dependencies: {
             if (incoming.length) {
               requestRevision++;
               finalDelivered = false;
+              closingSent = false;
               context.memoryBrief = undefined;
               checkInSpent = checkInPlan = checkInStrikes = 0;
               replyOwed = true;
@@ -1291,7 +1308,7 @@ export function createAgentRuntime(dependencies: {
             if (event.status === 'incomplete')
               modelIncomplete = event.contextExhausted ? 'context' : 'output';
             flushText();
-            const text = streamSubmitted || stopped ? '' : streamedText.trim();
+            const text = streamSubmitted || stopped || closingSent ? '' : streamedText.trim();
             if (
               text &&
               !modelError &&
@@ -1344,7 +1361,7 @@ export function createAgentRuntime(dependencies: {
               )
             )
               streamSubmitted = true;
-            else queueStreamReply(event.text, streamId ?? randomUUID());
+            else if (!closingSent) queueStreamReply(event.text, streamId ?? randomUUID());
           }
         },
       });
@@ -1372,7 +1389,10 @@ export function createAgentRuntime(dependencies: {
             ...(retrievalFirst
               ? // The prompt sends no task data; the task tool lists open work on demand.
                 { retrievalFirst: true, memoryBrief: undefined, tasks: [] }
-              : { tasks: [], memoryBrief: context.memoryBrief && compactMemory(context.memoryBrief) }),
+              : {
+                  tasks: [],
+                  memoryBrief: context.memoryBrief && compactMemory(context.memoryBrief),
+                }),
           }
         : retrievalFirst
           ? {

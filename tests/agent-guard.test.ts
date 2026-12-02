@@ -387,6 +387,32 @@ test('partial delivery continues across app reads in chat and browser reads in s
   }
 });
 
+test('plain text after a delivered chat reply never becomes a second message', async () => {
+  const delivered: string[] = [];
+  const streamed: string[] = [];
+  const reply = 'Hi! How can I help you today?';
+  const { result } = await fixture(
+    async (tools, emit) => {
+      await call(tools, 'send_message', { text: reply });
+      emit({ type: 'message_start' });
+      emit({ type: 'text_delta', text: 'No further action needed.' });
+      emit({ type: 'message_end', status: 'succeeded' });
+      emit({ type: 'final', text: 'No further action needed.' });
+    },
+    {
+      reply: async (text) => {
+        delivered.push(text);
+      },
+      delta: (text: string) => {
+        if (text) streamed.push(text);
+      },
+    },
+  );
+  assert.deepEqual(delivered, [reply]);
+  assert.deepEqual(streamed, []);
+  assert.equal(result.status, 'succeeded');
+});
+
 test('native visual replies need no filler and deduplicate only identical content', async () => {
   const visual: Presentation = {
     version: 1,
@@ -1652,7 +1678,10 @@ test('skill calls tolerate empty filler fields the flattened schema invites', as
       await call({ action: 'list', ...filler });
       await call({ action: 'read', ...filler, name: 'schedules-and-watches' });
       assert.equal(managed.length, 0);
-      await assert.rejects(call({ action: 'list', ...filler, body: 'real content' }), /Invalid skills input/);
+      await assert.rejects(
+        call({ action: 'list', ...filler, body: 'real content' }),
+        /Invalid skills input/,
+      );
       await assert.rejects(call({ action: 'save', ...filler }), /Invalid skills input/);
       assert.equal(managed.length, 0);
     },

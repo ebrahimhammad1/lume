@@ -658,7 +658,10 @@ async function verifyDelivery(tag, version) {
       const feed = update.feedUrl && (await get(update.feedUrl));
       if (
         feed &&
-        (!feed.ok || ![`nod ${version}`, `Nod ${version}`, `lume ${version}`, `Lume ${version}`].includes((await feed.json()).name))
+        (!feed.ok ||
+          ![`nod ${version}`, `Nod ${version}`, `lume ${version}`, `Lume ${version}`].includes(
+            (await feed.json()).name,
+          ))
       )
         throw new Error('its update feed is unavailable');
     }
@@ -1048,8 +1051,8 @@ async function draftAll({ stageOnly = false } = {}) {
   const files = [
     ...appFiles.values(),
     ...linuxFiles,
-    ...['lume-Setup-x64.exe', 'lume-Runtime-win32-x64.tar.gz', 'release-win32-x64.json'].map((name) =>
-      join(windows, name),
+    ...['lume-Setup-x64.exe', 'lume-Runtime-win32-x64.tar.gz', 'release-win32-x64.json'].map(
+      (name) => join(windows, name),
     ),
     sum,
     windowsManifest,
@@ -1070,7 +1073,7 @@ async function draftAll({ stageOnly = false } = {}) {
     `https://github.com/${releaseRepository}/releases/download/${tag}/${file}`;
   if (verifiedFiles.length > 30)
     throw new Error('A desktop release must keep at most 30 assets for installed app updates.');
-  const details = `### Downloads\n\n- [Mac Intel](${download('nod-x64.dmg')})\n- [Mac ARM](${download('nod-arm64.dmg')})\n- [Windows](${download('lume-Setup-x64.exe')})\n- [Linux x64 Flatpak (preview)](https://nod.n8n.io/docs/get-started/install-desktop/#linux)\n\nMac requires macOS 14 or later. Windows requires Windows 11 with WSL 2. Linux needs Flatpak and a desktop secret store. A local Linux assistant also needs KVM. To install, follow the [install guide](https://nod.n8n.io/docs/get-started/install-desktop/). Mac and Windows apps update themselves and download their runtime on first launch. Linux includes the runtime; install the next bundle to update. Join all nod-linux-x64.flatpak.partNN files before installation, then check SHA256SUMS-linux-x64.\n\nMac builds use ${signingMode === 'self-signed' ? 'the internal signing certificate' : 'Developer ID signing and Apple notarization'}. Windows builds are signed by n8n GmbH. Linux bundle parts have checksums. Public releases include build provenance.\n\n${prepared.notes.trimEnd()}\n\n${marker}\n`;
+  const details = `### Downloads\n\n- [Mac Intel](${download('nod-x64.dmg')})\n- [Mac ARM](${download('nod-arm64.dmg')})\n- [Windows](${download('lume-Setup-x64.exe')})\n- [Linux x64 Flatpak (preview)](https://nod.n8n.io/docs/get-started/install-desktop/#linux)\n\nMac requires macOS 14 or later. Windows requires Windows 10 version 2004 (build 19041) or later with WSL 2. Linux needs Flatpak and a desktop secret store. A local Linux assistant also needs KVM. To install, follow the [install guide](https://nod.n8n.io/docs/get-started/install-desktop/). Mac and Windows apps update themselves and download their runtime on first launch. Linux includes the runtime; install the next bundle to update. Join all nod-linux-x64.flatpak.partNN files before installation, then check SHA256SUMS-linux-x64.\n\nMac builds use ${signingMode === 'self-signed' ? 'the internal signing certificate' : 'Developer ID signing and Apple notarization'}. Windows builds are signed by n8n GmbH. Linux bundle parts have checksums. Public releases include build provenance.\n\n${prepared.notes.trimEnd()}\n\n${marker}\n`;
   const notes = publicReleaseNotes(
     prepared,
     details,

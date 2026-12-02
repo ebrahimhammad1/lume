@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { packager } from '@electron/packager';
 import { assetHash } from '../runtime/assets.mjs';
 import { copyBundleSource, copyEngineDependencies } from './engine-dependencies.mjs';
+import { bundleInstinctBridge } from './instinct-bridge-bundle.mjs';
 import { buildDesktopUI } from './build-ui.mjs';
 import { copyAgentDesktop, desktopBuildOptions, hardenElectron, run } from './release-tools.mjs';
 import { signWindowsFiles, windowsCodeFiles } from './windows-signing.mjs';
@@ -51,6 +52,7 @@ await mkdir(engine, { recursive: true });
 await mkdir(output, { recursive: true });
 await copyEngineSource({ root, target: engine, platform: 'win32' });
 await copyEngineDependencies({ root, target: engine, platform: 'win32', arch: 'x64' });
+await bundleInstinctBridge({ root, engine });
 console.log('Windows engine files prepared.');
 for (const path of ['main', 'preload'])
   await copyBundleSource(join(root, 'desktop', path), join(source, path));

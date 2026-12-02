@@ -22,7 +22,7 @@ import {
   utilityProcess,
 } from 'electron';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { appendFile, mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
@@ -1394,6 +1394,27 @@ function availablePort(preferred = 0) {
   });
 }
 
+// The Telegram bridge ships inside resources/engine with its own Python, so the Instinct
+// link needs no Python installed on the machine. Values set in the environment still win.
+function instinctBridgeEnvironment() {
+  const python = join(engineRoot, 'python', 'python.exe');
+  if (
+    !app.isPackaged ||
+    !existsSync(python) ||
+    !existsSync(join(engineRoot, 'instinct-bridge/nodbridge'))
+  )
+    return {};
+  const session = join(profileRoot, 'instinct-link', 'nod-bridge');
+  mkdirSync(dirname(session), { recursive: true });
+  return {
+    NOD_INSTINCT_LINK_COMMAND: process.env.NOD_INSTINCT_LINK_COMMAND || python,
+    NOD_INSTINCT_LINK_ARGS: process.env.NOD_INSTINCT_LINK_ARGS || '["-m","nodbridge"]',
+    NOD_INSTINCT_LINK_ROOT:
+      process.env.NOD_INSTINCT_LINK_ROOT || join(app.getPath('home'), 'Documents', 'Lume'),
+    NOD_TG_SESSION: process.env.NOD_TG_SESSION || session,
+  };
+}
+
 function baseEnvironment() {
   return Object.fromEntries(
     [
@@ -1425,6 +1446,10 @@ function baseEnvironment() {
       'NOD_INSTINCT_LINK_COMMAND',
       'NOD_INSTINCT_LINK_ARGS',
       'NOD_INSTINCT_LINK_ROOT',
+      'NOD_TG_API_ID',
+      'NOD_TG_API_HASH',
+      'NOD_TG_PEER',
+      'NOD_TG_SESSION',
     ]
       .filter((key) => typeof process.env[key] === 'string')
       .map((key) => [key, process.env[key]]),
@@ -2828,6 +2853,7 @@ async function startEngine({ runtime, signal, pending = false }) {
   const started = Date.now();
   const environment = {
     ...baseEnvironment(),
+    ...instinctBridgeEnvironment(),
     ...runtime.env,
     ...providerEnvironment,
     NODE_ENV: 'production',

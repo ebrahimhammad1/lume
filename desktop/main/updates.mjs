@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-const defaultRepository = 'n8n-io/nod';
 const hash = /^[a-f0-9]{64}$/;
 const sourceHash = /^[a-f0-9]{40}$/;
 const versionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -72,7 +71,10 @@ async function json(url, request, signal, accept = 'application/json') {
       continue;
     }
     if (!response.ok)
-      throw new Error(`The desktop update request failed (HTTP ${response.status}).`);
+      throw Object.assign(
+        new Error(`The desktop update request failed (HTTP ${response.status}).`),
+        { status: response.status },
+      );
     if (!response.body) throw new Error('The desktop update response is empty.');
     const chunks = [];
     let bytes = 0;
@@ -117,12 +119,16 @@ async function githubReleaseTag(repository, name, request, signal) {
 
 export function createUpdateSource({
   sourceUrl,
-  repository = defaultRepository,
+  manifestUrl,
+  repository,
   os = process.platform === 'win32' ? 'win32' : 'darwin',
   arch = process.platform === 'darwin' ? process.arch : 'arm64',
   fetch: request = fetch,
 } = {}) {
-  if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(repository))
+  // A build with no feed has nowhere to look: no repository to ask and no address to ask it
+  // at. It gets no source, so nothing checks, nothing fails and nothing is shown.
+  if (!sourceUrl && !manifestUrl && !repository) return undefined;
+  if (repository !== undefined && !/^[A-Za-z0-9-]+\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(repository))
     throw new Error('The desktop update repository is invalid.');
   if (os === 'darwin' && !['arm64', 'x64'].includes(arch))
     throw new Error('Unsupported Mac update architecture.');
@@ -131,6 +137,63 @@ export function createUpdateSource({
   const metadataName = (name) => (arch === 'arm64' ? `${name}.json` : `${name}-darwin-x64.json`);
   const direct = (tag, name) =>
     `https://github.com/${repository}/releases/download/${tag}/${encodeURIComponent(name)}`;
+  // A manifest published beside the files it names, on the release itself. The app reads
+  // one JSON document and needs to know nothing else about the feed.
+  if (manifestUrl) {
+    const address = https(manifestUrl);
+    if (/[?#]/.test(manifestUrl)) throw new Error('The desktop update source is invalid.');
+    if (os !== 'win32') throw new Error('Unsupported desktop update platform.');
+    const beside = (file) => new URL(encodeURIComponent(file), address).href;
+    const entry = (manifest, key, file) => {
+      const item = manifest[key];
+      if (
+        item?.file !== file ||
+        !hash.test(item.sha256) ||
+        !Number.isSafeInteger(item.bytes) ||
+        item.bytes < 1
+      )
+        throw new Error('The desktop update files do not match their metadata.');
+      return {
+        file,
+        bytes: item.bytes,
+        sha256: item.sha256,
+        url: item.url === undefined ? beside(file) : https(item.url),
+      };
+    };
+    return {
+      async runtimeDownloadUrl(runtime) {
+        if (
+          !hash.test(runtime?.guest?.sha256) ||
+          !Number.isSafeInteger(runtime.guest.bytes) ||
+          runtime.guest.bytes < 1
+        )
+          throw new Error('The desktop runtime metadata is incompatible.');
+        return beside('lume-Runtime-win32-x64.tar.gz');
+      },
+      async latest(currentVersion, signal) {
+        versionParts(currentVersion);
+        let manifest;
+        try {
+          manifest = await json(address, request, signal, 'application/octet-stream');
+        } catch (error) {
+          // A feed that is not published yet is not a failure: no update exists and the
+          // next scheduled check looks again.
+          if (error?.status === 404 || error?.status === 410) return undefined;
+          throw error;
+        }
+        versionParts(manifest?.version);
+        if (manifest.platform !== platform || !sourceHash.test(manifest.source))
+          throw new Error('The desktop update metadata is incompatible.');
+        if (compareVersions(manifest.version, currentVersion) <= 0) return undefined;
+        return {
+          version: manifest.version,
+          source: manifest.source,
+          installer: entry(manifest, 'installer', 'lume-Setup-x64.exe'),
+          runtime: entry(manifest, 'runtime', 'lume-Runtime-win32-x64.tar.gz'),
+        };
+      },
+    };
+  }
   if (!sourceUrl) {
     const latestManifest = async (name, currentVersion, signal) => {
       versionParts(currentVersion);

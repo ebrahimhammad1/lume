@@ -39,6 +39,20 @@ if (
     /[?#]/.test(updateSourceUrl))
 )
   throw new Error('The desktop update source must be a credential-free HTTPS URL.');
+// The address of the manifest this build publishes beside its own installer. The app reads
+// it to learn whether a newer build exists; it names the release assets, so nothing else
+// about the feed has to be baked into the binary.
+const updateManifestUrl = process.env.NOD_DESKTOP_UPDATE_MANIFEST_URL;
+if (
+  updateManifestUrl &&
+  (!URL.canParse(updateManifestUrl) ||
+    new URL(updateManifestUrl).protocol !== 'https:' ||
+    new URL(updateManifestUrl).username ||
+    new URL(updateManifestUrl).password ||
+    /[?#]/.test(updateManifestUrl) ||
+    !new URL(updateManifestUrl).pathname.endsWith('/release-win32-x64.json'))
+)
+  throw new Error('The desktop update manifest must be a credential-free HTTPS URL.');
 const manifest = JSON.parse(await readFile(join(assets, 'manifest.json'), 'utf8'));
 if (
   manifest.platform !== 'win32-x64' ||
@@ -83,6 +97,7 @@ configuration.nodBuild = {
   builtAt: new Date().toISOString(),
   platform: 'win32-x64',
   ...(updateSourceUrl ? { updateSourceUrl } : {}),
+  ...(updateManifestUrl ? { updateManifestUrl } : {}),
   ...buildOptions,
 };
 delete configuration.devDependencies;
@@ -182,6 +197,7 @@ await writeFile(
       source: configuration.nodBuild.source,
       platform: 'win32-x64',
       ...(updateSourceUrl ? { updateSourceUrl } : {}),
+      ...(updateManifestUrl ? { updateManifestUrl } : {}),
       signing: { mode: signed ? 'artifact-signing' : 'unsigned' },
       installer: {
         file: 'lume-Setup-x64.exe',

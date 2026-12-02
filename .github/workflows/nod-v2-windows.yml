@@ -39,6 +39,10 @@ on:
         description: Skip preparing the runtime images and reuse the runtime-assets-* already on the draft release
         type: boolean
         default: false
+      feed_url:
+        description: Public address of the update manifest the built app checks (must sit beside the published installer)
+        required: false
+        default: https://github.com/ebrahimhammad1/lume-downloads/releases/download/v2/release-win32-x64.json
 
 permissions:
   contents: write
@@ -290,6 +294,10 @@ jobs:
         env:
           NOD_RUNTIME_ASSETS: ${{ github.workspace }}/.local/windows-runtime-assets
           NOD_RUNTIME_DOWNLOAD_URL: ${{ inputs.runtime_url }}
+          # Every build carries its own version so an installed build can tell that a newer
+          # one exists, and the address of the manifest this release publishes for it.
+          NOD_DESKTOP_VERSION: 2.0.${{ github.run_number }}
+          NOD_DESKTOP_UPDATE_MANIFEST_URL: ${{ inputs.feed_url }}
         run: |
           node desktop/scripts/build-windows.mjs
           if ($LASTEXITCODE -ne 0) { throw "build-windows failed with $LASTEXITCODE" }
@@ -341,10 +349,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ inputs.version }}
           DRAFT: ${{ inputs.draft }}
+          DESKTOP_VERSION: 2.0.${{ github.run_number }}
         run: |
           $assets = @(
             'dist/windows/lume-Setup-x64.exe',
             'dist/windows/lume-Runtime-win32-x64.tar.gz',
+            'dist/windows/release-win32-x64.json',
             'dist/windows/SHA256SUMS'
           )
           $notes = if (Test-Path 'docs/release-notes-v2.md') { 'docs/release-notes-v2.md' } else { $null }
@@ -363,6 +373,19 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "gh release create failed with $LASTEXITCODE" }
           }
           gh release view $env:VERSION --repo $env:GITHUB_REPOSITORY --json tagName,isDraft,assets
+          # The feed an installed build reads must name exactly the installer and runtime that
+          # were just published, or it would offer a file that fails its own hash.
+          New-Item -ItemType Directory -Force dist/feed | Out-Null
+          gh release download $env:VERSION --repo $env:GITHUB_REPOSITORY --pattern 'release-win32-x64.json' --dir dist/feed --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'release-win32-x64.json is not on the release' }
+          $feed = Get-Content 'dist/feed/release-win32-x64.json' -Raw | ConvertFrom-Json
+          $installerHash = (Get-FileHash 'dist/windows/lume-Setup-x64.exe' -Algorithm SHA256).Hash.ToLower()
+          $runtimeHash = (Get-FileHash 'dist/windows/lume-Runtime-win32-x64.tar.gz' -Algorithm SHA256).Hash.ToLower()
+          if ($feed.version -ne $env:DESKTOP_VERSION) { throw "the feed says $($feed.version), this build is $env:DESKTOP_VERSION" }
+          if ($feed.platform -ne 'win32-x64') { throw "the feed platform is $($feed.platform)" }
+          if ($feed.installer.sha256 -ne $installerHash) { throw "the feed names installer $($feed.installer.sha256), the build is $installerHash" }
+          if ($feed.runtime.sha256 -ne $runtimeHash) { throw "the feed names runtime $($feed.runtime.sha256), the build is $runtimeHash" }
+          Write-Host "feed $($feed.version) names the installer and runtime published on $env:VERSION"
 
       - name: Check the installer downloads the runtime
         shell: pwsh

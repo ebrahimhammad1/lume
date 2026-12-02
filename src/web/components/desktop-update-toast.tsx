@@ -56,16 +56,7 @@ export function DesktopUpdateToast() {
             <p>You can keep using Lume.</p>
           </>
         ) : (
-          <p>
-            Lume will update when you quit. You can also restart now.{' '}
-            <a
-              href={`https://github.com/n8n-io/nod/releases/tag/nod-v${encodeURIComponent(version)}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Release notes
-            </a>
-          </p>
+          <p>Lume will update when you quit. You can also restart now.</p>
         )}
         {failed?.key === statusKey && <p role="alert">{failed.message}</p>}
         <div className="desktop-update-toast-actions">
@@ -92,7 +83,7 @@ export function DesktopUpdateToast() {
           {failure && (
             <Button asChild variant="outline" size="sm">
               <a
-                href="https://nod.n8n.io/docs/get-started/install-desktop/"
+                href="https://getlume.web.app/"
                 target="_blank"
                 rel="noreferrer"
                 onClick={(event) => {

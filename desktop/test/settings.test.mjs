@@ -7117,6 +7117,7 @@ function updateReleaseFixture(sourceUrl, arch = 'arm64', redirectAssets = false)
   const calls = [];
   const source = createUpdateSource({
     sourceUrl,
+    repository: 'n8n-io/nod',
     os: 'darwin',
     arch,
     fetch: async (url, options) => {
@@ -7270,6 +7271,7 @@ test('public GitHub metadata redirects resolve to verified Mac runtime and Windo
   const calls = [];
   let redirect = manifestUrl;
   const windows = createUpdateSource({
+    repository: 'n8n-io/nod',
     os: 'win32',
     fetch: async (url, options) => {
       calls.push([url, options.headers?.accept]);
@@ -9296,12 +9298,125 @@ test('manual update failures offer only the official download page without anoth
     },
   });
   assert.equal(checks, 1);
-  assert.deepEqual(f.externalURLs, ['https://nod.n8n.io/docs/get-started/install-desktop/']);
+  assert.deepEqual(f.externalURLs, ['https://getlume.web.app/']);
+});
+
+test('a build with no update feed has no source, so nothing checks and nothing fails', async () => {
+  assert.equal(createUpdateSource({}), undefined);
+  assert.equal(createUpdateSource({ sourceUrl: undefined, repository: undefined }), undefined);
+  assert.throws(() => createUpdateSource({ repository: 'not a repository' }), /repository is invalid/);
+});
+
+test('a published manifest feed offers the newer build and names the files beside it', async () => {
+  const feed =
+    'https://github.com/ebrahimhammad1/lume/releases/download/v2/release-win32-x64.json';
+  const manifest = {
+    version: '2.0.34',
+    source: 'b'.repeat(40),
+    platform: 'win32-x64',
+    installer: { file: 'lume-Setup-x64.exe', bytes: 381307706, sha256: 'c'.repeat(64) },
+    runtime: { file: 'lume-Runtime-win32-x64.tar.gz', bytes: 1332546885, sha256: 'd'.repeat(64) },
+  };
+  const calls = [];
+  const source = createUpdateSource({
+    manifestUrl: feed,
+    os: 'win32',
+    fetch: async (url) => {
+      calls.push(url);
+      return Response.json(manifest);
+    },
+  });
+  const update = await source.latest('2.0.33');
+  assert.deepEqual(calls, [feed]);
+  assert.equal(update.version, '2.0.34');
+  assert.equal(update.source, manifest.source);
+  assert.equal(
+    update.installer.url,
+    'https://github.com/ebrahimhammad1/lume/releases/download/v2/lume-Setup-x64.exe',
+  );
+  assert.equal(update.installer.bytes, manifest.installer.bytes);
+  assert.equal(
+    update.runtime.url,
+    'https://github.com/ebrahimhammad1/lume/releases/download/v2/lume-Runtime-win32-x64.tar.gz',
+  );
+  // The same build, and an older one, offer nothing.
+  assert.equal(await source.latest('2.0.34'), undefined);
+  assert.equal(await source.latest('2.0.35'), undefined);
+  // The first-run runtime download resolves to the asset beside the feed.
+  assert.equal(
+    await source.runtimeDownloadUrl({ guest: { sha256: 'd'.repeat(64), bytes: 1332546885 } }),
+    update.runtime.url,
+  );
+});
+
+test('an unpublished feed offers nothing, and only a real failure is reported', async () => {
+  const feed =
+    'https://github.com/ebrahimhammad1/lume/releases/download/v2/release-win32-x64.json';
+  for (const status of [404, 410]) {
+    const source = createUpdateSource({
+      manifestUrl: feed,
+      os: 'win32',
+      fetch: async () => new Response(null, { status }),
+    });
+    assert.equal(await source.latest('2.0.33'), undefined);
+  }
+  const broken = createUpdateSource({
+    manifestUrl: feed,
+    os: 'win32',
+    fetch: async () => new Response(null, { status: 503 }),
+  });
+  await assert.rejects(broken.latest('2.0.33'), /HTTP 503/);
+});
+
+test('a feed that names other files or carries a bad hash is refused', async () => {
+  const feed =
+    'https://github.com/ebrahimhammad1/lume/releases/download/v2/release-win32-x64.json';
+  const valid = {
+    version: '2.0.34',
+    source: 'b'.repeat(40),
+    platform: 'win32-x64',
+    installer: { file: 'lume-Setup-x64.exe', bytes: 381307706, sha256: 'c'.repeat(64) },
+    runtime: { file: 'lume-Runtime-win32-x64.tar.gz', bytes: 1332546885, sha256: 'd'.repeat(64) },
+  };
+  const withManifest = (manifest) =>
+    createUpdateSource({
+      manifestUrl: feed,
+      os: 'win32',
+      fetch: async () => Response.json(manifest),
+    });
+  await assert.rejects(
+    withManifest({ ...valid, platform: 'darwin-arm64' }).latest('2.0.33'),
+    /metadata is incompatible/,
+  );
+  await assert.rejects(
+    withManifest({ ...valid, installer: { ...valid.installer, file: 'other.exe' } }).latest(
+      '2.0.33',
+    ),
+    /do not match their metadata/,
+  );
+  await assert.rejects(
+    withManifest({ ...valid, installer: { ...valid.installer, sha256: 'c'.repeat(63) } }).latest(
+      '2.0.33',
+    ),
+    /do not match their metadata/,
+  );
+  await assert.rejects(withManifest({ ...valid, version: '2.0' }).latest('2.0.33'), /version is invalid/);
+  assert.throws(
+    () => createUpdateSource({ manifestUrl: 'http://example.invalid/release-win32-x64.json' }),
+    /address is invalid/,
+  );
+  assert.throws(
+    () => createUpdateSource({ manifestUrl: feed, os: 'darwin' }),
+    /Unsupported desktop update platform/,
+  );
 });
 
 test('update release lookup and metadata failures keep their HTTP status', async () => {
   const request = async () => new Response(null, { status: 503 });
-  await assert.rejects(createUpdateSource({ fetch: request }).latest('0.1.0'), /HTTP 503/);
+  await assert.rejects(
+    createUpdateSource({ repository: 'n8n-io/nod', fetch: request }).latest('0.1.0'),
+    /HTTP 503/,
+  );
   await assert.rejects(
     createUpdateSource({ sourceUrl: 'https://updates.example.invalid/nod', fetch: request }).latest(
       '0.1.0',
@@ -9497,7 +9612,7 @@ test('native update installation failures show the reason and retry or open the 
       assert.equal(exits, platform === 'win32' || choice !== 0 ? 1 : 0);
       assert.deepEqual(
         f.externalURLs,
-        choice === 1 ? ['https://nod.n8n.io/docs/get-started/install-desktop/'] : [],
+        choice === 1 ? ['https://getlume.web.app/'] : [],
       );
     }
 });
@@ -9662,7 +9777,7 @@ test('the update notice shows failure recovery and keeps newer status after a la
   assert.match(document.querySelector('[role="alert"]').textContent, /timed out/);
   assert.equal(
     document.querySelector('a').href,
-    'https://nod.n8n.io/docs/get-started/install-desktop/',
+    'https://getlume.web.app/',
   );
   view.flushSync(() => document.querySelector('a').click());
   assert.equal(downloads, 1);

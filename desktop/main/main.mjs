@@ -2298,7 +2298,7 @@ function updateFailureDetails(error) {
 async function openUpdateDownload() {
   while (!installingUpdate) {
     try {
-      await shell.openExternal('https://nod.n8n.io/docs/get-started/install-desktop/');
+      await shell.openExternal('https://getlume.web.app/');
       return;
     } catch (error) {
       const detail = updateFailureDetails(error);
@@ -2306,7 +2306,7 @@ async function openUpdateDownload() {
       const { response } = await dialog.showMessageBox({
         type: 'info',
         message: 'Lume could not open the download page.',
-        detail: `${detail}\n\nhttps://nod.n8n.io/docs/get-started/install-desktop/`,
+        detail: `${detail}\n\nhttps://getlume.web.app/`,
         buttons: ['Try again', quitting ? 'Quit Lume' : 'Not now'],
         defaultId: 1,
         cancelId: 1,
@@ -2379,17 +2379,21 @@ function refreshUpdateMenu() {
         { label: 'Open Lume', click: showEngine },
         { label: 'Settings…', click: () => showSettings() },
         { label: 'Report bug…', click: showFeedback },
-        {
-          label,
-          enabled: Boolean(updates) && !checkingUpdates && !macInstallerBusy,
-          click: () => void checkForUpdates(),
-        },
-        {
-          label: restartLabel,
-          visible: Boolean(updates?.ready),
-          enabled: Boolean(updates?.ready) && !checkingUpdates && !macInstallerBusy,
-          click: () => void checkForUpdates(true, true),
-        },
+        ...(updates
+          ? [
+              {
+                label,
+                enabled: !checkingUpdates && !macInstallerBusy,
+                click: () => void checkForUpdates(),
+              },
+              {
+                label: restartLabel,
+                visible: Boolean(updates.ready),
+                enabled: Boolean(updates.ready) && !checkingUpdates && !macInstallerBusy,
+                click: () => void checkForUpdates(true, true),
+              },
+            ]
+          : []),
         ...(process.platform === 'win32'
           ? [{ label: 'Replay onboarding…', click: replayOnboarding }]
           : []),
@@ -3257,8 +3261,12 @@ else {
       // Runtime downloads are independent of app updates. Keep the pinned,
       // integrity-checked runtime source available for experimental builds.
       if (app.isPackaged && !testInstall && ['darwin', 'win32'].includes(process.platform))
-        updateSource = createUpdateSource({ sourceUrl: compatibilityBuild?.updateSourceUrl });
+        updateSource = createUpdateSource({
+          sourceUrl: compatibilityBuild?.updateSourceUrl,
+          manifestUrl: compatibilityBuild?.updateManifestUrl,
+        });
       if (
+        updateSource &&
         app.isPackaged &&
         !testInstall &&
         !compatibilityBuild?.experimentalWindows10 &&
@@ -3371,6 +3379,7 @@ else {
               {
                 id: 'desktop-update',
                 label: 'Check for Updates…',
+                visible: Boolean(updates),
                 enabled: Boolean(updates) && !macInstallerBusy,
                 click: () => void checkForUpdates(),
               },

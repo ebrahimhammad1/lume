@@ -88,13 +88,18 @@ test('packaged Win10 keeps pinned runtime resolver without enabling app updates'
   assert.ok(start > 0 && stop > start);
   const wiring = main.slice(start, stop);
   const guest = { sha256: '8'.repeat(64), bytes: 1332119078 };
-  for (const [platform, packaged, profile, experimental, expectedSource, expectedUpdater] of [
-    ['win32', true, false, true, true, false],
-    ['win32', true, false, false, true, true],
-    ['darwin', true, false, false, true, true],
-    ['win32', false, false, true, false, false],
-    ['win32', true, true, true, false, false],
-    ['linux', true, false, true, false, false],
+  const manifestUrl =
+    'https://github.com/ebrahimhammad1/lume-downloads/releases/download/v2/release-win32-x64.json';
+  const runtimeUrl =
+    'https://github.com/ebrahimhammad1/lume-downloads/releases/download/v2/lume-Runtime-win32-x64.tar.gz';
+  // called: createUpdateSource runs; active: it returns a source; expectedUpdater: checks run.
+  for (const [platform, packaged, profile, experimental, called, active, expectedUpdater] of [
+    ['win32', true, false, true, 1, 1, 0],
+    ['win32', true, false, false, 1, 1, 1],
+    ['darwin', true, false, false, 1, 0, 0],
+    ['win32', false, false, true, 0, 0, 0],
+    ['win32', true, true, true, 0, 0, 0],
+    ['linux', true, false, true, 0, 0, 0],
   ]) {
     let sources = 0,
       updaters = 0,
@@ -112,7 +117,14 @@ test('packaged Win10 keeps pinned runtime resolver without enabling app updates'
       testInstall: profile,
       desktopRoot: '/fixture',
       join: (...x) => x.join('/'),
-      readFile: async () => JSON.stringify({ nodBuild: { experimentalWindows10: experimental } }),
+      readFile: async () =>
+        JSON.stringify({
+          nodBuild: {
+            experimentalWindows10: experimental,
+            // Only the Windows build carries the feed it publishes beside its installer.
+            ...(platform === 'win32' ? { updateManifestUrl: manifestUrl } : {}),
+          },
+        }),
       createUpdateSource: (options) => {
         sources++;
         return createUpdateSource({
@@ -153,14 +165,12 @@ test('packaged Win10 keeps pinned runtime resolver without enabling app updates'
       '(async () => {' + wiring + '; return {updateSource, updates}; })()',
       sandbox,
     );
-    assert.equal(sources, Number(expectedSource));
-    assert.equal(updaters, Number(expectedUpdater));
-    assert.equal(timers, Number(expectedUpdater));
-    if (expectedSource && platform === 'win32') {
-      assert.equal(
-        await result.updateSource.runtimeDownloadUrl({ releaseTag: 'nod-v0.9.4', guest }),
-        'https://github.com/n8n-io/nod/releases/download/nod-v0.9.4/lume-Runtime-win32-x64.tar.gz',
-      );
+    assert.equal(sources, called);
+    assert.equal(updaters, expectedUpdater);
+    assert.equal(timers, expectedUpdater);
+    assert.equal(Boolean(result.updateSource), active === 1);
+    if (active) {
+      assert.equal(await result.updateSource.runtimeDownloadUrl({ guest }), runtimeUrl);
     }
     assert.equal(network, 0);
   }
@@ -348,4 +358,30 @@ test('the hosted runtime replaces the built one and its checksum is baked in', a
     await rm(directory, { recursive: true, force: true });
     await rm(staging, { recursive: true, force: true });
   }
+});
+
+// The build writes the manifest and the app reads it: the two must name the same fields.
+test('the release manifest the build writes is the one the app reads', async () => {
+  const build = await readFile(new URL('../scripts/build-windows.mjs', import.meta.url), 'utf8');
+  for (const field of [
+    'version: configuration.version',
+    "platform: 'win32-x64'",
+    'source: configuration.nodBuild.source',
+    "file: 'lume-Setup-x64.exe'",
+    "file: 'lume-Runtime-win32-x64.tar.gz'",
+  ])
+    assert.ok(build.includes(field), `build-windows.mjs no longer writes ${field}`);
+  assert.ok(build.includes('updateManifestUrl ? { updateManifestUrl } : {}'));
+  assert.ok(build.includes('release-win32-x64.json'));
+
+  const workflow = await readFile(
+    new URL('../../.github/workflows/nod-v2-windows.yml', import.meta.url),
+    'utf8',
+  );
+  // The manifest goes up with the installer it names, and is read back to prove it.
+  assert.ok(workflow.includes("'dist/windows/release-win32-x64.json'"));
+  assert.ok(workflow.includes("--pattern 'release-win32-x64.json'"));
+  assert.ok(workflow.includes('$feed.installer.sha256'));
+  assert.ok(workflow.includes('NOD_DESKTOP_UPDATE_MANIFEST_URL: ${{ inputs.feed_url }}'));
+  assert.ok(workflow.includes('NOD_DESKTOP_VERSION: 2.0.${{ github.run_number }}'));
 });

@@ -32,3 +32,7 @@ export const browserHandoffInput = z.discriminatedUnion('type', [
 export const browserHandoffInputs = z.array(browserHandoffInput).min(1);
 
 export type BrowserHandoffInput = z.infer<typeof browserHandoffInput>;
+
+// The Browser button in the desktop top bar opens the current browser without a waiting task;
+// the handoff routes take this in place of a turn id.
+export const manualBrowser = 'manual';

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, KeyRound, Maximize2, Minimize2, RotateCw } from './icons';
-import type { BrowserHandoffInput } from '../../shared/browser-handoff';
+import { manualBrowser, type BrowserHandoffInput } from '../../shared/browser-handoff';
 import { ApiError, api, apiStream, errorMessage } from '../lib/api';
 import { browserFrames } from '../lib/browser-frames';
 import { analyticsForCurrentSession } from '../lib/analytics';
@@ -49,6 +49,7 @@ async function post<T = unknown>(path: string, body: unknown, signal?: AbortSign
 }
 
 export function BrowserHandoff({ turnId, paused = false }: { turnId: string; paused?: boolean }) {
+  const manual = turnId === manualBrowser;
   const screen = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const pending = useRef<BrowserHandoffInput[]>([]);
@@ -300,7 +301,7 @@ export function BrowserHandoff({ turnId, paused = false }: { turnId: string; pau
     setReturning(true);
     try {
       await flush();
-      await post('/api/browser-handoff/done', { turnId });
+      if (!manual) await post('/api/browser-handoff/done', { turnId });
       capture('browser_handoff_action', { action: 'done' });
       setReturned(true);
       stopInput();
@@ -467,9 +468,11 @@ export function BrowserHandoff({ turnId, paused = false }: { turnId: string; pau
   if (closed)
     return (
       <p className="browser-handoff-feedback" role="status">
-        {returned
-          ? 'Control returned to Lume. It will check the page and continue.'
-          : 'This browser handoff has ended. Continue in chat.'}
+        {manual
+          ? 'You stopped controlling the browser.'
+          : returned
+            ? 'Control returned to Lume. It will check the page and continue.'
+            : 'This browser handoff has ended. Continue in chat.'}
       </p>
     );
   const busy = returning || loading !== null;
@@ -558,8 +561,9 @@ export function BrowserHandoff({ turnId, paused = false }: { turnId: string; pau
           <div className="browser-handoff-recovery">
             <strong>The browser view could not connect.</strong>
             <p>
-              Your task is waiting. Try to reconnect the view. The page can close after 30 minutes.
-              Your last input will not run again.
+              {manual
+                ? 'Try to reconnect the view. Your last input will not run again.'
+                : 'Your task is waiting. Try to reconnect the view. The page can close after 30 minutes. Your last input will not run again.'}
             </p>
             <Button
               variant="outline"
@@ -606,9 +610,11 @@ export function BrowserHandoff({ turnId, paused = false }: { turnId: string; pau
           </Button>
         </div>
         <span>
-          {paused
-            ? 'Reply in chat to continue this task.'
-            : 'Lume is paused while you use this page.'}
+          {manual
+            ? 'You are in control. If Lume is working, it may use this browser too.'
+            : paused
+              ? 'Reply in chat to continue this task.'
+              : 'Lume is paused while you use this page.'}
         </span>
         <div className="browser-handoff-actions">
           <Button variant="ghost" size="sm" asChild>
@@ -628,7 +634,7 @@ export function BrowserHandoff({ turnId, paused = false }: { turnId: string; pau
             disabled={busy || paused}
             title={paused ? 'Paused at the spending limit.' : undefined}
           >
-            {returning ? 'Returning…' : 'Return to Lume'}
+            {returning ? 'Returning…' : manual ? 'Stop controlling' : 'Return to Lume'}
           </Button>
         </div>
       </div>

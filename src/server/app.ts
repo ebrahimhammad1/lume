@@ -52,7 +52,7 @@ import { logFailure, withFailureLog, type FailureLogSink } from './failure-log.t
 import { fileBytes } from '../shared/files.ts';
 import { BrowserActionError, type Computer } from '../ports/computer.ts';
 import { browserErrorMessage } from '../shared/browser-errors.ts';
-import { browserHandoffInputs } from '../shared/browser-handoff.ts';
+import { browserHandoffInputs, manualBrowser } from '../shared/browser-handoff.ts';
 import type {
   Activity,
   ApprovalState,
@@ -813,7 +813,17 @@ export async function createApp(dependencies: AppDependencies = {}) {
     );
     return latest.rows[0]?.status === 'waiting' && latest.rows[0].waiting_reason === 'credentials';
   }
+  // 'manual' is the Browser button in the top bar: the user takes the current browser
+  // without a waiting task. It refuses while a password is being typed, like the screenshot.
   async function handoffBrowser(turnId: string) {
+    if (turnId === manualBrowser) {
+      const current = await readCurrentBrowser();
+      if (!current) return undefined;
+      const thread = await activeThread(pool);
+      return (await credentialEntryOpen(thread.id, current.browserId))
+        ? undefined
+        : current.browserId;
+    }
     const latest = await pool.query(
       `SELECT u.handoff_browser_id FROM turns u
        JOIN threads th ON th.id=u.thread_id AND th.owner_id=u.owner_id
@@ -823,6 +833,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
     return latest.rows[0]?.handoff_browser_id as string | undefined;
   }
   const handoffClosed = 'The browser opens here when Lume hands it to you.';
+  const handoffRef = z.union([z.uuid(), z.literal(manualBrowser)]);
   async function readBrowserScreen(reply: FastifyReply) {
     const thread = await activeThread(pool);
     const browserId = (await readCurrentBrowser())?.browserId ?? thread.id;
@@ -854,7 +865,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
     const view = dependencies.computer?.view;
     if (!view) return reply.code(404).send({ error: 'The browser is unavailable.' });
     const { turnId, view: viewId } = z
-      .object({ turnId: z.uuid(), view: z.string().min(1).max(120).optional() })
+      .object({ turnId: handoffRef, view: z.string().min(1).max(120).optional() })
       .parse(request.query);
     const browserId = await handoffBrowser(turnId);
     if (!browserId) return reply.code(423).send({ error: handoffClosed });
@@ -959,7 +970,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
   });
   app.post('/api/browser-handoff/frame-ack', async (request, reply) => {
     const { turnId, view } = z
-      .object({ turnId: z.uuid(), view: z.string().min(1).max(120) })
+      .object({ turnId: handoffRef, view: z.string().min(1).max(120) })
       .strict()
       .parse(request.body);
     const pending = browserFrameAcks.get(view);
@@ -972,7 +983,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
   });
   app.post('/api/browser-handoff', async (request, reply) => {
     const body = z
-      .object({ turnId: z.uuid(), inputs: browserHandoffInputs })
+      .object({ turnId: handoffRef, inputs: browserHandoffInputs })
       .strict()
       .safeParse(request.body);
     if (!body.success)
@@ -1002,15 +1013,16 @@ export async function createApp(dependencies: AppDependencies = {}) {
     }
   });
   app.post('/api/browser-handoff/done', async (request, reply) => {
-    const body = z.object({ turnId: z.uuid() }).strict().safeParse(request.body);
+    const body = z.object({ turnId: handoffRef }).strict().safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: 'Choose a browser handoff.' });
+    if (body.data.turnId === manualBrowser) return { ok: true };
     if (!(await resumeAfterHandoff(body.data.turnId)))
       return reply.code(423).send({ error: handoffClosed });
     return { ok: true };
   });
   app.post('/api/browser-handoff/navigate', async (request, reply) => {
     const body = z
-      .object({ turnId: z.uuid(), action: z.enum(['back', 'reload']) })
+      .object({ turnId: handoffRef, action: z.enum(['back', 'reload']) })
       .strict()
       .safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: 'Choose back or reload.' });

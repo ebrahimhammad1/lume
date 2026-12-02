@@ -256,10 +256,26 @@ test(
         ];
       };
       assert.deepEqual(await handoff(), [423, 423, 423]);
+      // The top-bar Browser button takes the current browser without a waiting task.
+      const manual = (url: string, payload: object) =>
+        app.inject({ method: 'POST', url, payload: { turnId: 'manual', ...payload }, headers });
+      assert.equal((await manual('/api/browser-handoff', { inputs: [click] })).statusCode, 200);
+      assert.equal(
+        (await manual('/api/browser-handoff/navigate', { action: 'back' })).statusCode,
+        200,
+      );
+      assert.equal((await manual('/api/browser-handoff/done', {})).statusCode, 200);
+      assert.equal(
+        (await manual('/api/browser-handoff', { turnId: 'someone-else', inputs: [click] }))
+          .statusCode,
+        400,
+      );
       await db.pool.query(
         "UPDATE turns SET status='waiting',waiting_reason='credentials' WHERE id=$1",
         [nextTurnId],
       );
+      // A password being typed closes the manual view the same way it pauses screenshots.
+      assert.equal((await manual('/api/browser-handoff', { inputs: [click] })).statusCode, 423);
       assert.deepEqual(await handoff(), [423, 423, 423]);
       await db.pool.query(
         "UPDATE turns SET waiting_reason='question',handoff_browser_id=session_id::text WHERE id=$1",

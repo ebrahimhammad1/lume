@@ -335,7 +335,7 @@ jobs:
         shell: pwsh
         run: |
           $files = Get-ChildItem dist/windows -File |
-            Where-Object { $_.Extension -in '.exe', '.gz', '.zip', '.json' }
+            Where-Object { $_.Extension -in '.exe', '.gz', '.zip', '.json', '.bin' }
           $lines = foreach ($file in $files) {
             $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
             "$hash  $($file.Name)"
@@ -355,6 +355,8 @@ jobs:
             'dist/windows/lume-Setup-x64.exe',
             'dist/windows/lume-Runtime-win32-x64.tar.gz',
             'dist/windows/release-win32-x64.json',
+            'dist/windows/lume-App.bin',
+            'dist/windows/lume-App-files.json',
             'dist/windows/SHA256SUMS'
           )
           $notes = if (Test-Path 'docs/release-notes-v2.md') { 'docs/release-notes-v2.md' } else { $null }

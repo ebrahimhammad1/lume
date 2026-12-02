@@ -117,6 +117,22 @@ async function githubReleaseTag(repository, name, request, signal) {
   return tag;
 }
 
+// The partial update is optional: a manifest without it, or with a malformed one, simply
+// offers the full installer.
+function patchEntries(manifest, entry) {
+  if (!manifest.patch) return {};
+  try {
+    return {
+      patch: {
+        index: entry(manifest.patch, 'index', 'lume-App-files.json'),
+        blob: entry(manifest.patch, 'blob', 'lume-App.bin'),
+      },
+    };
+  } catch {
+    return {};
+  }
+}
+
 export function createUpdateSource({
   sourceUrl,
   manifestUrl,
@@ -190,6 +206,7 @@ export function createUpdateSource({
           source: manifest.source,
           installer: entry(manifest, 'installer', 'lume-Setup-x64.exe'),
           runtime: entry(manifest, 'runtime', 'lume-Runtime-win32-x64.tar.gz'),
+          ...patchEntries(manifest, entry),
         };
       },
     };

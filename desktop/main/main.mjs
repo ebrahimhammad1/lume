@@ -2699,6 +2699,7 @@ async function installUpdate({ relaunch = true } = {}) {
       pid: process.pid,
       systemRoot: process.env.SystemRoot,
       relaunch,
+      patch: existsSync(join(windowsUpdates, updates.ready.version, 'patch.json')),
     });
     await updateEvent('installer-launched', { version });
     installingUpdate = true;
@@ -3313,6 +3314,12 @@ else {
                 resourcesPath: engineRoot,
                 signal,
                 includeRuntime,
+                installRoot: dirname(process.execPath),
+                onPatch: (patch) =>
+                  void updateEvent(patch.failed ? 'patch-failed' : 'patch-staged', {
+                    version,
+                    ...patch,
+                  }),
                 onProgress: (progress) => report('downloading', progress),
               });
               void updateEvent('download-finished', {

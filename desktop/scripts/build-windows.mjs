@@ -11,6 +11,7 @@ import { bundleInstinctBridge } from './instinct-bridge-bundle.mjs';
 import { buildDesktopUI } from './build-ui.mjs';
 import { copyAgentDesktop, desktopBuildOptions, hardenElectron, run } from './release-tools.mjs';
 import { signWindowsFiles, windowsCodeFiles } from './windows-signing.mjs';
+import { patchBlobName, patchIndexName, writePatchAssets } from './windows-patch-build.mjs';
 
 if (process.platform !== 'win32' || process.arch !== 'x64')
   throw new Error('Build the Windows app on Windows x64.');
@@ -131,6 +132,15 @@ manifest.transport = {
 };
 await writeFile(join(installedRuntime, 'manifest.json'), JSON.stringify(manifest, null, 2));
 await cp(join(assets, 'guest.tar.gz'), join(output, 'lume-Runtime-win32-x64.tar.gz'));
+// The partial update: every app file in one blob plus an index, and a copy of the index inside
+// the app so an installed build knows which files it has. Written after signing and hardening so
+// the hashes are those of the files users get.
+const patchAssets = await writePatchAssets(application, output, {
+  version: configuration.version,
+});
+console.log(
+  `Partial update written: ${patchAssets.files} files, ${patchAssets.blobBytes} bytes of file data.`,
+);
 // Baked in at build time so the installer can point at any host. A build with no
 // hosting address keeps today's behaviour: the runtime comes from beside the exe, or
 // the app asks for it on first run.
@@ -208,6 +218,18 @@ await writeFile(
         file: 'lume-Runtime-win32-x64.tar.gz',
         bytes: (await stat(guest)).size,
         sha256: await assetHash(guest),
+      },
+      patch: {
+        index: {
+          file: patchIndexName,
+          bytes: (await stat(join(output, patchIndexName))).size,
+          sha256: await assetHash(join(output, patchIndexName)),
+        },
+        blob: {
+          file: patchBlobName,
+          bytes: (await stat(join(output, patchBlobName))).size,
+          sha256: await assetHash(join(output, patchBlobName)),
+        },
       },
     },
     null,

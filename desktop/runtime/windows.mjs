@@ -19,6 +19,7 @@ import { pipeline } from 'node:stream/promises';
 import { createGunzip } from 'node:zlib';
 import { assetHash, resumableDownload, timeLeft } from './assets.mjs';
 import { execute, finishRuntime } from './index.mjs';
+import { patchFailedFile, patchFolder, patchPlanFile, stagePatch } from './windows-patch.mjs';
 
 const holders = new Map();
 const distributionName = (root) =>
@@ -244,6 +245,8 @@ export async function stageWindowsUpdate(
     onProgress = () => {},
     unsigned = unsignedWindowsFiles,
     stallTimeout,
+    installRoot,
+    onPatch = () => {},
   },
 ) {
   if (
@@ -264,7 +267,36 @@ export async function stageWindowsUpdate(
   for (const name of await readdir(directory))
     if (/^\d+\.\d+\.\d+$/.test(name) && name !== candidate.version)
       await rm(join(directory, name), { recursive: true, force: true });
-  const files = [candidate.installer];
+  // Try the partial update first. Any failure, or a host that cannot serve ranges, leaves
+  // the full installer path below exactly as it was.
+  let patched;
+  const failedBefore = await stat(join(target, patchFailedFile)).then(
+    () => true,
+    () => false,
+  );
+  await rm(join(target, patchPlanFile), { force: true });
+  await rm(join(target, patchFolder), { recursive: true, force: true });
+  if (candidate.patch && installRoot && !failedBefore) {
+    try {
+      patched = await stagePatch(candidate, {
+        target,
+        installRoot,
+        fetch,
+        signal,
+        unsigned: (list) => unsigned(list, { signal }),
+        onProgress: (progress) => onProgress(progress * 0.9),
+      });
+    } catch (error) {
+      signal?.throwIfAborted();
+      onPatch({ failed: true, message: error?.message });
+    }
+    if (!patched) {
+      await rm(join(target, patchPlanFile), { force: true });
+      await rm(join(target, patchFolder), { recursive: true, force: true });
+    }
+  }
+  if (patched) onPatch({ files: patched.files, removed: patched.removed, bytes: patched.bytes });
+  const files = patched ? [] : [candidate.installer];
   if (includeRuntime) {
     const installed = JSON.parse(
       await readFile(join(resourcesPath, 'windows-runtime/manifest.json'), 'utf8').catch(
@@ -273,7 +305,8 @@ export async function stageWindowsUpdate(
     );
     if (installed.guest?.sha256 !== candidate.runtime.sha256) files.unshift(candidate.runtime);
   }
-  if (files.length === 1) await rm(join(target, candidate.runtime.file), { force: true });
+  if (!files.includes(candidate.runtime))
+    await rm(join(target, candidate.runtime.file), { force: true });
   const total = files.reduce((sum, file) => sum + file.bytes, 0);
   let done = 0;
   for (const file of files) {
@@ -286,6 +319,7 @@ export async function stageWindowsUpdate(
     done += file.bytes;
     onProgress(done / total);
   }
+  if (patched) return target;
   if ((await unsigned([join(target, candidate.installer.file)], { signal })).length) {
     await rm(join(target, candidate.installer.file), { force: true });
     throw new Error(`The Lume update is not signed by ${windowsPublisher.name}.`);

@@ -1,5 +1,15 @@
 """Swappable transport. The bridge only needs send() and next_message()."""
 import queue
+import sys
+
+from .protocol import peek_id
+
+
+def log(line):
+    """One diagnostic line on stderr. The desktop app copies lines that start with
+    'nodbridge:' into its own log, which is how a receive that never happens is told
+    apart from one that is dropped later."""
+    print(f"nodbridge: {line}", file=sys.stderr, flush=True)
 
 
 class Transport:
@@ -79,7 +89,10 @@ class TelethonTransport(Transport):
 
             @self._client.on(events.NewMessage(incoming=True, from_users=self._entity))
             async def _h(ev):
-                self._q.put(ev.raw_text or "")
+                text = ev.raw_text or ""
+                log(f"recv sender={getattr(ev, 'sender_id', None)} text_id={peek_id(text) or 'none'} chars={len(text)}")
+                self._q.put(text)
+            log(f"start peer={getattr(self._entity, 'id', peer)} handlers=1")
             self._ready.set()
             await self._client.run_until_disconnected()
 

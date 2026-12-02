@@ -16,6 +16,7 @@ import threading
 import time
 
 from .protocol import (ID_RE, ProtocolError, peek_id, split_request, strip_continuation)
+from .transport import log
 
 REPLY_TIMEOUT = 180.0
 APPEND_WINDOW = 10.0
@@ -152,11 +153,14 @@ class Adapter:
                 continue
             rid = peek_id(raw)
             if rid is None:
+                log("drop id=none reason=untagged")
                 continue                       # ordinary conversation
             with self.lock:
                 st = self.active.get(rid)
             if st is None:
+                log(f"drop id={rid} reason=no-pending")
                 continue                       # id we are not waiting for (late/unknown)
+            log(f"match id={rid}")
             self._reply(rid, st, raw)
 
     def _reply(self, rid, st, raw):

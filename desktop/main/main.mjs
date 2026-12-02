@@ -2947,8 +2947,16 @@ async function startEngine({ runtime, signal, pending = false }) {
   });
   child.stdout?.resume();
   let diagnostics = '';
+  let bridge = '';
   let failure = '';
   child.stderr?.on('data', (chunk) => {
+    // The Instinct bridge reports every message it receives and what it did with it on
+    // stderr; those lines go into the log at any time, not just during startup.
+    bridge = (bridge + chunk.toString()).slice(-8000);
+    const bridgeLines = bridge.split('\n');
+    bridge = bridgeLines.pop() || '';
+    for (const line of bridgeLines)
+      if (line.startsWith('nodbridge:')) void writeDiagnostic(line.trim()).catch(() => {});
     if (enginePreferencesReady && engineRuntimeReady) return;
     diagnostics = (diagnostics + chunk.toString()).slice(-4000);
     const lines = diagnostics.split('\n');

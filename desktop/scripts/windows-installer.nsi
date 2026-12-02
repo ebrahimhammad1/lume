@@ -1,3 +1,5 @@
+; Modified December 2, 2026: normal builds admit Windows 10 2004 (build 19041) and later
+; with an unverified-compatibility warning; below 19041 is refused. Windows 11 installs without a prompt.
 ; Modified November 23, 2026: opt-in Windows 10 22H2 admission with warning.
 Unicode true
 !include "MUI2.nsh"
@@ -70,10 +72,16 @@ Function .onInit
       experimental_continue:
     ${EndIf}
   !else
-    ${If} $0 < 22000
-      MessageBox MB_ICONSTOP "Lume needs Windows 11 or later." /SD IDOK
+    ${If} $0 < 19041
+      MessageBox MB_ICONSTOP "Lume needs Windows 10 version 2004 (build 19041) or later." /SD IDOK
       SetErrorLevel 1
       Abort
+    ${EndIf}
+    ${If} $0 < 22000
+      MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Windows 10 detected. Runtime compatibility has not been verified on this version of Windows. WSL 2 is still required. Select OK to continue." /SD IDCANCEL IDOK windows10_continue
+      SetErrorLevel 1
+      Abort
+      windows10_continue:
     ${EndIf}
   !endif
   !endif

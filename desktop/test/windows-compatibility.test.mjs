@@ -33,6 +33,27 @@ test('installer preserves architecture and build floors and defaults to cancel',
   assert.ok(script.includes('/SD IDCANCEL IDOK experimental_continue'));
   assert.ok(script.includes('WSL 2 is still required'));
 });
+test('normal builds admit Windows 10 2004 with a warning and keep the upstream floor below it', async () => {
+  const script = await readFile(
+    new URL('../scripts/windows-installer.nsi', import.meta.url),
+    'utf8',
+  );
+  assert.ok(!script.includes('Lume needs Windows 11 or later.'));
+  const onInit = script.indexOf('Function .onInit');
+  const start = script.indexOf('!else', onInit);
+  const normal = script.slice(start, script.indexOf('!endif', start));
+  assert.ok(normal.includes('${If} $0 < 19041'));
+  assert.ok(normal.includes('Lume needs Windows 10 version 2004 (build 19041) or later.'));
+  assert.ok(
+    normal.includes(
+      'Windows 10 detected. Runtime compatibility has not been verified on this version of Windows. WSL 2 is still required.',
+    ),
+  );
+  assert.ok(normal.includes('/SD IDCANCEL IDOK windows10_continue'));
+  assert.ok(normal.indexOf('$0 < 19041') < normal.indexOf('$0 < 22000'));
+  assert.ok(normal.indexOf('$0 < 22000') < normal.indexOf('windows10_continue:'));
+});
+
 test('build propagates opt-in and packaged app blocks upstream automatic updates', async () => {
   const build = await readFile(new URL('../scripts/build-windows.mjs', import.meta.url), 'utf8');
   const main = await readFile(new URL('../main/main.mjs', import.meta.url), 'utf8');
@@ -240,7 +261,9 @@ test('the hosted runtime replaces the built one and its checksum is baked in', a
     JSON.stringify({ version: 1, platform: 'win32-x64', images: hosted }),
   );
   const archivePath = join(staging, 'guest.tar.gz');
-  await createArchive({ gzip: true, file: archivePath, cwd: staging }, ['opt/nod-assets/manifest.json']);
+  await createArchive({ gzip: true, file: archivePath, cwd: staging }, [
+    'opt/nod-assets/manifest.json',
+  ]);
   const archive = await readFile(archivePath);
   const expanded = gunzipSync(archive);
   const directory = await mkdtemp(join(tmpdir(), 'lume-runtime-'));

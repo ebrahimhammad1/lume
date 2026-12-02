@@ -170,6 +170,18 @@ Function EnsureGuest
   guest_silent_mode:
   StrCpy $R5 "-Silent"
   guest_mode_ready:
+!ifdef NOD_INSTALLER_TRACE
+    IfFileExists "$PLUGINSDIR\guest-download.ps1" 0 guest_trace_missing
+    FileOpen $R9 "$TEMP\lume-guest-download-trace.txt" w
+    FileWrite $R9 "script=present in $PLUGINSDIR$\r$\n"
+    FileClose $R9
+    Goto guest_trace_done
+  guest_trace_missing:
+    FileOpen $R9 "$TEMP\lume-guest-download-trace.txt" w
+    FileWrite $R9 "script=missing from $PLUGINSDIR$\r$\n"
+    FileClose $R9
+  guest_trace_done:
+!endif
   guest_try:
     Delete "$R1"
     Delete "$PLUGINSDIR\guest-download.txt"
@@ -184,6 +196,11 @@ Function EnsureGuest
       FileRead $R8 $R2
       FileClose $R8
     guest_reason_ready:
+!ifdef NOD_INSTALLER_TRACE
+    FileOpen $R9 "$TEMP\lume-guest-download-trace.txt" w
+    FileWrite $R9 "exit=$R6$\r$\nreason=$R2$\r$\noutput=$R7$\r$\n"
+    FileClose $R9
+!endif
     StrCmp $R6 "2" guest_cancelled
     StrCmp $R5 "-Silent" guest_failed
     MessageBox MB_RETRYCANCEL|MB_ICONSTOP "Lume could not download its private computer.$\r$\n$\r$\n$R2$\r$\n$\r$\nSelect Retry to try again." /SD IDCANCEL IDRETRY guest_try

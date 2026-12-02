@@ -299,6 +299,7 @@ jobs:
             $env:NOD_RUNTIME_DOWNLOAD_URL = $url
             $env:NOD_ALLOW_INSECURE_RUNTIME_URL = 'true'
             $env:NOD_ALLOW_ANY_WINDOWS = 'true'
+            $env:NOD_INSTALLER_TRACE = 'true'
             node desktop/scripts/build-windows.mjs
             if ($LASTEXITCODE -ne 0) { throw "the smoke build failed with $LASTEXITCODE" }
             $setup = Join-Path $env:GITHUB_WORKSPACE 'dist/smoke/lume-Setup-x64.exe'
@@ -315,6 +316,11 @@ jobs:
             if ($first.ExitCode -ne 0) {
               Write-Host "runtime requests so far: $(Get-RuntimeRequests)"
               Get-Content $requests -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+              $trace = Join-Path $env:TEMP 'lume-guest-download-trace.txt'
+              if (Test-Path $trace) {
+                Write-Host 'the installer wrote a trace:'
+                Get-Content $trace | ForEach-Object { Write-Host $_ }
+              }
               throw "the installer exited with $($first.ExitCode)"
             }
             if (-not (Test-Path $installed)) { throw 'the installer did not place guest.tar.gz' }
@@ -437,8 +443,12 @@ jobs:
           Write-Host "Windows build: $([Environment]::OSVersion.Version.Build)"
           Write-Host "Virtualization firmware: $((Get-CimInstance Win32_Processor).VirtualizationFirmwareEnabled)"
           wsl.exe --status 2>&1 | Out-String | Write-Host
+          Write-Host "wsl --status exit code: $LASTEXITCODE"
           wsl.exe --list --verbose 2>&1 | Out-String | Write-Host
+          Write-Host "wsl --list exit code: $LASTEXITCODE"
           Get-ChildItem dist/windows | Select-Object Name,Length | Format-Table -AutoSize | Out-String | Write-Host
+          # This step only records what the runner offers; it must not fail the job.
+          exit 0
 
       - name: Item 1 - app starts and imports the guest
         id: startup

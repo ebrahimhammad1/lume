@@ -152,6 +152,7 @@ await run(
     `/DRUNTIME_BYTES=${manifest.guest.bytes}`,
     `/DRUNTIME_DOWNLOAD_SCRIPT=${join(root, 'desktop/scripts/guest-download.ps1')}`,
     ...(process.env.NOD_ALLOW_ANY_WINDOWS === 'true' ? ['/DNOD_ALLOW_ANY_WINDOWS'] : []),
+    ...(process.env.NOD_INSTALLER_TRACE === 'true' ? ['/DNOD_INSTALLER_TRACE'] : []),
     ...(signed
       ? [
           `/DNODE=${process.execPath}`,

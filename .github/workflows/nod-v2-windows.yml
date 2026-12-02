@@ -355,8 +355,16 @@ jobs:
             if ($requestsAfterStart -gt $requestsAfterInstall) {
               throw 'Lume downloaded the runtime on first run instead of using the installed copy'
             }
-            $stray = Get-ChildItem (Join-Path $env:APPDATA 'nod') -Recurse -Filter 'guest-*.tar.gz' -ErrorAction SilentlyContinue
+            # The app keeps its profile under %APPDATA%\Lume; 'nod' was the pre-rename name.
+            $stray = @()
+            foreach ($name in @('Lume', 'nod')) {
+              $folder = Join-Path $env:APPDATA $name
+              if (Test-Path $folder) {
+                $stray += Get-ChildItem $folder -Recurse -Filter 'guest-*.tar.gz' -ErrorAction SilentlyContinue
+              }
+            }
             if ($stray) { throw "Lume wrote a downloaded runtime on first run: $($stray.FullName -join ', ')" }
+            Write-Host "Looked for a stray runtime archive in $env:APPDATA\Lume and $env:APPDATA\nod." 
             Write-Host 'First run made no runtime download request.'
 
             # Lume removes guest.tar.gz once it has imported the guest, so a missing file

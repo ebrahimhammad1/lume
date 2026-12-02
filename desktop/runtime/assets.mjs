@@ -21,6 +21,7 @@ import { pipeline } from 'node:stream/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { createGunzip } from 'node:zlib';
 import { Parser } from 'tar';
+import { fetchWithRetry } from './net-retry.mjs';
 
 const pending = new Map();
 const hashPattern = /^[a-f0-9]{64}$/;
@@ -579,14 +580,19 @@ export async function resumableDownload(
       const address = new URL(url);
       if (address.protocol !== 'https:' || address.username || address.password)
         throw new Error('Lume received an unsafe download address.');
-      response = await request(url, {
-        signal,
-        redirect: 'manual',
-        headers: {
-          accept: 'application/octet-stream',
-          ...(ranged ? { range: `bytes=${start}-` } : {}),
+      response = await fetchWithRetry(
+        request,
+        url,
+        {
+          signal,
+          redirect: 'manual',
+          headers: {
+            accept: 'application/octet-stream',
+            ...(ranged ? { range: `bytes=${start}-` } : {}),
+          },
         },
-      });
+        { signal },
+      );
       if (![301, 302, 303, 307, 308].includes(response.status)) break;
       await response.body?.cancel();
       url = new URL(response.headers.get('location') || '', url).href;

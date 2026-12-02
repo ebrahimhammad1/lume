@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { fetchWithRetry } from '../runtime/net-retry.mjs';
 
 const hash = /^[a-f0-9]{64}$/;
 const sourceHash = /^[a-f0-9]{40}$/;
@@ -60,11 +61,16 @@ function published(release, tag) {
 async function json(url, request, signal, accept = 'application/json') {
   let address = https(url);
   for (let redirects = 0; redirects <= 3; redirects++) {
-    const response = await request(address, {
-      signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(30_000)]),
-      headers: { accept },
-      redirect: 'manual',
-    });
+    const response = await fetchWithRetry(
+      request,
+      address,
+      {
+        signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(30_000)]),
+        headers: { accept },
+        redirect: 'manual',
+      },
+      { signal, attempts: 3, delays: [500, 1_500] },
+    );
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       address = https(new URL(response.headers.get('location') || '', address).href);
       await response.body?.cancel();
@@ -90,10 +96,15 @@ async function json(url, request, signal, accept = 'application/json') {
 
 async function githubReleaseTag(repository, name, request, signal) {
   const alias = `https://github.com/${repository}/releases/latest/download/${name}`;
-  const response = await request(alias, {
-    signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(30_000)]),
-    redirect: 'manual',
-  });
+  const response = await fetchWithRetry(
+    request,
+    alias,
+    {
+      signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(30_000)]),
+      redirect: 'manual',
+    },
+    { signal, attempts: 3, delays: [500, 1_500] },
+  );
   await response.body?.cancel();
   if (response.status >= 400)
     throw new Error(`The desktop update request failed (HTTP ${response.status}).`);

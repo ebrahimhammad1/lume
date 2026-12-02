@@ -202,14 +202,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ inputs.version }}
+          RUNTIME_URL: ${{ inputs.runtime_url }}
           NOD_RUNTIME_ASSETS: ${{ github.workspace }}/.local/windows-runtime-assets
         run: |
           $dir = '.local/windows-runtime-assets'
           New-Item -ItemType Directory -Force $dir | Out-Null
-          gh release download $env:VERSION --repo $env:GITHUB_REPOSITORY --dir $dir `
-            --pattern 'lume-Runtime-win32-x64.tar.gz' --clobber
-          if ($LASTEXITCODE -ne 0) {
-            throw "no lume-Runtime-win32-x64.tar.gz on the $env:VERSION release"
+          # Take the bytes the installer will download, so the archive in the
+          # release and the archive at the address are the same file.
+          if ($env:RUNTIME_URL) {
+            Write-Host "Staging the runtime from $env:RUNTIME_URL"
+            curl.exe -fL --retry 3 -o "$dir/lume-Runtime-win32-x64.tar.gz" $env:RUNTIME_URL
+            if ($LASTEXITCODE -ne 0) { throw "could not download $env:RUNTIME_URL" }
+          } else {
+            gh release download $env:VERSION --repo $env:GITHUB_REPOSITORY --dir $dir `
+              --pattern 'lume-Runtime-win32-x64.tar.gz' --clobber
+            if ($LASTEXITCODE -ne 0) {
+              throw "no lume-Runtime-win32-x64.tar.gz on the $env:VERSION release"
+            }
           }
           node desktop/scripts/stage-runtime-from-release.mjs "$dir/lume-Runtime-win32-x64.tar.gz"
           if ($LASTEXITCODE -ne 0) { throw "stage-runtime-from-release failed with $LASTEXITCODE" }

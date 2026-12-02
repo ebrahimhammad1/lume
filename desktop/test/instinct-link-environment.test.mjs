@@ -28,6 +28,8 @@ test('the packaged app points the link at the bundled bridge and Python', async 
   assert.ok(helper.includes('"-m","nodbridge"'));
   assert.ok(helper.includes("join(profileRoot, 'instinct-link', 'nod-bridge')"));
   assert.ok(helper.includes('process.env.NOD_INSTINCT_LINK_COMMAND || python'));
+  assert.ok(helper.includes('!process.env.NOD_TG_API_ID'));
+  assert.ok(helper.includes('!process.env.NOD_TG_API_HASH'));
   assert.ok(main.includes('...instinctBridgeEnvironment(),'));
 });
 

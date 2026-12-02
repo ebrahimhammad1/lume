@@ -1398,8 +1398,12 @@ function availablePort(preferred = 0) {
 // link needs no Python installed on the machine. Values set in the environment still win.
 function instinctBridgeEnvironment() {
   const python = join(engineRoot, 'python', 'python.exe');
+  // Off until the Telegram app id and hash exist: the link has nothing to say before then,
+  // and a bridge that can only answer "not set" is worse than a feature that stays dark.
   if (
     !app.isPackaged ||
+    !process.env.NOD_TG_API_ID ||
+    !process.env.NOD_TG_API_HASH ||
     !existsSync(python) ||
     !existsSync(join(engineRoot, 'instinct-bridge/nodbridge'))
   )

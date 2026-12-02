@@ -5966,10 +5966,13 @@ test('Windows profile hardening never stops setup when a folder refuses the ACL 
       exitCode: 1,
     });
   };
-  assert.deepEqual(await protectWindowsProfile(profile, directory, { execute: refused, env: windows }), {
-    hardened: false,
-    detail: 'Lume runtime command failed (1): UnauthorizedAccessException',
-  });
+  assert.deepEqual(
+    await protectWindowsProfile(profile, directory, { execute: refused, env: windows }),
+    {
+      hardened: false,
+      detail: 'Lume runtime command failed (1): UnauthorizedAccessException',
+    },
+  );
   assert.deepEqual(await readdir(profile), [], 'the write probe is cleaned up');
   assert.deepEqual(
     await protectWindowsProfile(profile, directory, {
@@ -5979,7 +5982,10 @@ test('Windows profile hardening never stops setup when a folder refuses the ACL 
     { hardened: false, detail: 'skipped: exFAT volume' },
   );
   assert.deepEqual(
-    await protectWindowsProfile(profile, directory, { execute: async () => 'hardened\n', env: windows }),
+    await protectWindowsProfile(profile, directory, {
+      execute: async () => 'hardened\n',
+      env: windows,
+    }),
     { hardened: true, detail: 'hardened' },
   );
   if (process.platform !== 'win32') {
@@ -9304,12 +9310,14 @@ test('manual update failures offer only the official download page without anoth
 test('a build with no update feed has no source, so nothing checks and nothing fails', async () => {
   assert.equal(createUpdateSource({}), undefined);
   assert.equal(createUpdateSource({ sourceUrl: undefined, repository: undefined }), undefined);
-  assert.throws(() => createUpdateSource({ repository: 'not a repository' }), /repository is invalid/);
+  assert.throws(
+    () => createUpdateSource({ repository: 'not a repository' }),
+    /repository is invalid/,
+  );
 });
 
 test('a published manifest feed offers the newer build and names the files beside it', async () => {
-  const feed =
-    'https://github.com/ebrahimhammad1/lume/releases/download/v2/release-win32-x64.json';
+  const feed = 'https://github.com/ebrahimhammad1/lume/releases/download/v2/release-win32-x64.json';
   const manifest = {
     version: '2.0.34',
     source: 'b'.repeat(40),
@@ -9350,8 +9358,7 @@ test('a published manifest feed offers the newer build and names the files besid
 });
 
 test('an unpublished feed offers nothing, and only a real failure is reported', async () => {
-  const feed =
-    'https://github.com/ebrahimhammad1/lume/releases/download/v2/release-win32-x64.json';
+  const feed = 'https://github.com/ebrahimhammad1/lume/releases/download/v2/release-win32-x64.json';
   for (const status of [404, 410]) {
     const source = createUpdateSource({
       manifestUrl: feed,
@@ -9369,8 +9376,7 @@ test('an unpublished feed offers nothing, and only a real failure is reported', 
 });
 
 test('a feed that names other files or carries a bad hash is refused', async () => {
-  const feed =
-    'https://github.com/ebrahimhammad1/lume/releases/download/v2/release-win32-x64.json';
+  const feed = 'https://github.com/ebrahimhammad1/lume/releases/download/v2/release-win32-x64.json';
   const valid = {
     version: '2.0.34',
     source: 'b'.repeat(40),
@@ -9400,7 +9406,10 @@ test('a feed that names other files or carries a bad hash is refused', async () 
     ),
     /do not match their metadata/,
   );
-  await assert.rejects(withManifest({ ...valid, version: '2.0' }).latest('2.0.33'), /version is invalid/);
+  await assert.rejects(
+    withManifest({ ...valid, version: '2.0' }).latest('2.0.33'),
+    /version is invalid/,
+  );
   assert.throws(
     () => createUpdateSource({ manifestUrl: 'http://example.invalid/release-win32-x64.json' }),
     /address is invalid/,
@@ -9435,6 +9444,7 @@ test('failed desktop updates expose safe details and allow an explicit retry wit
   const updater = {
     async check() {
       checks++;
+      f.reportUpdateStatus('downloading');
       if (checks < 3) throw failure;
     },
   };
@@ -9476,6 +9486,42 @@ test('failed desktop updates expose safe details and allow an explicit retry wit
   assert.equal(checks, 3);
 });
 
+test('an automatic check that cannot reach the feed stays silent and is retried later', async (t) => {
+  const prompts = [];
+  let checks = 0;
+  const updater = {
+    async check() {
+      checks++;
+      throw new Error('The update request failed (HTTP 503).');
+    },
+  };
+  const f = await runningDesktop(t, () => assert.fail('No engine request is needed.'), {
+    prompt: (options) => {
+      prompts.push(options);
+      return { response: 2 };
+    },
+  });
+  f.showEngine();
+  await new Promise(setImmediate);
+  const window = f.windows.at(-1);
+  const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
+  const status = f.handlers.get('nod:updates:status');
+  for (let attempt = 0; attempt < 3; attempt++)
+    await assert.rejects(f.checkUpdates(updater, false), /HTTP 503/);
+  assert.equal(checks, 3);
+  assert.equal(status(event).failure, undefined);
+  assert.equal(prompts.length, 0);
+  assert.equal(
+    window.sent.some(([channel, value]) => channel === 'nod:updates:status' && value.failure),
+    false,
+  );
+  const log = await readFile(join(f.profileRoot, 'logs/startup.log'), 'utf8');
+  assert.ok(log.includes('update error phase=checking '));
+  // A feed that answers with nothing (404) is not even an error: no update, no failure.
+  assert.equal(await f.checkUpdates({ check: async () => undefined }, false), undefined);
+  assert.equal(status(event).failure, undefined);
+});
+
 test('update failure details mask paths with spaces and keep structured reasons and statuses', async (t) => {
   for (const failure of [
     new Error('Could not access /Users/Synthetic Owner/Updates/archive.zip: EACCES'),
@@ -9511,6 +9557,7 @@ test('update failure details mask paths with spaces and keep structured reasons 
       f.checkUpdates(
         {
           check: async () => {
+            f.reportUpdateStatus('downloading');
             throw failure;
           },
         },
@@ -9610,10 +9657,7 @@ test('native update installation failures show the reason and retry or open the 
       assert.equal(prompts[0].detail.includes('Synthetic Owner'), false);
       assert.equal(f.children[0].killed, true);
       assert.equal(exits, platform === 'win32' || choice !== 0 ? 1 : 0);
-      assert.deepEqual(
-        f.externalURLs,
-        choice === 1 ? ['https://getlume.web.app/'] : [],
-      );
+      assert.deepEqual(f.externalURLs, choice === 1 ? ['https://getlume.web.app/'] : []);
     }
 });
 
@@ -9775,10 +9819,7 @@ test('the update notice shows failure recovery and keeps newer status after a la
   const document = page.window.document;
   assert.match(document.body.textContent, /could not download/);
   assert.match(document.querySelector('[role="alert"]').textContent, /timed out/);
-  assert.equal(
-    document.querySelector('a').href,
-    'https://getlume.web.app/',
-  );
+  assert.equal(document.querySelector('a').href, 'https://getlume.web.app/');
   view.flushSync(() => document.querySelector('a').click());
   assert.equal(downloads, 1);
   const button = (label) =>

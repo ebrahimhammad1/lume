@@ -2490,6 +2490,12 @@ async function checkForUpdates(manual = true, restartReady = false, confirmed = 
         if (quitting) return;
         const phase = restarting ? 'restart' : updateStep;
         const message = updateFailureDetails(error);
+        // An automatic check that cannot reach the feed is not something the owner can act
+        // on: stay silent, log it once through the update event, and let the scheduler retry.
+        if (!updateRequestedManually && !restarting && phase === 'checking') {
+          await updateEvent('error', { phase, message });
+          throw error;
+        }
         if (
           updateRequestedManually ||
           updateFailure?.phase !== phase ||

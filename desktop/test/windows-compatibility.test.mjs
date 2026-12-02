@@ -195,3 +195,63 @@ test('installer downloads the runtime from the address baked into it', async () 
   assert.ok(downloader.includes('Remove-Item -LiteralPath $Destination -Force'));
   assert.ok(downloader.includes('exit 3'));
 });
+test('the hosted runtime replaces the built one and its checksum is baked in', async () => {
+  const { createHash } = await import('node:crypto');
+  const { createServer } = await import('node:http');
+  const { mkdtemp, rm, stat, writeFile } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const { spawn } = await import('node:child_process');
+  const { gzipSync } = await import('node:zlib');
+
+  const expanded = Buffer.from('guest root filesystem');
+  const archive = gzipSync(expanded);
+  const directory = await mkdtemp(join(tmpdir(), 'lume-runtime-'));
+  const write = (name, body) => writeFile(join(directory, name), body);
+  await write(
+    'manifest.json',
+    JSON.stringify({ images: ['workspace'], guest: { file: 'guest.tar.gz', bytes: 1 } }),
+  );
+  await write(
+    'runtime-win32-x64-abc.json',
+    JSON.stringify({ fingerprint: 'abc', guest: { file: 'guest.tar.gz', bytes: 1 } }),
+  );
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'content-length': archive.length });
+    response.end(archive);
+  });
+  await new Promise((accept) => server.listen(0, '127.0.0.1', accept));
+  const url = `http://127.0.0.1:${server.address().port}/lume-Runtime-win32-x64.tar.gz`;
+  try {
+    const script = fileURLToPath(new URL('../scripts/fetch-runtime.mjs', import.meta.url));
+    const code = await new Promise((accept, reject) => {
+      const child = spawn(process.execPath, [script], {
+        env: { ...process.env, NOD_RUNTIME_ASSETS: directory, NOD_RUNTIME_DOWNLOAD_URL: url },
+        stdio: 'ignore',
+      });
+      child.once('error', reject);
+      child.once('close', accept);
+    });
+    assert.equal(code, 0);
+    const expected = {
+      file: 'guest.tar.gz',
+      bytes: archive.length,
+      sha256: createHash('sha256').update(archive).digest('hex'),
+      expandedBytes: expanded.length,
+    };
+    for (const name of ['manifest.json', 'runtime-win32-x64-abc.json']) {
+      const document = JSON.parse(await readFile(join(directory, name), 'utf8'));
+      assert.deepEqual(document.guest, expected, name);
+    }
+    assert.deepEqual(await readFile(join(directory, 'manifest.json'), 'utf8').then(JSON.parse), {
+      images: ['workspace'],
+      guest: expected,
+    });
+    assert.deepEqual(await readFile(join(directory, 'guest.tar.gz')), archive);
+    await assert.rejects(stat(join(directory, 'guest.tar.gz.part')));
+  } finally {
+    server.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

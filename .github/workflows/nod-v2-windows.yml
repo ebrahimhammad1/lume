@@ -164,6 +164,16 @@ jobs:
           node desktop/scripts/prepare-windows-runtime.mjs --prebuilt-images
           if ($LASTEXITCODE -ne 0) { throw "prepare-windows-runtime failed with $LASTEXITCODE" }
 
+      - name: Use the runtime at the installer's download address
+        if: ${{ inputs.runtime_url != '' }}
+        shell: pwsh
+        env:
+          NOD_RUNTIME_ASSETS: ${{ github.workspace }}/.local/windows-runtime-assets
+          NOD_RUNTIME_DOWNLOAD_URL: ${{ inputs.runtime_url }}
+        run: |
+          node desktop/scripts/fetch-runtime.mjs
+          if ($LASTEXITCODE -ne 0) { throw "fetch-runtime failed with $LASTEXITCODE" }
+
       - name: Make NSIS available
         shell: pwsh
         run: |

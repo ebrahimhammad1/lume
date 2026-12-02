@@ -35,6 +35,10 @@ on:
         description: Skip the build and test the installer currently in the draft release (empty builds everything)
         required: false
         default: ''
+      runtime_assets_from_release:
+        description: Skip preparing the runtime images and reuse the runtime-assets-* already on the draft release
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -49,7 +53,7 @@ concurrency:
 jobs:
   runtime-images:
     name: Prepare runtime images (Linux)
-    if: github.repository == 'ebrahimhammad1/lume' && inputs.installer_run_id == ''
+    if: github.repository == 'ebrahimhammad1/lume' && inputs.installer_run_id == '' && inputs.runtime_assets_from_release != true
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -124,9 +128,13 @@ jobs:
           # name and is turned back into a path by the build job.
           stage=$(mktemp -d)
           cd .local/windows-runtime-assets
-          find . -type f -print | sort | while read -r file; do
-            asset="runtime-assets-$(printf '%s' "${file#./}" | tr '/' '~')"
-            cp "$file" "$stage/$asset"
+          for file in guest.tar.gz manifest.json images-manifest.json runtime-win32-x64-*.json; do
+            [ -f "$file" ] || continue
+            cp "$file" "$stage/runtime-assets-$file"
+          done
+          for file in images/*; do
+            [ -f "$file" ] || continue
+            cp "$file" "$stage/runtime-assets-image-$(basename "$file")"
           done
           ls -l "$stage"
           gh release upload "$VERSION" "$stage"/* --clobber --repo "$GITHUB_REPOSITORY"
@@ -188,7 +196,29 @@ jobs:
           pnpm run build
           if ($LASTEXITCODE -ne 0) { throw "pnpm run build failed with $LASTEXITCODE" }
 
+      - name: Take the published runtime from the draft release
+        if: inputs.runtime_assets_from_release == true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+          NOD_RUNTIME_ASSETS: ${{ github.workspace }}/.local/windows-runtime-assets
+        run: |
+          $dir = '.local/windows-runtime-assets'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          gh release download $env:VERSION --repo $env:GITHUB_REPOSITORY --dir $dir `
+            --pattern 'lume-Runtime-win32-x64.tar.gz' --clobber
+          if ($LASTEXITCODE -ne 0) {
+            throw "no lume-Runtime-win32-x64.tar.gz on the $env:VERSION release"
+          }
+          node desktop/scripts/stage-runtime-from-release.mjs "$dir/lume-Runtime-win32-x64.tar.gz"
+          if ($LASTEXITCODE -ne 0) { throw "stage-runtime-from-release failed with $LASTEXITCODE" }
+          Get-ChildItem $dir -File |
+            Select-Object FullName,Length |
+            Format-Table -AutoSize | Out-String -Width 300 | Write-Host
+
       - name: Download the prepared runtime assets from the draft release
+        if: inputs.runtime_assets_from_release != true
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -200,16 +230,26 @@ jobs:
           gh release download $env:VERSION --repo $env:GITHUB_REPOSITORY --dir $dir --pattern 'runtime-assets-*'
           if ($LASTEXITCODE -ne 0) { throw "no runtime-assets-* assets on the $env:VERSION release" }
           Get-ChildItem $dir -Filter 'runtime-assets-*' -File | ForEach-Object {
-            $relative = $_.Name.Substring('runtime-assets-'.Length).Replace('~', '/')
-            $target = Join-Path $dir $relative
+            $name = $_.Name.Substring('runtime-assets-'.Length)
+            if ($name.StartsWith('image-')) {
+              $target = Join-Path "$dir/images" $name.Substring('image-'.Length)
+            } else {
+              $target = Join-Path $dir $name
+            }
             New-Item -ItemType Directory -Force (Split-Path $target -Parent) | Out-Null
             Move-Item -Force $_.FullName $target
+          }
+          foreach ($required in @('guest.tar.gz', 'manifest.json', 'images-manifest.json')) {
+            if (-not (Test-Path (Join-Path $dir $required))) {
+              throw "The runtime assets are missing $required"
+            }
           }
           Get-ChildItem $dir -Recurse -File |
             Select-Object FullName,Length |
             Format-Table -AutoSize | Out-String -Width 300 | Write-Host
 
       - name: Prepare the Windows runtime from the prebuilt assets
+        if: inputs.runtime_assets_from_release != true
         shell: pwsh
         env:
           NOD_RUNTIME_ASSETS: ${{ github.workspace }}/.local/windows-runtime-assets

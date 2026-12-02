@@ -81,7 +81,11 @@ function Test-Prepared([string]$statePath) {
   if ("$($state.password)" -notmatch '^[a-f0-9]{64}$') { Write-Reason 'state has no password'; return $false }
   if ($state.initializing) { Write-Reason 'setup was interrupted (initializing)'; return $false }
   if ("$($state.guest)" -ne $Sha256.ToLowerInvariant()) { Write-Reason ('state names another runtime: ' + "$($state.guest)"); return $false }
-  $wsl = Join-Path $env:SYSTEMROOT 'System32\wsl.exe'
+  # The installer is a 32-bit program, so this script runs in 32-bit PowerShell, where
+  # System32 is redirected to SysWOW64 and wsl.exe is not there. Sysnative is the real
+  # System32 for such a process.
+  $wsl = Join-Path $env:SYSTEMROOT 'Sysnative\wsl.exe'
+  if (-not (Test-Path -LiteralPath $wsl -PathType Leaf)) { $wsl = Join-Path $env:SYSTEMROOT 'System32\wsl.exe' }
   if (-not (Test-Path -LiteralPath $wsl -PathType Leaf)) { Write-Reason 'wsl.exe missing'; return $false }
   $name = "$($state.distribution)"
   $listed = ((& $wsl --list --quiet 2>$null | Out-String) -replace "`0", '')

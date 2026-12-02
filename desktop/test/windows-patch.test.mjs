@@ -272,3 +272,11 @@ test('the apply step backs up what it replaces and rolls back on failure', () =>
   assert.match(decode(patched), /patch\.json/);
   assert.match(decode(full), /lume-Setup-x64\.exe/);
 });
+
+test('the engine bundle ships every runtime file windows.mjs imports', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const windows = await readFile(new URL('../runtime/windows.mjs', import.meta.url), 'utf8');
+  const bundle = await readFile(new URL('../scripts/engine-source.mjs', import.meta.url), 'utf8');
+  for (const [, file] of windows.matchAll(/from '\.\/([\w-]+\.mjs)'/g))
+    assert.ok(bundle.includes(`desktop/runtime/${file}`), `${file} is imported but not bundled`);
+});

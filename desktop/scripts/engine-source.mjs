@@ -18,7 +18,11 @@ export async function copyEngineSource({ root, target, platform = 'darwin' }) {
     'desktop/runtime/assets.mjs',
     'desktop/runtime/guest-config.mjs',
     ...(platform === 'win32'
-      ? ['desktop/runtime/windows.mjs', 'desktop/runtime/protect-profile.ps1']
+      ? [
+          'desktop/runtime/windows.mjs',
+          'desktop/runtime/windows-patch.mjs',
+          'desktop/runtime/protect-profile.ps1',
+        ]
       : []),
   ]) {
     await mkdir(dirname(join(target, path)), { recursive: true });

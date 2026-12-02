@@ -129,8 +129,15 @@ class LoopTests(unittest.TestCase):
         b, t, d = make(lambda s: [], approve=lambda k, x: True)
         self.assertEqual(b.request("run", "a\nb").state, "err")
         self.assertEqual(b.request("edit", "/etc/x\nnew").state, "err")
-        r = b.request("run", "pwd")
-        self.assertEqual(os.path.realpath(r.text.split("\n")[1]), os.path.realpath(d))
+        # `pwd` on Windows is a Git-for-Windows shim that prints its own mount form
+        # (/tmp/... or D:\tmp\...) rather than the directory the child really ran in.
+        # The shell's own cd builtin reports the cwd the bridge actually set.
+        listing = "cd" if os.name == "nt" else "pwd"
+        r = b.request("run", listing)
+        self.assertEqual(
+            os.path.normcase(os.path.realpath(r.text.split("\n")[1])),
+            os.path.normcase(os.path.realpath(d)),
+        )
         self.assertEqual(b.request("run", "exit 3").state, "err")
 
     def test_chat_with_file_context_in_payload(self):

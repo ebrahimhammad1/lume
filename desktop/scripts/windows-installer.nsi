@@ -23,6 +23,14 @@ Unicode true
 !ifndef RUNTIME_DOWNLOAD_SCRIPT
   !define RUNTIME_DOWNLOAD_SCRIPT "${__FILEDIR__}\guest-download.ps1"
 !endif
+!ifndef RUNTIME_REUSE_SCRIPT
+  !define RUNTIME_REUSE_SCRIPT "${__FILEDIR__}\guest-reuse.ps1"
+!endif
+; The app keeps its profile under %APPDATA%\<name>; the name comes from the packaged
+; package.json, so it can be overridden at build time.
+!ifndef NOD_APP_DATA
+  !define NOD_APP_DATA "Lume"
+!endif
 !ifdef NOD_EXPERIMENTAL_WINDOWS10
   !define NOD_INSTALL_KEY "lume-win10-experiment"
   !define NOD_DISPLAY_NAME "Lume Windows 10 Experiment"
@@ -164,8 +172,24 @@ Function EnsureGuest
     Pop $R7
     StrCmp $R6 "0" guest_done
   guest_need_file:
-  StrCmp "${RUNTIME_DOWNLOAD_URL}" "" guest_no_url
+  ; Nothing on disk that the app expects, but the machine may already have what this
+  ; runtime produces: a private computer prepared from this exact archive needs no
+  ; download at all, and an archive the app downloaded earlier can be copied instead.
   InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "/oname=guest-reuse.ps1" "${RUNTIME_REUSE_SCRIPT}"
+  IfFileExists "$PLUGINSDIR\guest-reuse.ps1" 0 guest_no_reuse
+    DetailPrint "Checking for a private computer already on this PC..."
+    nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\guest-reuse.ps1" -PreparedOnly -Sha256 "${RUNTIME_SHA256}" -ProfileRoot "$APPDATA\${NOD_APP_DATA}\profiles\local"'
+    Pop $R6
+    Pop $R7
+    StrCmp $R6 "0" guest_prepared
+    nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\guest-reuse.ps1" -Sha256 "${RUNTIME_SHA256}" -Bytes "${RUNTIME_BYTES}" -ProfileRoot "$APPDATA\${NOD_APP_DATA}\profiles\local" -Destination "$R3"'
+    Pop $R6
+    Pop $R7
+    StrCmp $R6 "0" guest_reused
+  guest_no_reuse:
+  StrCmp "${RUNTIME_DOWNLOAD_URL}" "" guest_no_url
   SetOutPath "$PLUGINSDIR"
   File "/oname=guest-download.ps1" "${RUNTIME_DOWNLOAD_SCRIPT}"
   StrCpy $R5 ""
@@ -230,6 +254,22 @@ Function EnsureGuest
   guest_cleanup:
     Delete "$PLUGINSDIR\guest-download.ps1"
     Delete "$PLUGINSDIR\guest-download.txt"
+    SetOutPath "$INSTDIR"
+    Goto guest_done
+  guest_reused:
+    ; The copy has to verify too, or the download still runs.
+    nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "$PLUGINSDIR\guest-reuse.ps1" -VerifyOnly -Sha256 "${RUNTIME_SHA256}" -Bytes "${RUNTIME_BYTES}" -Destination "$R3"'
+    Pop $R6
+    Pop $R7
+    StrCmp $R6 "0" guest_reuse_verified
+    Delete "$R3"
+    Goto guest_no_reuse
+  guest_reuse_verified:
+    DetailPrint "Reused the private computer already downloaded on this PC."
+    SetOutPath "$INSTDIR"
+    Goto guest_done
+  guest_prepared:
+    DetailPrint "The private computer is already installed."
     SetOutPath "$INSTDIR"
     Goto guest_done
   guest_no_url:

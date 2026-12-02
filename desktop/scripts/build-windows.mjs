@@ -153,6 +153,7 @@ await run(
     `/DRUNTIME_SHA256=${manifest.guest.sha256}`,
     `/DRUNTIME_BYTES=${manifest.guest.bytes}`,
     `/DRUNTIME_DOWNLOAD_SCRIPT=${join(root, 'desktop/scripts/guest-download.ps1')}`,
+    `/DRUNTIME_REUSE_SCRIPT=${join(root, 'desktop/scripts/guest-reuse.ps1')}`,
     ...(process.env.NOD_ALLOW_ANY_WINDOWS === 'true' ? ['/DNOD_ALLOW_ANY_WINDOWS'] : []),
     ...(process.env.NOD_INSTALLER_TRACE === 'true' ? ['/DNOD_INSTALLER_TRACE'] : []),
     ...(signed

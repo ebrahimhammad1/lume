@@ -212,6 +212,36 @@ test('installer downloads the runtime from the address baked into it', async () 
   assert.ok(downloader.includes('Remove-Item -LiteralPath $Destination -Force'));
   assert.ok(downloader.includes('exit 3'));
 });
+
+test('the installer reuses a private computer already on the machine', async () => {
+  const script = await readFile(
+    new URL('../scripts/windows-installer.nsi', import.meta.url),
+    'utf8',
+  );
+  const build = await readFile(new URL('../scripts/build-windows.mjs', import.meta.url), 'utf8');
+  const reuser = await readFile(new URL('../scripts/guest-reuse.ps1', import.meta.url), 'utf8');
+  // Both checks run before the download is offered, so a machine that already has the
+  // runtime never fetches it again.
+  assert.ok(script.includes('guest-reuse.ps1'));
+  assert.ok(script.indexOf('-PreparedOnly') > 0);
+  assert.ok(script.indexOf('-PreparedOnly') < script.indexOf('/oname=guest-download.ps1'));
+  assert.ok(script.includes('guest_prepared'));
+  assert.ok(script.includes('guest_reused'));
+  // A copy is only trusted once it verifies in place, and a bad one still downloads.
+  assert.ok(script.includes('-VerifyOnly -Sha256 "${RUNTIME_SHA256}"'));
+  assert.ok(script.includes('Goto guest_no_reuse'));
+  assert.ok(build.includes('/DRUNTIME_REUSE_SCRIPT='));
+  assert.ok(build.includes('guest-reuse.ps1'));
+  // The decision mirrors the app: the state file names this runtime, the distribution
+  // is registered, and the app is not halfway through an import.
+  assert.ok(reuser.includes('desktop-runtime\\state.json'));
+  assert.ok(reuser.includes("$state.guest"));
+  assert.ok(reuser.includes('initializing'));
+  assert.ok(reuser.includes('--list'));
+  assert.ok(reuser.includes('Get-Sha256'));
+  assert.ok(reuser.includes('exit 3'));
+});
+
 test('the hosted runtime replaces the built one and its checksum is baked in', async () => {
   const { createHash } = await import('node:crypto');
   const { createServer } = await import('node:http');

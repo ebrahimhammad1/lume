@@ -59,7 +59,12 @@ async function launch(name, { limit = 900_000, reported = true, attempts = 1 } =
     const failed = fresh.find((line) => /Startup failed|Local runtime failed/.test(line));
     const prepared = fresh.find((line) => line.includes('Local runtime prepared.'));
     if (failed || Date.now() - started > limit) {
+      console.log(`startup.log held ${seen} lines before the launch and ${fresh.length} new ones.`);
+      console.log(`Lume process still running: ${await running()}`);
       console.log(fresh.map((line) => line.slice(0, 400)).join('\n'));
+      const tail = (await lines()).slice(-40);
+      console.log(`--- last ${tail.length} lines of startup.log ---`);
+      console.log(tail.map((line) => line.slice(0, 400)).join('\n'));
       assert.fail(failed ? `Lume failed to start: ${name}.` : `Lume did not start in time: ${name}.`);
     }
     if (prepared) {

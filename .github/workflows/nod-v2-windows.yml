@@ -31,6 +31,10 @@ on:
         description: Runtime download URL baked into the installer (empty keeps the current behaviour)
         required: false
         default: ''
+      installer_run_id:
+        description: Reuse the installer artifact from this run id and only run the functional check (empty builds everything)
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -42,7 +46,7 @@ concurrency:
 jobs:
   runtime-images:
     name: Prepare runtime images (Linux)
-    if: github.repository == 'ebrahimhammad1/lume'
+    if: github.repository == 'ebrahimhammad1/lume' && inputs.installer_run_id == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -104,6 +108,7 @@ jobs:
   build:
     name: Build the Windows installer
     needs: runtime-images
+    if: ${{ !cancelled() && inputs.installer_run_id == '' }}
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
@@ -436,6 +441,10 @@ jobs:
         with:
           name: nod-v2-windows-installer
           path: dist/windows
+          # Empty means this run's own artifact; a run id reuses an earlier build.
+          run-id: ${{ inputs.installer_run_id || github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ebrahimhammad1/lume
 
       - name: Record what this runner can do
         shell: pwsh
@@ -458,6 +467,47 @@ jobs:
           node desktop/scripts/check-windows-startup.mjs
           if ($LASTEXITCODE -ne 0) { throw "startup check failed with $LASTEXITCODE" }
 
+      - name: Record what happened to the app
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Write-Host '--- Lume processes ---'
+          Get-Process lume -ErrorAction SilentlyContinue | Select-Object Id,StartTime,Path | Format-List | Out-String | Write-Host
+          Write-Host '--- Defender status ---'
+          try {
+            Get-MpComputerStatus | Select-Object AntivirusEnabled,RealTimeProtectionEnabled,AntivirusSignatureVersion | Format-List | Out-String | Write-Host
+          } catch { Write-Host "Get-MpComputerStatus failed: $($_.Exception.Message)" }
+          try {
+            $threats = @(Get-MpThreatDetection -ErrorAction Stop | Sort-Object InitialDetectionTime -Descending | Select-Object -First 10 InitialDetectionTime,ThreatID,ActionSuccess,Resources)
+            if ($threats.Count -gt 0) { $threats | Format-List | Out-String -Width 300 | Write-Host } else { Write-Host 'no threat detections recorded' }
+          } catch { Write-Host "Get-MpThreatDetection failed: $($_.Exception.Message)" }
+          try {
+            $events = @(Get-WinEvent -LogName 'Microsoft-Windows-Windows Defender/Operational' -MaxEvents 300 -ErrorAction Stop |
+              Where-Object { $_.Message -match 'lume' } | Select-Object -First 10 TimeCreated,Id,LevelDisplayName,Message)
+            if ($events.Count -gt 0) { $events | Format-List | Out-String -Width 300 | Write-Host } else { Write-Host 'no Defender operational event mentions lume' }
+          } catch { Write-Host "Defender operational log unavailable: $($_.Exception.Message)" }
+          Write-Host '--- WSL state ---'
+          $env:WSL_UTF8 = '1'
+          wsl.exe --list --verbose --all 2>&1 | Out-String | Write-Host
+          Write-Host "wsl --list --verbose --all exit code: $LASTEXITCODE"
+          Write-Host '--- Lume startup log ---'
+          $log = Join-Path $env:APPDATA 'nod/profiles/local/logs/startup.log'
+          if (Test-Path $log) {
+            Write-Host "startup.log exists, $((Get-Item $log).Length) bytes"
+            Get-Content $log -Tail 60 | ForEach-Object { Write-Host $_ }
+          } else {
+            Write-Host "startup.log is missing at $log"
+          }
+          $profileDir = Join-Path $env:APPDATA 'nod'
+          if (Test-Path $profileDir) {
+            Get-ChildItem $profileDir -Recurse -Depth 2 | Select-Object FullName,Length | Format-Table -AutoSize | Out-String -Width 300 | Write-Host
+          } else {
+            Write-Host "$profileDir does not exist"
+          }
+          # Recording only; this step must not fail the job.
+          exit 0
+
       - name: Items 2-5 - browser, file tools, chat page, postgres
         id: guest
         continue-on-error: true
@@ -473,6 +523,18 @@ jobs:
         run: |
           powershell -ExecutionPolicy Bypass -File scripts\check-nod-instinct.ps1 -Tests 2>&1 | Tee-Object -FilePath dist/functional-instinct.txt
           Write-Host "check-nod-instinct exit code: $LASTEXITCODE"
+
+      - name: Upload the functional diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nod-v2-windows-functional-logs
+          path: |
+            dist/windows/windows-startup.log
+            dist/windows/windows-startup.json
+            dist/functional-instinct.txt
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Summarise the functional check
         if: always()

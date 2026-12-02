@@ -12,6 +12,67 @@ import type { ChatSessionSummary } from '../shared/contracts.ts';
 // session is the existing threads/messages rows.
 const namesPath = () => join(dataRoot, 'chat-sessions.json');
 
+// Tables deleteSession clears by hand, in order. Every other foreign key that points at a
+// thread, turn or message without cascading is found in the catalog and cleared first, so a
+// chat with a task, a schedule or a vault request can still be deleted.
+const CLEARED_BY_HAND = [
+  'feedback_drafts',
+  'audio_messages',
+  'approvals',
+  'artifacts',
+  'turn_events',
+  'messages',
+  'turns',
+  'threads',
+];
+
+type Queryable = { query(text: string, params?: unknown[]): Promise<{ rows: any[] }> };
+
+export async function releaseReferences(
+  client: Queryable,
+  parent: string,
+  rows: string,
+  params: unknown[],
+  seen: Set<string>,
+  depth: number,
+) {
+  if (depth > 4) return;
+  const { rows: references } = await client.query(
+    `SELECT c.conrelid::regclass::text AS child, quote_ident(a.attname) AS col,
+            quote_ident(pa.attname) AS parent_col, a.attnotnull AS required
+       FROM pg_constraint c
+       JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=c.conkey[1]
+       JOIN pg_attribute pa ON pa.attrelid=c.confrelid AND pa.attnum=c.confkey[1]
+      WHERE c.contype='f' AND c.confrelid=$1::regclass AND c.confdeltype IN ('a','r')
+        AND cardinality(c.conkey)=1 AND NOT (c.conrelid::regclass::text = ANY($2::text[]))`,
+    [parent, CLEARED_BY_HAND],
+  );
+  for (const reference of references) {
+    const key = `${reference.child}.${reference.col}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const matching = `${reference.col} IN (SELECT ${reference.parent_col} FROM (${rows}) AS removed)`;
+    // Rows that need the chat to exist, and the tasks it started, go with it. Optional
+    // links (a schedule, a delivery record) are only detached.
+    if (reference.required || (reference.child === 'tasks' && reference.col === 'turn_id')) {
+      await releaseReferences(
+        client,
+        reference.child,
+        `SELECT * FROM ${reference.child} WHERE ${matching}`,
+        params,
+        seen,
+        depth + 1,
+      );
+      await client.query(`DELETE FROM ${reference.child} WHERE ${matching}`, params);
+    } else {
+      await client.query(
+        `UPDATE ${reference.child} SET ${reference.col}=NULL WHERE ${matching}`,
+        params,
+      );
+    }
+  }
+}
+
 export function createNamesStore(path: string) {
   const read = async (): Promise<Record<string, string>> => {
     try {
@@ -169,6 +230,13 @@ export function createSessions(deps: SessionsDeps) {
       if (!target.rows[0]) throw httpError('That chat no longer exists.', 404);
       if (target.rows[0].archived_at === null)
         throw httpError('The active chat cannot be deleted directly.');
+      const seen = new Set<string>();
+      for (const [parent, rows] of [
+        ['messages', 'SELECT * FROM messages WHERE owner_id=$1 AND thread_id=$2'],
+        ['turns', 'SELECT * FROM turns WHERE owner_id=$1 AND thread_id=$2'],
+        ['threads', 'SELECT * FROM threads WHERE owner_id=$1 AND id=$2'],
+      ])
+        await releaseReferences(client, parent, rows, [deps.owner, threadId], seen, 0);
       await client.query('DELETE FROM feedback_drafts WHERE owner_id=$1 AND thread_id=$2', [
         deps.owner,
         threadId,

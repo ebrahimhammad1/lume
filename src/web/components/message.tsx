@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { TaskMark } from './task-mark';
 import { createPortal } from 'react-dom';
-import { Copy, Check, CornerUpLeft, Ellipsis, SmilePlus } from './icons';
+import { Copy, Check, CornerUpLeft, Ellipsis, LoaderCircle, SmilePlus } from './icons';
 import { BrandMark } from './brand';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -805,6 +805,10 @@ export function MessageBubble({
               {pendingAudio && (
                 <div className="message-attachments">
                   <AudioPlayer item={pendingAudio} />
+                  <span className="message-transcribing" role="status">
+                    <LoaderCircle size={12} className="spin" aria-hidden="true" />
+                    Transcribing…
+                  </span>
                 </div>
               )}
               {message.role === 'user' && message.attachments.length > 0 && (

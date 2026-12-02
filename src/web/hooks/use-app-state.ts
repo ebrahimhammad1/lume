@@ -29,6 +29,9 @@ export function useAppState(accountId?: string) {
   }, []);
   const advanceThread = useCallback((next: string) => {
     if (next === threadId.current) return;
+    // Opening a chat again makes it live again; only threads that were left and not
+    // revisited stay retired, otherwise its state refreshes are dropped for good.
+    retiredThreads.current.delete(next);
     if (threadId.current) {
       retiredThreads.current.add(threadId.current);
       const [oldest] = retiredThreads.current;

@@ -18,6 +18,7 @@ function fakeHarness(options?: {
   currentId?: string;
   existingThreads?: Record<string, { archived_at: Date | null }>;
   listRows?: any[];
+  references?: any[];
   names?: Record<string, string>;
 }) {
   const currentId = options?.currentId ?? CURRENT;
@@ -60,7 +61,9 @@ function fakeHarness(options?: {
       threads[params?.[0] as string].archived_at = null;
       return { rows: [] };
     }
-    if (text.startsWith('DELETE FROM')) return { rows: [] };
+    if (text.includes('FROM pg_constraint'))
+      return { rows: params?.[0] === 'messages' ? (options?.references ?? []) : [] };
+    if (text.startsWith('DELETE FROM') || text.startsWith('UPDATE ')) return { rows: [] };
     throw new Error(`unexpected statement: ${text}`);
   };
 
@@ -227,6 +230,24 @@ test('deleteSession removes every child row before the thread in one transaction
   assert.deepEqual(calls.cancelTurns, []);
   assert.equal(calls.activeThread, 0);
   assert.equal(result.threadId, CURRENT);
+});
+
+test('deleteSession clears tasks and other non-cascading references before the chat rows', async () => {
+  const { deps, recorded } = fakeHarness({
+    references: [
+      { child: 'tasks', col: 'source_message_id', parent_col: 'id', required: false },
+      { child: 'vault_requests', col: 'thread_id', parent_col: 'id', required: true },
+    ],
+  });
+  await createSessions(deps).deleteSession(OTHER);
+  const statements = texts(recorded);
+  const detach = statements.findIndex((text) =>
+    text.startsWith('UPDATE tasks SET source_message_id=NULL'),
+  );
+  const drop = statements.findIndex((text) => text.startsWith('DELETE FROM vault_requests'));
+  const messages = statements.findIndex((text) => text.startsWith('DELETE FROM messages'));
+  assert.ok(detach >= 0 && drop >= 0, 'references are cleared');
+  assert.ok(detach < messages && drop < messages, 'before the messages are deleted');
 });
 
 test('deleteSession of the active chat replaces it first, then deletes', async () => {

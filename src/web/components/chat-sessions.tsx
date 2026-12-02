@@ -19,6 +19,7 @@ export function ChatSessions({
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [error, setError] = useState('');
   const editInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (editing) {
@@ -29,8 +30,11 @@ export function ChatSessions({
   const run = (action: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
+    setError('');
     void action()
-      .catch(() => {})
+      .catch((cause: unknown) =>
+        setError(cause instanceof Error && cause.message ? cause.message : 'That did not work.'),
+      )
       .finally(() => setBusy(false));
   };
   const startRename = (session: ChatSessionSummary) => {
@@ -148,6 +152,11 @@ export function ChatSessions({
           </li>
         ))}
       </ul>
+      {error && (
+        <p className="chat-sessions-error" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

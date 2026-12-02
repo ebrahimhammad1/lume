@@ -28,11 +28,27 @@ function Format-MB([double]$value) {
   return ('{0:N1} MB' -f ($value / 1MB))
 }
 
+# The installer runs this script from its own process, where the module that provides
+# Get-FileHash is not always available, so the hash comes straight from .NET.
+function Get-Sha256([string]$path) {
+  $algorithm = [Security.Cryptography.SHA256]::Create()
+  try {
+    $stream = [IO.File]::OpenRead($path)
+    try {
+      return ([BitConverter]::ToString($algorithm.ComputeHash($stream)) -replace '-', '').ToLowerInvariant()
+    } finally {
+      $stream.Close()
+    }
+  } finally {
+    $algorithm.Dispose()
+  }
+}
+
 function Test-File {
   if (-not (Test-Path -LiteralPath $Destination)) { return $false }
   $actual = (Get-Item -LiteralPath $Destination).Length
   if ($Bytes -gt 0 -and $actual -ne $Bytes) { return $false }
-  $hash = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash.ToLowerInvariant()
+  $hash = Get-Sha256 $Destination
   return ($hash -eq $Sha256.ToLowerInvariant())
 }
 
@@ -173,7 +189,7 @@ if ($Bytes -gt 0 -and $actual -ne $Bytes) {
   Stop-With 3 ('The downloaded file was incomplete (' + (Format-MB $actual) + ' of ' + (Format-MB $Bytes) + ').')
 }
 
-$hash = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash.ToLowerInvariant()
+$hash = Get-Sha256 $Destination
 if ($hash -ne $Sha256.ToLowerInvariant()) {
   Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
   Stop-With 3 'The downloaded file did not match its checksum.'

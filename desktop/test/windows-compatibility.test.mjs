@@ -191,7 +191,7 @@ test('installer downloads the runtime from the address baked into it', async () 
   assert.ok(build.includes("process.env.NOD_RUNTIME_DOWNLOAD_URL || ''"));
   assert.ok(!build.includes('releases/download/${'));
   // Verification and cleanup live in the downloader.
-  assert.ok(downloader.includes('Get-FileHash'));
+  assert.ok(downloader.includes('Get-Sha256'));
   assert.ok(downloader.includes('Remove-Item -LiteralPath $Destination -Force'));
   assert.ok(downloader.includes('exit 3'));
 });

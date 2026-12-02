@@ -217,6 +217,23 @@
 .account-region .field-hint + .account-preference-row {
   margin-top: 12px;
 }
+.telegram-app {
+  display: grid;
+  gap: 14px;
+}
+.telegram-app > .field-hint {
+  margin: 0;
+}
+.telegram-app > .account-preference-row {
+  min-height: 0;
+  padding: 0;
+}
+.telegram-app-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
 .account-settings-body .field-hint a {
   display: inline-flex;
   align-items: center;

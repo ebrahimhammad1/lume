@@ -56,6 +56,20 @@ export function serverToken(value) {
   return token;
 }
 
+// The Telegram app Lume uses to reach Instinct. my.telegram.org hands out a numeric api_id
+// and a 32-character hexadecimal api_hash.
+export function telegramAppId(value) {
+  const id = typeof value === 'string' ? value.trim() : '';
+  if (!/^\d{5,12}$/.test(id)) throw new Error('Enter the api_id from your Telegram app.');
+  return id;
+}
+
+export function telegramApiHash(value) {
+  const hash = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (!/^[0-9a-f]{32}$/.test(hash)) throw new Error('Enter the api_hash from your Telegram app.');
+  return hash;
+}
+
 export function createSettingsStore(path, encryption, platform = process.platform) {
   let current;
   let unsynced = false;
@@ -258,6 +272,9 @@ export function createSettingsStore(path, encryption, platform = process.platfor
       notifications: value.notifications,
       theme: value.theme,
       zoomFactor: value.zoomFactor ?? 1,
+      telegram: {
+        configured: Boolean(value.secrets.telegramApiId && value.secrets.telegramApiHash),
+      },
       ...(value.serverUrl ? { serverUrl: value.serverUrl } : {}),
       ...(value.welcome ? { welcome: { ...value.welcome } } : {}),
       onboardingPreferenceStep:
@@ -402,6 +419,43 @@ export function createSettingsStore(path, encryption, platform = process.platfor
         )
           throw new Error('Welcome changed. Try again.');
         await write({ ...value, welcome: { ...value.welcome, acknowledged: true } });
+      });
+    },
+    // The Instinct link's Telegram app, kept the way every other desktop secret is: the OS
+    // key store encrypts it, and the plain values never reach a renderer. Null until both
+    // halves exist, because half a pair cannot start the bridge.
+    telegram() {
+      return exclusive(async () => {
+        const value = await read();
+        if (!value.secrets.telegramApiId || !value.secrets.telegramApiHash) return null;
+        try {
+          return {
+            apiId: await reveal('telegramApiId'),
+            apiHash: await reveal('telegramApiHash'),
+          };
+        } catch {
+          return null;
+        }
+      });
+    },
+    saveTelegram(input) {
+      return exclusive(async () => {
+        if (!input || typeof input !== 'object' || Array.isArray(input))
+          throw new Error('Check the Telegram app details and try again.');
+        if (Object.keys(input).some((field) => !['apiId', 'apiHash'].includes(field)))
+          throw new Error('These settings are not supported.');
+        const previous = await read();
+        const value = { ...previous, secrets: { ...previous.secrets } };
+        const id = typeof input.apiId === 'string' ? input.apiId.trim() : input.apiId;
+        const hash = typeof input.apiHash === 'string' ? input.apiHash.trim() : input.apiHash;
+        // An empty field clears that half, so the link goes dark and the value can be replaced.
+        if (id === '') delete value.secrets.telegramApiId;
+        else if (id !== undefined) value.secrets.telegramApiId = await protect(telegramAppId(id));
+        if (hash === '') delete value.secrets.telegramApiHash;
+        else if (hash !== undefined)
+          value.secrets.telegramApiHash = await protect(telegramApiHash(hash));
+        await write(value);
+        return redacted(value);
       });
     },
     environment() {

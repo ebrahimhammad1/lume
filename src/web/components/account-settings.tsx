@@ -28,6 +28,7 @@ import { ModelSettings } from './models';
 import { VoiceSettings } from './voice-settings';
 import { Memory, type MemoryNavigationState } from '../pages/memory';
 import { GeneralPreferences, QuietHours } from './settings-preferences';
+import { TelegramAppSettings } from './telegram-app-settings';
 import { SettingsDraftContext, useSettingsDrafts } from './settings-drafts';
 import { ActionMenu, ActionMenuItem } from './action-menu';
 import { BrowserNotificationSettings } from './browser-notifications';
@@ -35,6 +36,7 @@ import { useDesktopSettings } from './desktop-settings';
 import {
   desktopRuntimeAvailable,
   desktopSettingsAvailable,
+  desktopTelegramAvailable,
   removeDesktopData,
 } from '../lib/desktop';
 import { guardNavigation } from '../lib/navigation';
@@ -411,6 +413,15 @@ export function AccountSettings({
                       General
                     </h2>
                     <GeneralPreferences account={account} native={native} desktop={desktop} />
+                    {desktop && desktopTelegramAvailable() && (
+                      <section className="account-region" aria-label="Telegram app">
+                        <h3>Telegram app</h3>
+                        <TelegramAppSettings
+                          settings={native.settings}
+                          onSaved={() => void native.refresh()}
+                        />
+                      </section>
+                    )}
                   </section>
                   <section className="settings-category" aria-labelledby={`${id}-notifications`}>
                     <h2 id={`${id}-notifications`} tabIndex={-1}>

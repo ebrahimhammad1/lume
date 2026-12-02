@@ -1396,14 +1396,17 @@ function availablePort(preferred = 0) {
 
 // The Telegram bridge ships inside resources/engine with its own Python, so the Instinct
 // link needs no Python installed on the machine. Values set in the environment still win.
-function instinctBridgeEnvironment() {
+function instinctBridgeEnvironment(telegram) {
   const python = join(engineRoot, 'python', 'python.exe');
-  // Off until the Telegram app id and hash exist: the link has nothing to say before then,
-  // and a bridge that can only answer "not set" is worse than a feature that stays dark.
+  // The Telegram app id and hash come from Lume's settings or the environment, and the
+  // environment wins. Off until both exist: the link has nothing to say before then, and a
+  // bridge that can only answer "not set" is worse than a feature that stays dark.
+  const apiId = process.env.NOD_TG_API_ID || telegram?.apiId;
+  const apiHash = process.env.NOD_TG_API_HASH || telegram?.apiHash;
   if (
     !app.isPackaged ||
-    !process.env.NOD_TG_API_ID ||
-    !process.env.NOD_TG_API_HASH ||
+    !apiId ||
+    !apiHash ||
     !existsSync(python) ||
     !existsSync(join(engineRoot, 'instinct-bridge/nodbridge'))
   )
@@ -1411,6 +1414,8 @@ function instinctBridgeEnvironment() {
   const session = join(profileRoot, 'instinct-link', 'nod-bridge');
   mkdirSync(dirname(session), { recursive: true });
   return {
+    NOD_TG_API_ID: apiId,
+    NOD_TG_API_HASH: apiHash,
     NOD_INSTINCT_LINK_COMMAND: process.env.NOD_INSTINCT_LINK_COMMAND || python,
     NOD_INSTINCT_LINK_ARGS: process.env.NOD_INSTINCT_LINK_ARGS || '["-m","nodbridge"]',
     NOD_INSTINCT_LINK_ROOT:
@@ -2845,8 +2850,12 @@ async function startEngine({ runtime, signal, pending = false }) {
   await new Promise((accept) => setTimeout(accept, 50));
   if (quitting || signal.aborted) throw new Error('Lume is closing.');
   const providerEnvironment = await settings.environment();
+  // Lume's own settings can carry the Telegram app when the environment has none, so the
+  // link does not depend on Windows environment variables.
+  const storedTelegram = await settings.telegram().catch(() => null);
   const owner = await profileOwner();
   if (providerEnvironment.NOD_VAULT_KEY) knownSecrets.add(providerEnvironment.NOD_VAULT_KEY);
+  if (storedTelegram?.apiHash) knownSecrets.add(storedTelegram.apiHash);
   if (runtime.env.DATABASE_URL) knownSecrets.add(runtime.env.DATABASE_URL);
   const { nodBuild } = JSON.parse(await readFile(join(desktopRoot, 'package.json'), 'utf8'));
   const tracesToken =
@@ -2857,7 +2866,7 @@ async function startEngine({ runtime, signal, pending = false }) {
   const started = Date.now();
   const environment = {
     ...baseEnvironment(),
-    ...instinctBridgeEnvironment(),
+    ...instinctBridgeEnvironment(storedTelegram),
     ...runtime.env,
     ...providerEnvironment,
     NODE_ENV: 'production',
@@ -3598,6 +3607,13 @@ else {
         return publicPreferences();
       });
       ipcMain.handle('nod:settings:save', saveRendererSettings);
+      ipcMain.handle('nod:settings:telegram', async (event, value) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        if (remoteConnection)
+          throw new Error('Telegram app details are saved on the computer that runs Lume.');
+        if (quitting) throw new Error('Lume is closing.');
+        return settings.saveTelegram(value);
+      });
       ipcMain.handle('nod:preferences:save', async (event, value) => {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
         if (

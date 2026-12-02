@@ -8,7 +8,9 @@ export type DesktopPreferences = {
   launchAtLogin: boolean;
 };
 
-export type DesktopSettings = DesktopPreferences;
+export type DesktopSettings = DesktopPreferences & {
+  telegram?: { configured: boolean };
+};
 
 type LocalSetup = { preferenceStep: 'launchAtLogin' | 'complete' };
 
@@ -61,6 +63,8 @@ export type DesktopSettingsChange = Partial<
   Pick<DesktopPreferences, 'theme' | 'notifications' | 'launchAtLogin'>
 >;
 
+export type DesktopTelegramCredentials = { apiId?: string; apiHash?: string };
+
 type DesktopSettingsSection = 'general' | 'models' | 'preferences';
 
 type DesktopFeedbackContext = {
@@ -105,6 +109,7 @@ type DesktopWindow = Window & {
         | { onboardingCompleted: true }
         | { launchAtLogin: true; onboardingPreferenceStep: 'complete' },
     ): Promise<DesktopSettings & { onboardingPreferenceStep?: LocalSetup['preferenceStep'] }>;
+    saveTelegram?(input: DesktopTelegramCredentials): Promise<DesktopSettings>;
     getZoomFactor?(): Promise<number>;
     setZoomFactor?(factor: number): Promise<number>;
     removeAllData(): Promise<void>;
@@ -155,7 +160,8 @@ export function clientPlatform(): ClientPlatform {
       },
       subscribeStatus: (listener) => bridge.onStatus?.(listener) ?? (() => {}),
       prepare: (options) => {
-        if (!bridge.prepare) throw new Error('Restart Lume to try setting up your workspace again.');
+        if (!bridge.prepare)
+          throw new Error('Restart Lume to try setting up your workspace again.');
         return bridge.prepare(options);
       },
       setup: async () => ({
@@ -236,6 +242,20 @@ export function getDesktopSettings() {
 export function saveDesktopSettings(change: DesktopSettingsChange) {
   const bridge = settingsBridge();
   return bridge.savePreferences ? bridge.savePreferences(change) : bridge.saveSettings(change);
+}
+
+/**
+ * The Telegram app the Instinct link uses. Only the packaged app has a place to keep it,
+ * and only the desktop that runs Lume's engine can save it.
+ */
+export function desktopTelegramAvailable() {
+  return typeof (window as DesktopWindow).nodDesktop?.saveTelegram === 'function';
+}
+
+export function saveDesktopTelegram(input: DesktopTelegramCredentials) {
+  const bridge = settingsBridge();
+  if (!bridge.saveTelegram) throw new Error('Desktop settings are unavailable.');
+  return bridge.saveTelegram(input);
 }
 
 export function getDesktopZoomFactor() {

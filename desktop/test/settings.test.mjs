@@ -4932,6 +4932,48 @@ test('server connections encrypt their token, preserve local keys, and never rev
   assert.deepEqual(await f.reopen().environment(), environment);
 });
 
+test('the Telegram app is encrypted, validated, and only reported as configured', async (t) => {
+  const f = await fixture(t);
+  const apiId = '20405123';
+  const apiHash = '0123456789abcdef0123456789abcdef';
+  assert.deepEqual((await f.reopen().get()).telegram, { configured: false });
+  assert.equal(await f.reopen().telegram(), null);
+  await f.store.saveTelegram({ apiId, apiHash });
+  assert.deepEqual(await f.reopen().telegram(), { apiId, apiHash });
+  assert.deepEqual((await f.reopen().get()).telegram, { configured: true });
+  const saved = await readFile(f.path, 'utf8');
+  assert.ok(!saved.includes(apiId));
+  assert.ok(!saved.includes(apiHash));
+  assert.ok(!JSON.stringify(await f.store.get()).includes(apiHash));
+  // Whitespace is trimmed and the hash is normalised to lowercase.
+  await f.store.saveTelegram({ apiId: ` ${apiId}\n`, apiHash: apiHash.toUpperCase() });
+  assert.deepEqual(await f.reopen().telegram(), { apiId, apiHash });
+  for (const bad of [
+    { apiId: 'abc', apiHash },
+    { apiId, apiHash: 'short' },
+    { apiId, apiHash: 'zz'.repeat(16) },
+    { apiId: 20405123, apiHash },
+    { apiId, apiHash, peer: '@someone' },
+  ])
+    await assert.rejects(f.store.saveTelegram(bad));
+  // One empty half clears only that value, so the link goes dark again.
+  await f.store.saveTelegram({ apiHash: '' });
+  assert.equal(await f.reopen().telegram(), null);
+  assert.deepEqual((await f.reopen().get()).telegram, { configured: false });
+  await f.store.saveTelegram({ apiHash });
+  assert.deepEqual(await f.reopen().telegram(), { apiId, apiHash });
+  await f.store.saveTelegram({ apiId: '' });
+  assert.equal(await f.reopen().telegram(), null);
+  // A locked key store cannot read the values back, and cannot save them either.
+  f.encryption.isEncryptionAvailable = () => false;
+  assert.equal(await f.reopen().telegram(), null);
+  await assert.rejects(f.store.saveTelegram({ apiId, apiHash }));
+  f.encryption.isEncryptionAvailable = () => true;
+  await f.store.saveTelegram({ apiId: '', apiHash: '' });
+  assert.equal(await f.reopen().telegram(), null);
+  assert.deepEqual((await f.reopen().get()).telegram, { configured: false });
+});
+
 test('a fresh desktop connects to a server without creating a local Vault, owner, or runtime', async (t) => {
   let preparations = 0;
   const f = await runningDesktop(

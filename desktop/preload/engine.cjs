@@ -96,6 +96,7 @@ contextBridge.exposeInMainWorld('nodDesktop', {
   openExternal: (url) => invoke('nod:external', url),
   getSettings: () => invoke('nod:settings:get'),
   saveSettings: (input) => invoke('nod:settings:save', input),
+  saveTelegram: (input) => invoke('nod:settings:telegram', input),
   savePreferences: (input) => invoke('nod:preferences:save', input),
   getZoomFactor: () => invoke('nod:zoom:get'),
   setZoomFactor: (factor) => invoke('nod:zoom:set', factor),

@@ -55,6 +55,7 @@ import { waitFor } from '../runtime/index.mjs';
 import { appOpenPath } from '../main/app-links.mjs';
 import { trustSystemCertificates } from '../main/system-certificates.mjs';
 import { createStartupFeedbackClient } from '../main/feedback-client.mjs';
+import { createTelegramLogin } from '../main/telegram-login.mjs';
 import appPages from '../../src/shared/app-pages.json' with { type: 'json' };
 import posthogHost from '../../src/shared/posthog-host.json' with { type: 'json' };
 import { environmentSecrets } from '../../src/shared/environment-secrets.mjs';
@@ -610,6 +611,7 @@ async function runningDesktop(
     Buffer,
     trustSystemCertificates: trustCertificates,
     createStartupFeedbackClient,
+    createTelegramLogin,
     environmentSecrets,
     createLiteralMasker,
     startupStatusFacts,

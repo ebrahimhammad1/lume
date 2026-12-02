@@ -64,6 +64,15 @@ export type DesktopSettingsChange = Partial<
 >;
 
 export type DesktopTelegramCredentials = { apiId?: string; apiHash?: string };
+export type DesktopTelegramLoginRequest =
+  | { cmd: 'status' | 'cancel' }
+  | { cmd: 'start'; phone: string }
+  | { cmd: 'code'; code: string }
+  | { cmd: 'password'; password: string };
+export type DesktopTelegramLoginEvent =
+  | { event: 'status'; authorized: boolean }
+  | { event: 'code_sent' | 'need_password' | 'logged_in' | 'cancelled' }
+  | { event: 'error'; message: string };
 
 type DesktopSettingsSection = 'general' | 'models' | 'preferences';
 
@@ -110,6 +119,7 @@ type DesktopWindow = Window & {
         | { launchAtLogin: true; onboardingPreferenceStep: 'complete' },
     ): Promise<DesktopSettings & { onboardingPreferenceStep?: LocalSetup['preferenceStep'] }>;
     saveTelegram?(input: DesktopTelegramCredentials): Promise<DesktopSettings>;
+    telegramLogin?(input: DesktopTelegramLoginRequest): Promise<DesktopTelegramLoginEvent>;
     getZoomFactor?(): Promise<number>;
     setZoomFactor?(factor: number): Promise<number>;
     removeAllData(): Promise<void>;
@@ -256,6 +266,12 @@ export function saveDesktopTelegram(input: DesktopTelegramCredentials) {
   const bridge = settingsBridge();
   if (!bridge.saveTelegram) throw new Error('Desktop settings are unavailable.');
   return bridge.saveTelegram(input);
+}
+
+export function desktopTelegramLogin(input: DesktopTelegramLoginRequest) {
+  const bridge = settingsBridge();
+  if (!bridge.telegramLogin) throw new Error('Telegram login is unavailable.');
+  return bridge.telegramLogin(input);
 }
 
 export function getDesktopZoomFactor() {

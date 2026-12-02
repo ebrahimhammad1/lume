@@ -1,10 +1,15 @@
 """python -m nodbridge          -> the command Nod launches (stdio adapter, no prompts)
+python -m nodbridge login-json -> the same login driven by Lume's settings (JSON lines)
 python -m nodbridge login      -> one-time Telegram login in a terminal (asks for the code)"""
 import os
 import sys
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "login-json":
+        from .login_json import main as login
+        login(os.environ)
+        return
     if len(sys.argv) > 1 and sys.argv[1] == "login":
         from .transport import TelethonTransport
         t = TelethonTransport(int(os.environ["NOD_TG_API_ID"]), os.environ["NOD_TG_API_HASH"],

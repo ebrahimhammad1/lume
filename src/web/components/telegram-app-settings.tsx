@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Field, Input, Notice } from './ui';
 import { errorMessage } from '../lib/api';
 import { saveDesktopTelegram, type DesktopSettings } from '../lib/desktop';
+import { TelegramLogin } from './telegram-login';
 
 function savedMessage(result: { configured: boolean; removed: boolean }) {
   if (result.removed) return 'Removed. The Instinct link stays off.';
@@ -107,6 +108,7 @@ export function TelegramAppSettings({
         <Notice kind={result.configured ? 'success' : 'info'}>{savedMessage(result)}</Notice>
       )}
       {error && <Notice onDismiss={() => setError('')}>{error}</Notice>}
+      {configured && <TelegramLogin />}
     </div>
   );
 }

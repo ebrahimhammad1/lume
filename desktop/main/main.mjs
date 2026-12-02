@@ -62,6 +62,7 @@ import { appOpenPath } from './app-links.mjs';
 import { trustSystemCertificates } from './system-certificates.mjs';
 import { opensAtLogin, setOpenAtLogin } from './login-item.mjs';
 import { createStartupFeedbackClient } from './feedback-client.mjs';
+import { createTelegramLogin } from './telegram-login.mjs';
 
 trustSystemCertificates();
 
@@ -3622,6 +3623,19 @@ else {
         return publicPreferences();
       });
       ipcMain.handle('nod:settings:save', saveRendererSettings);
+      // The Telegram login for the Instinct link (phone, code, two-step password). The values
+      // go to the bundled bridge's login helper and nowhere else.
+      const telegramLogin = createTelegramLogin({
+        environment: async () =>
+          instinctBridgeEnvironment(await settings.telegram().catch(() => null)),
+      });
+      ipcMain.handle('nod:telegram:login', async (event, value) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        if (remoteConnection)
+          throw new Error('Telegram login happens on the computer that runs Lume.');
+        if (quitting) throw new Error('Lume is closing.');
+        return telegramLogin.step(value);
+      });
       ipcMain.handle('nod:settings:telegram', async (event, value) => {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
         if (remoteConnection)

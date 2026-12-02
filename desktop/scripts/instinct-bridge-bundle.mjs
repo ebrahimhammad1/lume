@@ -2,7 +2,7 @@
 // needs no Python installed: an embeddable CPython, its site-packages with telethon, and
 // the nodbridge package from instinct-bridge/. The app points NOD_INSTINCT_LINK_COMMAND at
 // the bundled python.exe (desktop/main/main.mjs, instinctBridgeEnvironment).
-import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { run } from './release-tools.mjs';
@@ -19,6 +19,23 @@ const WHEELS = [
   ['rsa', '4.9.1'],
   ['pyasn1', '0.6.3'],
 ];
+
+// CPython writes __pycache__ next to every module it imports, and the import check below
+// imports telethon and nodbridge. None of it belongs in the payload.
+async function dropBytecode(root) {
+  let removed = 0;
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const path = join(root, entry.name);
+    if (entry.name === '__pycache__') {
+      await rm(path, { recursive: true, force: true });
+      removed += 1;
+      continue;
+    }
+    removed += await dropBytecode(path);
+  }
+  return removed;
+}
 
 async function sha256(file) {
   const hash = createHash('sha256');
@@ -90,10 +107,15 @@ export async function bundleInstinctBridge({ root, engine }) {
     });
   }
   const exe = join(python, 'python.exe');
-  await run(exe, ['-c', 'import telethon, nodbridge; print("bridge ok")'], {
+  // -B and PYTHONDONTWRITEBYTECODE both stop CPython writing bytecode during the import
+  // check; the sweep after it removes anything that still appeared.
+  await run(exe, ['-B', '-c', 'import telethon, nodbridge; print("bridge ok")'], {
     cwd: target,
     timeout: 120_000,
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' },
   });
+  const bytecode = (await dropBytecode(python)) + (await dropBytecode(target));
+  if (bytecode) console.log(`Removed ${bytecode} __pycache__ folders from the payload.`);
   const size = (await stat(exe)).size;
   if (!size) throw new Error('The bundled Python is empty.');
   console.log(

@@ -62,4 +62,9 @@ test('the build puts the bridge and its Python inside the engine folder', async 
   assert.ok(bundle.includes('https://www.python.org/ftp/python/'));
   assert.ok(bundle.includes('PYTHON_SHA256'));
   assert.ok(bundle.includes("['telethon', '1.46.0']"));
+  // The import check must not leave __pycache__ in the payload.
+  assert.ok(bundle.includes("['-B', '-c', 'import telethon, nodbridge"));
+  assert.ok(bundle.includes('PYTHONDONTWRITEBYTECODE'));
+  assert.ok(bundle.includes('async function dropBytecode('));
+  assert.ok(bundle.includes('(await dropBytecode(python)) + (await dropBytecode(target))'));
 });

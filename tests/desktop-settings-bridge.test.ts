@@ -1,5 +1,6 @@
-import { afterEach, expect, test } from 'bun:test';
-import { getDesktopSettings } from '../src/web/lib/desktop';
+import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
+import { getDesktopSettings } from '../src/web/lib/desktop.ts';
 
 const holder = globalThis as unknown as { window?: unknown };
 afterEach(() => {
@@ -15,7 +16,7 @@ test('settings read through the full call when the Telegram app can be saved', a
       saveTelegram: async () => ({}),
     },
   };
-  expect(await getDesktopSettings()).toEqual({ theme: 'light', telegram: { configured: true } });
+  assert.deepEqual(await getDesktopSettings(), { theme: 'light', telegram: { configured: true } });
 });
 
 test('settings still read through the preferences call on a bridge without Telegram', async () => {
@@ -26,5 +27,5 @@ test('settings still read through the preferences call on a bridge without Teleg
       getSettings: async () => ({ theme: 'dark' }),
     },
   };
-  expect(await getDesktopSettings()).toEqual({ theme: 'light' });
+  assert.deepEqual(await getDesktopSettings(), { theme: 'light' });
 });

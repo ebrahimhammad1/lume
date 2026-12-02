@@ -506,7 +506,13 @@ jobs:
                 $stray += Get-ChildItem $folder -Recurse -Filter 'guest-*.tar.gz' -ErrorAction SilentlyContinue
               }
             }
-            if ($stray) { throw "Lume wrote a downloaded runtime on first run: $($stray.FullName -join ', ')" }
+            # Lume keeps the verified archive it was given (guest-<sha12>.tar.gz) so a reinstall
+            # does not download again. Only an archive that is not the runtime under test is wrong,
+            # and a request to the server was already ruled out above.
+            foreach ($file in $stray) {
+              $strayHash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
+              if ($strayHash -ne $sha) { throw "Lume wrote an archive that is not the runtime under test: $($file.FullName)" }
+            }
             Write-Host "Looked for a stray runtime archive in $env:APPDATA\Lume and $env:APPDATA\nod." 
             Write-Host 'First run made no runtime download request.'
 
@@ -515,6 +521,15 @@ jobs:
             Stop-Process -Id $server.Id -Force
             Start-Sleep -Seconds 2
             Remove-Item $installed -Force -ErrorAction SilentlyContinue
+            # The next install must have nothing to reuse: no kept archive and no prepared
+            # computer on record, or it would rightly succeed without the server.
+            foreach ($name in @('Lume', 'nod')) {
+              $control = Join-Path $env:APPDATA "$name/profiles/local/desktop-runtime"
+              if (Test-Path $control) {
+                Get-ChildItem $control -Filter 'guest-*.tar.gz' -ErrorAction SilentlyContinue | Remove-Item -Force
+                Remove-Item (Join-Path $control 'state.json') -Force -ErrorAction SilentlyContinue
+              }
+            }
             Write-Host 'Installing with the server down; this must fail and leave nothing behind...'
             $second = Start-Process -FilePath $solo -ArgumentList '/S' -Wait -PassThru
             Write-Host "installer exit code with the server down: $($second.ExitCode)"
@@ -701,6 +716,8 @@ jobs:
 
       - name: Items 2-5 - browser, file tools, chat page, postgres
         id: guest
+        # Without a started app these only repeat item 1's failure, 15 minutes later.
+        if: steps.startup.outcome == 'success'
         continue-on-error: true
         shell: pwsh
         run: |
@@ -709,6 +726,7 @@ jobs:
 
       - name: Item 6 - scripts/check-nod-instinct.ps1 -Tests
         id: instinct
+        if: steps.startup.outcome == 'success'
         continue-on-error: true
         shell: pwsh
         run: |

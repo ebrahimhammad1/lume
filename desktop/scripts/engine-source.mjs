@@ -17,6 +17,7 @@ export async function copyEngineSource({ root, target, platform = 'darwin' }) {
     'desktop/runtime/index.mjs',
     'desktop/runtime/assets.mjs',
     'desktop/runtime/guest-config.mjs',
+    'desktop/runtime/net-retry.mjs',
     ...(platform === 'win32'
       ? [
           'desktop/runtime/windows.mjs',

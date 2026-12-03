@@ -54,7 +54,7 @@ await copyEngineSource({ root, target: engine, platform: 'win32' });
 await copyEngineDependencies({ root, target: engine, platform: 'win32', arch: 'x64' });
 await checkWindowsEsbuild(engine);
 console.log('Windows engine files prepared and target esbuild resolution verified.');
-for (const path of ['main', 'preload'])
+for (const path of ['main', 'preload', 'runtime'])
   await copyBundleSource(join(root, 'desktop', path), join(source, path));
 await buildDesktopUI(join(source, 'ui'));
 const runtime = join(engine, 'windows-runtime');

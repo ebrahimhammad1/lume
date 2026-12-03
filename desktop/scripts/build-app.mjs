@@ -138,7 +138,7 @@ await mkdir(appSource, { recursive: true });
 await mkdir(output, { recursive: true });
 await copyEngineSource({ root, target: engine });
 await copyEngineDependencies({ root, target: engine, arch: process.arch });
-for (const path of ['main', 'preload']) await copy(join(desktop, path), join(appSource, path));
+for (const path of ['main', 'preload', 'runtime']) await copy(join(desktop, path), join(appSource, path));
 await buildDesktopUI(join(appSource, 'ui'));
 if (full)
   await cp(runtimeAssets, join(engine, 'runtime-assets'), {

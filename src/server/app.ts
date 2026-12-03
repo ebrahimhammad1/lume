@@ -17,6 +17,7 @@ import { messageTooLongError } from '../shared/message-limits.ts';
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { pool } from './db.ts';
+import { recordInstinctBrowserUse } from './instinct-browser-use.ts';
 import {
   accessOrigin,
   authToken,
@@ -1152,6 +1153,23 @@ export async function createApp(dependencies: AppDependencies = {}) {
             };
     try {
       const observation = await computer.act(browserId, action);
+      // The Browser page only shows a session that a turn event names, so a step Instinct takes
+      // here records one like a browser tool call does. A failure to record must never fail the
+      // step itself.
+      try {
+        await recordInstinctBrowserUse((sql, values) => pool.query(sql, values), {
+          ownerId,
+          threadId: thread.id,
+          browserId,
+        });
+      } catch (error) {
+        console.warn(
+          JSON.stringify({
+            event: 'instinct_browser_record_failed',
+            reason: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
       return { url: observation.url, text: observation.text.slice(0, 200_000) };
     } catch (error) {
       const code = error instanceof BrowserActionError ? error.code : undefined;

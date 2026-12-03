@@ -5,7 +5,10 @@ import { isControlKind, type Control } from './control.ts';
 import { ApprovalDenied, ProjectFileError, type ProjectFiles } from './project-files.ts';
 
 const defaultAnswerMillis = 5 * 60_000;
-const resultBytes = 64 * 1024;
+/* The bridge carries an answer to Telegram in at most 6 messages of 4000 characters, so an
+   answer bigger than that failed the whole turn ("message too long for Telegram, 11 parts,
+   max 6") and left the link looking dead. Cut it here, where the marker can say so. */
+const telegramBytes = 20_000;
 const recentLimit = 8;
 
 /* The stdio adapter answers its own failures with a TEXT frame ("Instinct link failed: ..."),
@@ -41,12 +44,12 @@ export interface InstinctLink {
 }
 
 function fit(text: string) {
-  if (Buffer.byteLength(text) <= resultBytes) return text;
+  if (Buffer.byteLength(text) <= telegramBytes) return text;
   const cut = Buffer.from(text)
-    .subarray(0, resultBytes - 60)
+    .subarray(0, telegramBytes - 90)
     .toString('utf8')
     .replace(/\uFFFD$/, '');
-  return `${cut}\n(cut: ${Buffer.byteLength(text)} bytes in total)`;
+  return `${cut}\n(cut: ${Buffer.byteLength(text)} bytes in all; the chat carries about ${telegramBytes})`;
 }
 
 export function createInstinctLink(options: {

@@ -1,7 +1,8 @@
 import os, sys, threading, time, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from nodbridge.protocol import peek_id
-from nodbridge.stdio_adapter import Adapter, escape, frames, unescape
+from nodbridge.stdio_adapter import (CUT_MARK, MAX_PARTS, Adapter, escape, fit_parts,
+                                     frames, unescape)
 from nodbridge.transport import MockTransport
 
 RID = "a1b2c3d4"
@@ -176,11 +177,38 @@ class AdapterTests(unittest.TestCase):
         a.handle_line(f"NOD#{RID} ASK hi")
         self.assertTrue(out.wait(lambda l: "Telegram connection lost" in l))
 
-    def test_too_long_for_telegram_refused_locally(self):
+    def test_a_question_too_long_for_telegram_is_cut_not_failed(self):
+        # 30,000 characters need 8 Telegram messages; the chat carries 6.
         a, t, out = make(lambda s: [])
         a.handle_line(f"NOD#{RID} ASK " + "x" * 30000)
-        self.assertTrue(out.wait(lambda l: "too long for Telegram" in l))
-        self.assertEqual(t.sent, [])
+        time.sleep(0.2)
+        self.assertEqual(len(t.sent), MAX_PARTS)
+        self.assertTrue(all(len(p) <= 4000 for p in t.sent))
+        self.assertIn("cut:", t.sent[-1])
+        self.assertFalse(any("too long for Telegram" in l for l in out.lines))
+
+    def test_a_result_too_long_for_telegram_is_cut_and_the_turn_survives(self):
+        # The bug the owner hit: a browser snapshot came back as 11 parts and the whole
+        # answer was thrown away as "Instinct link failed".
+        a, t, out = make(lambda s: [])
+        a.handle_line(f"NOD#{RID} RESULT " + "x" * 40000)
+        time.sleep(0.2)
+        self.assertEqual(len(t.sent), MAX_PARTS)
+        self.assertTrue(all(len(p) <= 4000 for p in t.sent))
+        self.assertIn("cut:", t.sent[-1])
+        self.assertTrue(t.sent[0].startswith(f"#nod:{RID} result"))
+        self.assertFalse(any("could not answer" in l for l in out.lines))
+
+    def test_fit_parts_leaves_a_fitting_answer_alone(self):
+        parts, cut = fit_parts(RID, "result", "short answer")
+        self.assertEqual(parts, [f"#nod:{RID} result\nshort answer"])
+        self.assertEqual(cut, 0)
+
+    def test_fit_parts_cuts_to_six_messages_and_says_how_much(self):
+        parts, cut = fit_parts(RID, "result", "y" * 40000)
+        self.assertEqual(len(parts), MAX_PARTS)
+        self.assertGreater(cut, 0)
+        self.assertTrue(parts[-1].endswith(CUT_MARK.strip()))
 
     def test_unknown_status_and_malformed_reply_fail(self):
         a, t, out = make(lambda s: [f"#nod:{peek_id(s)} MAYBE\nx"])

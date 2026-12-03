@@ -388,3 +388,26 @@ test('a picture answer sends RESULT and then PHOTO on the same id', async () => 
   ]);
   abort.abort();
 });
+
+test('an answer bigger than the chat carries comes back cut, not as a failed turn', async () => {
+  // A browser snapshot used to arrive as 11 Telegram parts, which the bridge refuses.
+  // The whole answer was lost and the link looked dead; it is now cut to what the chat carries.
+  const mock = mockTransport();
+  const control = { handle: async () => 'x'.repeat(80_000) };
+  const link = createInstinctLink({ transport: mock.transport, control: control as never });
+  const abort = new AbortController();
+  void link.ask('read the page', abort.signal).catch(() => {});
+  await tick();
+  const id = parseFrame(mock.sent[0]!)!.id;
+  mock.receive(`NOD#${id} BROWSER {"op":"read"}`);
+  await tick();
+  const lines = mock.sent.filter((line) => line.startsWith(`NOD#${id} `)).slice(1);
+  const payload = lines.map((line) => line.split(' ').slice(2).join(' ')).join('');
+  assert.ok(lines.length > 0);
+  assert.ok(
+    Buffer.byteLength(payload) <= 20_000,
+    `answer is ${Buffer.byteLength(payload)} bytes, the chat carries 20000`,
+  );
+  assert.match(payload, /\(cut: 80000 bytes in all/);
+  abort.abort();
+});

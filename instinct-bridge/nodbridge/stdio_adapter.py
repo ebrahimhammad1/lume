@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 
-from .protocol import (ID_RE, ProtocolError, peek_id, split_request, strip_continuation)
+from .protocol import (ID_RE, peek_id, split_request, strip_continuation)
 from .transport import log
 
 REPLY_TIMEOUT = 180.0
@@ -23,6 +23,10 @@ APPEND_WINDOW = 2.0
 RETRY_SECONDS = 5.0
 FRAME_BYTES = 3500
 MAX_PARTS = 6
+# An answer too long for the chat is cut with this mark instead of failing the turn: a big
+# page still answers, and Nod never sees "Instinct link failed" for a long reply.
+CUT_MARK = "\n\n[... cut: the answer was longer than Telegram carries]"
+PART_CHARS = 4000
 _FRAME = re.compile(
     r"^NOD#([a-f0-9]{8,32}) "
     r"(ASK|TEXT|READ|EDIT|RUN|SETTINGS|MODELS|BROWSER|TOOLS|RESULT|DENIED|PHOTO|MORE)"
@@ -56,6 +60,23 @@ def frames(rid, kind, payload):
     out = [f"NOD#{rid} MORE {p}" for p in parts[:-1]]
     out.append(f"NOD#{rid} {kind} {parts[-1]}")
     return out
+
+
+def fit_parts(rid, kind, text, limit=PART_CHARS, max_parts=MAX_PARTS):
+    """Telegram messages for one answer: at most `max_parts` of them. An answer that would
+    need more is cut with CUT_MARK, so a long page answers instead of failing the turn.
+    Returns (parts, cut) where cut is the character count that was cut, or 0."""
+    text = text or "(empty)"
+    parts = split_request(rid, kind, text, limit, allow_reply=True)
+    if len(parts) <= max_parts:
+        return parts, 0
+    budget = len(text)
+    while budget > 0:
+        parts = split_request(rid, kind, text[:budget].rstrip() + CUT_MARK, limit, allow_reply=True)
+        if len(parts) <= max_parts:
+            return parts, len(text) - budget
+        budget = int(budget * 0.85)
+    return split_request(rid, kind, CUT_MARK.strip(), limit, allow_reply=True), len(text)
 
 
 class Adapter:
@@ -157,9 +178,9 @@ class Adapter:
         if not self._transport():
             return self._fail(rid, self.startup_error or "Telegram is not available.")
         try:
-            parts = split_request(rid, kind, text or "(empty)", 4000, allow_reply=True)
-            if len(parts) > MAX_PARTS:
-                raise ProtocolError(f"message too long for Telegram ({len(parts)} parts, max {MAX_PARTS})")
+            parts, cut = fit_parts(rid, kind, text)
+            if cut:
+                log(f"cut id={rid} chars={cut} reason=telegram-limit")
             for part in parts:
                 self.t.send(part)
         except Exception as e:  # send failure, flood limit, not logged in

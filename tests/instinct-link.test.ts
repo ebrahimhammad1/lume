@@ -98,6 +98,41 @@ test('ask times out and stops with the turn', async () => {
   await assert.rejects(stopped, /Stopped/);
 });
 
+test('a reply that arrives after the turn timed out still lands in the chat', async () => {
+  const mock = mockTransport();
+  const files = await createProjectFiles({
+    root: (await project()).root,
+    approve: async () => false,
+  });
+  const late: { reply?: (text: string) => Promise<unknown> } = {};
+  const link = createInstinctLink({
+    transport: mock.transport,
+    files,
+    answerMillis: 20,
+    onLateReply: (text) => void late.reply?.(text),
+  });
+  const route = createInstinctRoute({
+    link,
+    approvals: createApprovals(),
+    mode: createModeStore(undefined),
+    late,
+  });
+  const replies: string[] = [];
+  const context = {
+    channel: 'web',
+    currentMessageId: 'm1',
+    prompt: 'hi',
+    signal: signal(),
+    reply: async (text: string) => void replies.push(text),
+  } as never;
+  const fallback = async () => ({ status: 'succeeded' as const });
+  await assert.rejects(route.runTurn(context, fallback), /did not answer in time/);
+  assert.deepEqual(replies, []);
+  mock.receive(`NOD#${idOf(mock.sent[0]!)} TEXT the late answer`);
+  await tick();
+  assert.deepEqual(replies, ['the late answer']);
+});
+
 test('file requests only work inside an open ask, and edit needs approval', async () => {
   const mock = mockTransport();
   const { root } = await project();

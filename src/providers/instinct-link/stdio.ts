@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
 import type { InstinctTransport } from '../../ports/instinct-link.ts';
 
 const escapeLine = (line: string) => line.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n');
@@ -28,11 +27,38 @@ export function createStdioTransport(options: {
     fail(new Error(`The Instinct bridge process failed: ${error.message}`));
   });
   child.on('exit', (code) => {
+    flush();
     fail(new Error(`The Instinct bridge process exited with code ${code}.`));
   });
   child.stdin.on('error', () => {});
-  createInterface({ input: child.stdout }).on('line', (line) => {
-    for (const listener of listeners) listener(unescapeLine(line));
+  // The bridge writes one escaped frame per line. Reading with a buffer of our own, split only
+  // on \n, means a payload carrying a lone carriage return cannot cut a frame in half, and a
+  // frame that arrives across two chunks is joined before it is read.
+  let buffered = '';
+  const describe = (line: string) => {
+    const frame = /^NOD#([a-f0-9]{8,32}) ([A-Z]+)/.exec(line);
+    return frame ? ` id=${frame[1]} kind=${frame[2]}` : ' id=none';
+  };
+  const deliver = (raw: string) => {
+    const line = unescapeLine(raw.endsWith('\r') ? raw.slice(0, -1) : raw);
+    console.error(`nodbridge: line chars=${line.length}${describe(line)}`);
+    for (const listener of listeners) listener(line);
+  };
+  const flush = () => {
+    if (!buffered) return;
+    const rest = buffered;
+    buffered = '';
+    deliver(rest);
+  };
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk: string) => {
+    buffered += chunk;
+    let cut = buffered.indexOf('\n');
+    while (cut >= 0) {
+      deliver(buffered.slice(0, cut));
+      buffered = buffered.slice(cut + 1);
+      cut = buffered.indexOf('\n');
+    }
   });
   return {
     async send(line) {

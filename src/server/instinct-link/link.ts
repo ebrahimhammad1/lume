@@ -54,6 +54,9 @@ export function createInstinctLink(options: {
   answerMillis?: number;
   newId?: () => string;
   now?: () => number;
+  /* A reply can land after the turn that asked for it stopped waiting. It is still the answer
+     the owner asked for, so it is handed over instead of being thrown away. */
+  onLateReply?: (text: string) => void;
 }): InstinctLink {
   const pending = new Map<string, { answer: (text: string) => void; signal: AbortSignal }>();
   const more = new Map<string, string[]>();
@@ -120,6 +123,7 @@ export function createInstinctLink(options: {
         }
       }
       console.error(`nodbridge: drop id=${first.id} kind=${first.kind} reason=no-pending`);
+      if (first.kind === 'TEXT' && first.payload.trim()) options.onLateReply?.(first.payload);
       return;
     }
     if (first.kind === 'MORE') {
@@ -161,7 +165,7 @@ export function createInstinctLink(options: {
             signal.aborted
               ? signal.reason
               : new LinkFailure(
-                  'Instinct did not answer in time. The request may still arrive later; it will be ignored.',
+                  'Instinct did not answer in time. A late answer still appears in this chat.',
                   id,
                   'timeout',
                 ),

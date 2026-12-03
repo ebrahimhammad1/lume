@@ -134,6 +134,8 @@ export function createInstinctRoute(options: {
   mode?: ModeStore;
   project?: string;
   folder?: ProjectSession;
+  /* Where a reply that arrives after its turn stopped waiting is written: the chat that asked. */
+  late?: { reply?: (text: string) => Promise<unknown> };
 }) {
   const mode = options.mode ?? createModeStore(undefined);
   let resendable: Resendable | undefined;
@@ -145,6 +147,7 @@ export function createInstinctRoute(options: {
   ): Promise<RuntimeResult> {
     if (mode.get() !== 'instinct' || !routesToInstinct(context)) return fallback(context);
     options.approvals.setNotify((text) => context.reply(text));
+    if (options.late) options.late.reply = (text) => context.reply(text);
     try {
       const answer = await options.link.ask(
         sharedPrompt(options.folder?.state(), context.prompt),
@@ -283,9 +286,13 @@ export async function createInstinctRouteFromEnvironment(
   // The env folder is only suggested in the UI: nothing is shared until the user turns the
   // mode on, and the share ends with the chat, the switch back to Lume's model, or a restart.
   const folder = await createProjectSession({ approve: approvals.approve, suggested: root });
+  const late: { reply?: (text: string) => Promise<unknown> } = {};
   const link = createInstinctLink({
     transport: makeTransport(command, args),
     files: sessionFiles(folder),
+    onLateReply: (text) => {
+      void late.reply?.(text).catch(() => {});
+    },
   });
   return createInstinctRoute({
     link,
@@ -293,5 +300,6 @@ export async function createInstinctRouteFromEnvironment(
     mode: createModeStore(stateFile),
     folder,
     project: nodePath.basename(root),
+    late,
   });
 }

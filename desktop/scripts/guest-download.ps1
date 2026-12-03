@@ -61,42 +61,6 @@ if (-not $Url) { Stop-With 1 'The installer has no download address for the priv
 if (-not $Destination) { Stop-With 1 'The installer has no place to save the private computer.' }
 if (-not $Sha256) { Stop-With 1 'The installer has no checksum for the private computer.' }
 
-$response = $null
-try {
-  $request = [Net.HttpWebRequest]::Create($Url)
-  $request.UserAgent = 'Lume'
-  $request.Timeout = 60000
-  $request.ReadWriteTimeout = 120000
-  $request.AllowAutoRedirect = $true
-  $request.MaximumAutomaticRedirections = 10
-  $response = $request.GetResponse()
-} catch [Net.WebException] {
-  $status = $_.Exception.Status
-  $code = 0
-  if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
-  if ($code -eq 404) { Stop-With 1 'The release does not have the private computer file yet (the server answered 404).' }
-  if ($code -ge 400) { Stop-With 1 ('The download server refused the request (HTTP ' + $code + ').') }
-  if ($status -eq [Net.WebExceptionStatus]::NameResolutionFailure) { Stop-With 1 'The download server could not be found. Check your internet connection.' }
-  if ($status -eq [Net.WebExceptionStatus]::ConnectFailure) { Stop-With 1 'The download server could not be reached. Check your internet connection.' }
-  if ($status -eq [Net.WebExceptionStatus]::Timeout) { Stop-With 1 'The download server took too long to answer.' }
-  if ($status -eq [Net.WebExceptionStatus]::TrustFailure -or $status -eq [Net.WebExceptionStatus]::CouldNotEstablishSecureChannel) { Stop-With 1 'The download server presented a certificate this computer does not trust.' }
-  Stop-With 1 ('The download could not start: ' + $_.Exception.Message)
-}
-
-$total = [long]$response.ContentLength
-if ($total -le 0) { $total = $Bytes }
-
-$stream = $null
-$file = $null
-try {
-  $stream = $response.GetResponseStream()
-  $file = [IO.File]::Create($Destination)
-} catch {
-  if ($file) { $file.Close() }
-  Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
-  Stop-With 1 'Lume could not save the file. Check free disk space.'
-}
-
 $form = $null
 $bar = $null
 $label = $null
@@ -127,7 +91,7 @@ if (-not $Silent) {
   $bar.Value = 0
   $form.Controls.Add($bar)
   $label = New-Object System.Windows.Forms.Label
-  $label.Text = ('0.0 MB of ' + (Format-MB $total))
+  $label.Text = ('0.0 MB of ' + (Format-MB $Bytes))
   $label.AutoSize = $true
   $label.Location = New-Object System.Drawing.Point(16, 72)
   $form.Controls.Add($label)
@@ -140,60 +104,143 @@ if (-not $Silent) {
   [System.Windows.Forms.Application]::DoEvents()
 }
 
+# A dropped connection or a short read should not cost the install: the same address is
+# tried a few times, with the wait growing between tries. A 404 or a refused request is the
+# server answering, so those stop at once instead of hammering it.
 $buffer = New-Object byte[] (1048576)
-$done = [long]0
-$last = [DateTime]::MinValue
-$cancelled = $false
+$attempts = 3
+$saved = $false
+$total = [long]$Bytes
 
-try {
-  while ($true) {
-    $read = $stream.Read($buffer, 0, $buffer.Length)
-    if ($read -le 0) { break }
-    $file.Write($buffer, 0, $read)
-    $done += $read
+for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+  if ($attempt -gt 1) {
     if ($form) {
-      $now = [DateTime]::UtcNow
-      if (($now - $last).TotalMilliseconds -ge 200) {
-        $last = $now
-        $label.Text = ((Format-MB $done) + ' of ' + (Format-MB $total))
-        if ($total -gt 0) {
-          $value = [int][Math]::Min(1000, [Math]::Floor(($done * 1000) / $total))
-          $bar.Value = $value
-        }
-        [System.Windows.Forms.Application]::DoEvents()
-      }
-      if ($script:cancelled) { $cancelled = $true; break }
+      $bar.Value = 0
+      $label.Text = ('Trying again (' + $attempt + ' of ' + $attempts + ')…')
+      [System.Windows.Forms.Application]::DoEvents()
+    }
+    Start-Sleep -Seconds ([Math]::Min(10, 2 * $attempt))
+  }
+
+  $fatalCode = 0
+  $fatalReason = ''
+  $retryCode = 0
+  $retryReason = ''
+  $response = $null
+
+  try {
+    $request = [Net.HttpWebRequest]::Create($Url)
+    $request.UserAgent = 'Lume'
+    $request.Timeout = 60000
+    $request.ReadWriteTimeout = 120000
+    $request.AllowAutoRedirect = $true
+    $request.MaximumAutomaticRedirections = 10
+    $response = $request.GetResponse()
+  } catch [Net.WebException] {
+    $status = $_.Exception.Status
+    $httpCode = 0
+    if ($_.Exception.Response) { $httpCode = [int]$_.Exception.Response.StatusCode }
+    if ($httpCode -eq 404) {
+      $fatalCode = 1
+      $fatalReason = 'The release does not have the private computer file yet (the server answered 404).'
+    } elseif ($httpCode -ge 400) {
+      $fatalCode = 1
+      $fatalReason = ('The download server refused the request (HTTP ' + $httpCode + ').')
+    } elseif ($status -eq [Net.WebExceptionStatus]::TrustFailure -or $status -eq [Net.WebExceptionStatus]::CouldNotEstablishSecureChannel) {
+      $fatalCode = 1
+      $fatalReason = 'The download server presented a certificate this computer does not trust.'
+    } else {
+      $retryCode = 1
+      $retryReason = ('The download could not start: ' + $_.Exception.Message)
     }
   }
-} catch {
-  $file.Close()
-  $stream.Close()
-  if ($form) { $form.Close() }
-  Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
-  Stop-With 1 ('The download stopped: ' + $_.Exception.Message)
+
+  if ($fatalCode -ne 0) { Stop-With $fatalCode $fatalReason }
+
+  if (-not $retryReason) {
+    $total = [long]$response.ContentLength
+    if ($total -le 0) { $total = $Bytes }
+    if ($label) { $label.Text = ('0.0 MB of ' + (Format-MB $total)) }
+
+    $stream = $null
+    $file = $null
+    try {
+      $stream = $response.GetResponseStream()
+      $file = [IO.File]::Create($Destination)
+    } catch {
+      if ($file) { $file.Close() }
+      if ($stream) { $stream.Close() }
+      if ($response) { $response.Close() }
+      Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+      $fatalCode = 1
+      $fatalReason = 'Lume could not save the file. Check free disk space.'
+    }
+    if ($fatalCode -ne 0) { Stop-With $fatalCode $fatalReason }
+
+    $done = [long]0
+    $last = [DateTime]::MinValue
+    $cancelled = $false
+    $readError = ''
+    try {
+      while ($true) {
+        $read = $stream.Read($buffer, 0, $buffer.Length)
+        if ($read -le 0) { break }
+        $file.Write($buffer, 0, $read)
+        $done += $read
+        if ($form) {
+          $now = [DateTime]::UtcNow
+          if (($now - $last).TotalMilliseconds -ge 200) {
+            $last = $now
+            $label.Text = ((Format-MB $done) + ' of ' + (Format-MB $total))
+            if ($total -gt 0) {
+              $value = [int][Math]::Min(1000, [Math]::Floor(($done * 1000) / $total))
+              $bar.Value = $value
+            }
+            [System.Windows.Forms.Application]::DoEvents()
+          }
+          if ($script:cancelled) { $cancelled = $true; break }
+        }
+      }
+    } catch {
+      $readError = $_.Exception.Message
+    }
+
+    $file.Close()
+    $stream.Close()
+    if ($response) { $response.Close() }
+
+    if ($cancelled) {
+      Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+      Stop-With 2 'The download was cancelled.'
+    }
+
+    if ($readError) {
+      Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+      $retryCode = 1
+      $retryReason = ('The download stopped: ' + $readError)
+    } else {
+      $actual = (Get-Item -LiteralPath $Destination).Length
+      if ($Bytes -gt 0 -and $actual -ne $Bytes) {
+        Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+        $retryCode = 3
+        $retryReason = ('The downloaded file was incomplete (' + (Format-MB $actual) + ' of ' + (Format-MB $Bytes) + ').')
+      } else {
+        $hash = Get-Sha256 $Destination
+        if ($hash -ne $Sha256.ToLowerInvariant()) {
+          Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+          $retryCode = 3
+          $retryReason = 'The downloaded file did not match its checksum.'
+        }
+      }
+    }
+  }
+
+  if (-not $retryReason) { $saved = $true; break }
+  if ($attempt -ge $attempts) { Stop-With $retryCode $retryReason }
 }
 
-$file.Close()
-$stream.Close()
-if ($response) { $response.Close() }
 if ($form) { $form.Close(); $form.Dispose() }
-
-if ($cancelled) {
-  Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
-  Stop-With 2 'The download was cancelled.'
-}
-
-$actual = (Get-Item -LiteralPath $Destination).Length
-if ($Bytes -gt 0 -and $actual -ne $Bytes) {
-  Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
-  Stop-With 3 ('The downloaded file was incomplete (' + (Format-MB $actual) + ' of ' + (Format-MB $Bytes) + ').')
-}
-
-$hash = Get-Sha256 $Destination
-if ($hash -ne $Sha256.ToLowerInvariant()) {
-  Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
-  Stop-With 3 'The downloaded file did not match its checksum.'
-}
+if (-not $saved) { Stop-With 1 'The download did not finish.' }
 
 Save-Reason ''
 exit 0

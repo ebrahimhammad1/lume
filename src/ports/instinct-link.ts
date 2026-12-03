@@ -13,7 +13,7 @@ export interface InstinctTransport {
 }
 
 export interface ApprovalRequest {
-  kind: 'edit' | 'run';
+  kind: 'edit' | 'run' | 'settings' | 'models' | 'browser' | 'tools';
   summary: string;
 }
 

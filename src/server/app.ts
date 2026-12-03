@@ -50,7 +50,8 @@ import { isMessageReaction } from '../shared/emoji.ts';
 import { accessKey, registerLocalAccess } from './access.ts';
 import { logFailure, withFailureLog, type FailureLogSink } from './failure-log.ts';
 import { fileBytes } from '../shared/files.ts';
-import { BrowserActionError, type Computer } from '../ports/computer.ts';
+import { BrowserActionError, type BrowserAction, type Computer } from '../ports/computer.ts';
+import type { ControlRequest } from './instinct-link/control.ts';
 import { browserErrorMessage } from '../shared/browser-errors.ts';
 import { browserHandoffInputs, manualBrowser } from '../shared/browser-handoff.ts';
 import type {
@@ -227,6 +228,9 @@ export interface AppDependencies {
   activity?: () => Promise<Activity[]>;
   planningTasks?: () => string | undefined;
   rateLimit?: boolean;
+  /* The Instinct control channel asks Lume for a settings or model change through Lume's own
+     API, so every verb keeps the same validation, audit and guards as the screen it mirrors. */
+  controlTransport?: { inject?: ControlRequest };
 }
 
 export async function createApp(dependencies: AppDependencies = {}) {
@@ -296,6 +300,31 @@ export async function createApp(dependencies: AppDependencies = {}) {
           bearer: authToken !== undefined,
         },
   );
+  if (dependencies.controlTransport) {
+    const headers = {
+      host: `127.0.0.1:${port}`,
+      ...(desktopAccess
+        ? { 'x-nod-desktop-token': desktopAccess.token }
+        : authToken
+          ? { authorization: `Bearer ${authToken}` }
+          : {}),
+    };
+    dependencies.controlTransport.inject = async (method, url, body) => {
+      const response = await app.inject({
+        method,
+        url,
+        headers,
+        ...(body === undefined ? {} : { payload: body as Record<string, unknown> }),
+      });
+      let parsed: unknown;
+      try {
+        parsed = response.json();
+      } catch {
+        parsed = response.body;
+      }
+      return { status: response.statusCode, body: parsed };
+    };
+  }
   app.addHook('preValidation', async (request) => {
     validateRequestText([request.body, request.query, request.params]);
   });
@@ -1040,5 +1069,93 @@ export async function createApp(dependencies: AppDependencies = {}) {
     }
     return { ok: true };
   });
+  /* The Instinct control channel's browser verb: the same questions the in-app browser answers,
+     through the same guards. Nothing here is new power over the browser - the user sees every
+     action happen in the browser window he is looking at, and a screenshot never crosses the
+     bridge because that pipe carries text frames only. */
+  app.post('/api/instinct-browser', async (request, reply) => {
+    const parsed = z
+      .object({
+        op: z.enum(['state', 'open', 'snapshot', 'act']),
+        url: z.string().trim().max(2048).optional(),
+        action: z
+          .enum([
+            'click',
+            'fill',
+            'type',
+            'press',
+            'scroll',
+            'select',
+            'check',
+            'uncheck',
+            'hover',
+            'back',
+            'forward',
+            'reload',
+            'tab_list',
+            'tab_switch',
+            'wait',
+          ])
+          .optional(),
+        selector: z.string().max(2000).optional(),
+        text: z.string().max(4000).optional(),
+        key: z.string().max(40).optional(),
+        tabId: z.string().max(120).optional(),
+        direction: z.enum(['up', 'down']).optional(),
+        amount: z.number().int().min(1).max(50).optional(),
+      })
+      .strict()
+      .safeParse(request.body);
+    if (!parsed.success)
+      return reply.code(400).send({ error: 'That browser request was not understood.' });
+    const computer = dependencies.computer;
+    if (!computer) return reply.code(404).send({ error: 'The browser is unavailable.' });
+    const input = parsed.data;
+    const thread = await activeThread(pool);
+    const browserId = (await readCurrentBrowser())?.browserId ?? thread.id;
+    if (await credentialEntryOpen(thread.id, browserId))
+      return reply
+        .code(423)
+        .send({ error: 'Browser observations are paused during credential entry.' });
+    if (input.op === 'state') {
+      const status = computer.screenStatus(browserId);
+      return { browserId, state: status.state, capturedAt: status.capturedAt ?? null };
+    }
+    // A password or a card number is never typed by Instinct, whatever the page calls its field.
+    const secretField = /pass(word|code)|card|cvc|cvv|security.?code|iban|one.?time|otp/i;
+    if (
+      ['fill', 'type', 'select'].includes(input.action ?? '') &&
+      secretField.test(input.selector ?? '')
+    )
+      return reply
+        .code(400)
+        .send({ error: 'That field holds a password or a card number, so Instinct cannot type in it.' });
+    if (input.op === 'open' && !input.url)
+      return reply.code(400).send({ error: 'Opening the browser needs a url.' });
+    const action: BrowserAction =
+      input.op === 'open'
+        ? { action: 'open', ...(input.url ? { url: input.url } : {}) }
+        : input.op === 'snapshot'
+          ? { action: 'snapshot' }
+          : {
+              action: input.action ?? 'snapshot',
+              ...(input.selector ? { selector: input.selector } : {}),
+              ...(input.text ? { text: input.text } : {}),
+              ...(input.key ? { key: input.key } : {}),
+              ...(input.tabId ? { tabId: input.tabId } : {}),
+              ...(input.direction ? { direction: input.direction } : {}),
+              ...(input.amount ? { amount: input.amount } : {}),
+            };
+    try {
+      const observation = await computer.act(browserId, action);
+      return { url: observation.url, text: observation.text.slice(0, 200_000) };
+    } catch (error) {
+      const code = error instanceof BrowserActionError ? error.code : undefined;
+      return reply
+        .code(409)
+        .send({ error: browserErrorMessage(code) ?? 'The browser did not finish that action.' });
+    }
+  });
   return app;
 }
+

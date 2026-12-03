@@ -23,7 +23,13 @@ APPEND_WINDOW = 2.0
 RETRY_SECONDS = 5.0
 FRAME_BYTES = 3500
 MAX_PARTS = 6
-_FRAME = re.compile(r"^NOD#([a-f0-9]{8,32}) (ASK|TEXT|READ|EDIT|RUN|RESULT|DENIED|MORE)(?: ([\s\S]*))?$")
+_FRAME = re.compile(
+    r"^NOD#([a-f0-9]{8,32}) "
+    r"(ASK|TEXT|READ|EDIT|RUN|SETTINGS|MODELS|BROWSER|TOOLS|RESULT|DENIED|MORE)"
+    r"(?: ([\s\S]*))?$"
+)
+# Requests Nod passes to its own control channel; the adapter never acts on them itself.
+_CONTROL = ("SETTINGS", "MODELS", "BROWSER", "TOOLS")
 _REPLY = re.compile(r"^#nod:(" + ID_RE + r")[ \t]+(\S+)[ \t]*(.*?)(?:\r?\n(.*))?\Z", re.S)
 
 
@@ -181,7 +187,7 @@ class Adapter:
         status, same, rest = m.group(2), m.group(3), m.group(4) or ""
         body = "\n".join(p for p in (same, rest) if p != "").strip()
         up = status.upper()
-        if up in ("READ", "EDIT", "RUN"):      # a request for Nod to act: pass through, Nod decides
+        if up in ("READ", "EDIT", "RUN") + _CONTROL:  # a request for Nod to act: pass through, Nod decides
             st["deadline"] = float("inf")      # Nod owns the clock while it asks the user
             self.emit(f"NOD#{rid} {up} {body}")
             return

@@ -90,6 +90,24 @@ class AdapterTests(unittest.TestCase):
         t.inject(f"#nod:{RID} OK\ndone")
         self.assertTrue(out.wait(lambda l: l == f"NOD#{RID} TEXT done"))
 
+    def test_control_requests_pass_through_and_the_answer_goes_back(self):
+        for verb, body in (("SETTINGS", '{"op":"get","key":"temperature"}'),
+                           ("MODELS", '{"op":"list"}'),
+                           ("BROWSER", '{"op":"state"}'),
+                           ("TOOLS", '{"op":"list"}')):
+            def responder(s, verb=verb, body=body):
+                rid = peek_id(s)
+                return [f"#nod:{rid} {verb}\n{body}"] if s.startswith(f"#nod:{rid} chat") else []
+            a, t, out = make(responder)
+            a.handle_line(f"NOD#{RID} ASK do the thing")
+            self.assertTrue(out.wait(lambda l: l == f"NOD#{RID} {verb} {body}"), out.lines)
+            a.handle_line(f"NOD#{RID} RESULT ok")
+            time.sleep(0.1)
+            self.assertEqual(t.sent[-1], f"#nod:{RID} result\nok")
+            a.handle_line(f"NOD#{RID} DENIED no")
+            time.sleep(0.1)
+            self.assertEqual(t.sent[-1], f"#nod:{RID} denied\nno")
+
     def test_edit_payload_with_newlines_survives_escape_round_trip(self):
         raw = 'NOD#a1b2c3d4 EDIT {"path":"a","edits":[{"oldText":"x\\ny","newText":"z"}]}'
         self.assertEqual(unescape(escape(raw)), raw)

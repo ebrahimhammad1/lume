@@ -334,7 +334,15 @@ export function InstinctLinkPanel() {
           <p className="instinct-approval-title">
             {item.kind === 'edit'
               ? 'Instinct wants to edit a file'
-              : 'Instinct wants to run a command'}
+              : item.kind === 'run'
+                ? 'Instinct wants to run a command'
+                : item.kind === 'settings'
+                  ? 'Instinct wants to change a setting'
+                  : item.kind === 'models'
+                    ? 'Instinct wants to change the model'
+                    : item.kind === 'browser'
+                      ? 'Instinct wants to use the browser'
+                      : 'Instinct wants to add a tool'}
           </p>
           <pre className="instinct-approval-body">{item.summary}</pre>
           <div className="instinct-approval-actions">

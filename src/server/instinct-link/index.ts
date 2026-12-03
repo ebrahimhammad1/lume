@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Approver, InstinctTransport } from '../../ports/instinct-link.ts';
 import type { RuntimeContext, RuntimeResult } from '../../ports/agent.ts';
 import { LinkFailure, createInstinctLink, type InstinctLink } from './link.ts';
+import { createControl, type Control, type ControlRequest } from './control.ts';
 import { ProjectFileError } from './project-files.ts';
 import {
   createProjectSession,
@@ -136,6 +137,12 @@ export function createInstinctRoute(options: {
   folder?: ProjectSession;
   /* Where a reply that arrives after its turn stopped waiting is written: the chat that asked. */
   late?: { reply?: (text: string) => Promise<unknown> };
+  /* Filled in by registerRoutes: the control channel needs the server instance to ask Lume's own
+     API for a settings change or a model change, and the app only exists once routes register. */
+  control?: { current?: Control };
+  /* The app's own request function, handed over by createApp. Injecting a request keeps every
+     control verb on the same validation, audit and guards as the screen it mirrors. */
+  controlTransport?: { inject?: ControlRequest };
 }) {
   const mode = options.mode ?? createModeStore(undefined);
   let resendable: Resendable | undefined;
@@ -190,6 +197,15 @@ export function createInstinctRoute(options: {
   });
 
   function registerRoutes(app: FastifyInstance) {
+    if (options.control)
+      options.control.current = createControl({
+        approve: options.approvals.approve,
+        request: async (method, url, body) => {
+          const inject = options.controlTransport?.inject;
+          if (!inject) throw new ProjectFileError('This Lume build cannot reach its own API.');
+          return inject(method, url, body);
+        },
+      });
     app.get('/api/instinct-link', async () => status());
     app.put('/api/instinct-link/mode', async (request, reply) => {
       const next = (request.body as { mode?: unknown } | null)?.mode;
@@ -269,6 +285,7 @@ export async function createInstinctRouteFromEnvironment(
   env: NodeJS.ProcessEnv,
   makeTransport: (command: string, args: string[]) => InstinctTransport,
   stateFile?: string,
+  controlTransport?: { inject?: ControlRequest },
 ) {
   const command = env.NOD_INSTINCT_LINK_COMMAND;
   const root = env.NOD_INSTINCT_LINK_ROOT;
@@ -287,11 +304,21 @@ export async function createInstinctRouteFromEnvironment(
   // mode on, and the share ends with the chat, the switch back to Lume's model, or a restart.
   const folder = await createProjectSession({ approve: approvals.approve, suggested: root });
   const late: { reply?: (text: string) => Promise<unknown> } = {};
+  const control: { current?: Control } = {};
   const link = createInstinctLink({
     transport: makeTransport(command, args),
     files: sessionFiles(folder),
     onLateReply: (text) => {
       void late.reply?.(text).catch(() => {});
+    },
+    control: {
+      handle: (frame, signal) => {
+        if (!control.current)
+          return Promise.reject(
+            new ProjectFileError('This Lume build has no control channel yet.'),
+          );
+        return control.current.handle(frame, signal);
+      },
     },
   });
   return createInstinctRoute({
@@ -301,5 +328,7 @@ export async function createInstinctRouteFromEnvironment(
     folder,
     project: nodePath.basename(root),
     late,
+    control,
+    ...(controlTransport ? { controlTransport } : {}),
   });
 }

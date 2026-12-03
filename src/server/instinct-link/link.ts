@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { InstinctTransport } from '../../ports/instinct-link.ts';
 import { chunkFrames, maxMessageBytes, parseFrame, type Frame } from './protocol.ts';
+import { isControlKind, type Control } from './control.ts';
 import { ApprovalDenied, ProjectFileError, type ProjectFiles } from './project-files.ts';
 
 const defaultAnswerMillis = 5 * 60_000;
@@ -57,6 +58,9 @@ export function createInstinctLink(options: {
   /* A reply can land after the turn that asked for it stopped waiting. It is still the answer
      the owner asked for, so it is handed over instead of being thrown away. */
   onLateReply?: (text: string) => void;
+  /* Settings, models, browser and tools: what Instinct may change in Lume itself. Every one of
+     them waits for an approval card, exactly like a file edit. */
+  control?: Control;
 }): InstinctLink {
   const pending = new Map<string, { answer: (text: string) => void; signal: AbortSignal }>();
   const more = new Map<string, string[]>();
@@ -141,7 +145,21 @@ export function createInstinctLink(options: {
     if (frame.kind === 'TEXT') entry.answer(frame.payload);
     else if (frame.kind === 'READ' || frame.kind === 'EDIT' || frame.kind === 'RUN')
       void respond(frame, entry.signal);
+    else if (isControlKind(frame.kind)) void respondControl(frame, entry.signal);
   });
+
+  async function respondControl(frame: Frame, signal: AbortSignal) {
+    try {
+      if (!options.control) throw new ProjectFileError('This Lume build has no control channel.');
+      await sendFrames(frame.id, 'RESULT', fit(await options.control.handle(frame, signal)));
+    } catch (error) {
+      const denied = error instanceof ApprovalDenied;
+      const reason = denied || error instanceof ProjectFileError
+        ? error.message
+        : `The request failed: ${error instanceof Error ? error.message : 'unknown error'}`;
+      await sendFrames(frame.id, 'DENIED', fit(reason)).catch(() => {});
+    }
+  }
 
   async function request(id: string, text: string, signal: AbortSignal) {
     signal.throwIfAborted();

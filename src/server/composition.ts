@@ -104,6 +104,7 @@ import { bundledApps } from './app-catalog.ts';
 import { createLocalFiles, isLocalFilesAction } from './local-files.ts';
 import { createStdioTransport } from '../providers/instinct-link/stdio.ts';
 import { createInstinctRouteFromEnvironment } from './instinct-link/index.ts';
+import type { ControlRequest } from './instinct-link/control.ts';
 import { createComputerUse, isComputerAction } from './computer-use.ts';
 import { createAppGrantVault } from './vault-app-grants.ts';
 import { createDockerWorkspace } from '../providers/docker/index.ts';
@@ -1372,10 +1373,12 @@ async function initializeApplication(
   const previews = adapters.linkPreviews;
   const icon = previews ? cachedIcons((origin) => previews.icon(origin)) : undefined;
   const computerUse = createComputerUse(pool, ownerId, { desktop: adapters.desktop });
+  const instinctControl: { inject?: ControlRequest } = {};
   const instinctRoute = await createInstinctRouteFromEnvironment(
     process.env,
     (command, args) => createStdioTransport({ command, args }),
     join(dataRoot, 'instinct-link.json'),
+    instinctControl,
   );
   const localFiles = createLocalFiles(pool, ownerId, {
     dataRoot,
@@ -3368,6 +3371,7 @@ async function initializeApplication(
   };
   const app = await createApp({
     failureLog: diagnostics.failure,
+    controlTransport: instinctControl,
     rateLimit: options.rateLimit,
     analytics: captureAnalytics,
     admission,

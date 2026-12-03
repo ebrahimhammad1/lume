@@ -1,0 +1,288 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { InstinctTransport } from '../src/ports/instinct-link.ts';
+import { createControl, isControlKind } from '../src/server/instinct-link/control.ts';
+import { createInstinctLink } from '../src/server/instinct-link/link.ts';
+import { ApprovalDenied, ProjectFileError } from '../src/server/instinct-link/project-files.ts';
+import { parseFrame } from '../src/server/instinct-link/protocol.ts';
+
+const signal = () => new AbortController().signal;
+const frame = (kind: string, payload: string) => ({ id: '0123abcd', kind, payload }) as never;
+
+/* A stand-in for Lume's own HTTP API: records every call and answers from a table. */
+function api(routes: Record<string, unknown>) {
+  const calls: Array<{ method: string; url: string; body?: unknown }> = [];
+  const request = async (method: string, url: string, body?: unknown) => {
+    calls.push({ method, url, ...(body === undefined ? {} : { body }) });
+    const key = `${method} ${url}`;
+    if (!(key in routes)) return { status: 404, body: { error: `no route ${key}` } };
+    const answer = routes[key];
+    return typeof answer === 'function'
+      ? (answer as (body: unknown) => { status: number; body: unknown })(body)
+      : { status: 200, body: answer };
+  };
+  return { calls, request: request as never };
+}
+
+function approvals(answer: boolean) {
+  const asked: Array<{ kind: string; summary: string }> = [];
+  const approve = async (request: { kind: string; summary: string }) => {
+    asked.push({ kind: request.kind, summary: request.summary });
+    return answer;
+  };
+  return { asked, approve: approve as never };
+}
+
+test('the four control kinds are recognised and nothing else is', () => {
+  for (const kind of ['SETTINGS', 'MODELS', 'BROWSER', 'TOOLS']) assert.equal(isControlKind(kind), true);
+  for (const kind of ['ASK', 'TEXT', 'READ', 'RESULT', 'NUKE']) assert.equal(isControlKind(kind), false);
+});
+
+test('settings get names one value and hides anything secret', async () => {
+  const fake = api({ 'GET /api/preferences': { temperature: 0.7, apiKey: 'sk-live-secret' } });
+  const control = createControl({ approve: approvals(true).approve, request: fake.request });
+  assert.equal(await control.handle(frame('SETTINGS', '{"op":"get","key":"temperature"}'), signal()), 'temperature = 0.7');
+  const all = await control.handle(frame('SETTINGS', '{"op":"get"}'), signal());
+  assert.match(all, /<hidden>/);
+  assert.doesNotMatch(all, /sk-live-secret/);
+  await assert.rejects(
+    control.handle(frame('SETTINGS', '{"op":"get","key":"nope"}'), signal()),
+    (error: unknown) => error instanceof ProjectFileError && /no setting named nope/.test(error.message),
+  );
+});
+
+test('settings set shows the change on a card and changes nothing until it is approved', async () => {
+  const fake = api({
+    'GET /api/preferences': { temperature: 0.7 },
+    'PATCH /api/preferences': (body: unknown) => ({ status: 200, body: { ...(body as object) } }),
+  });
+  const denied = approvals(false);
+  const refusing = createControl({ approve: denied.approve, request: fake.request });
+  await assert.rejects(
+    refusing.handle(frame('SETTINGS', '{"op":"set","key":"temperature","value":0.9}'), signal()),
+    (error: unknown) => error instanceof ApprovalDenied,
+  );
+  assert.equal(denied.asked.length, 1);
+  assert.match(denied.asked[0]!.summary, /Change temperature\nfrom 0\.7\nto 0\.9/);
+  assert.equal(fake.calls.filter((call) => call.method === 'PATCH').length, 0);
+
+  const allowed = approvals(true);
+  const working = createControl({ approve: allowed.approve, request: fake.request });
+  assert.equal(
+    await working.handle(frame('SETTINGS', '{"op":"set","key":"temperature","value":0.9}'), signal()),
+    'temperature is now 0.9',
+  );
+  const patch = fake.calls.find((call) => call.method === 'PATCH');
+  assert.deepEqual(patch?.body, { temperature: 0.9 });
+});
+
+test('models list shows the selection and never a key', async () => {
+  const fake = api({
+    'GET /api/models': {
+      selection: { connectionId: 'c1', modelId: 'gpt-5', effort: 'auto' },
+      connections: [{ id: 'c1', provider: 'openai', label: 'Work', status: 'ok', keyEnding: '1234', key: 'sk-live-secret' }],
+    },
+  });
+  const control = createControl({ approve: approvals(true).approve, request: fake.request });
+  const listed = await control.handle(frame('MODELS', '{"op":"list"}'), signal());
+  assert.match(listed, /Selected: gpt-5 on c1 \(effort auto\)/);
+  assert.match(listed, /key …1234/);
+  assert.doesNotMatch(listed, /sk-live-secret/);
+});
+
+test('a key is approved by provider and length, then sent once and never echoed', async () => {
+  const key = 'sk-live-abcdef123456';
+  const fake = api({
+    'POST /api/models/keys': { selection: null, connections: [] },
+  });
+  const asked = approvals(true);
+  const control = createControl({ approve: asked.approve, request: fake.request });
+  const answer = await control.handle(
+    frame('MODELS', JSON.stringify({ op: 'add-key', provider: 'openai', key })),
+    signal(),
+  );
+  assert.equal(asked.asked.length, 1);
+  assert.match(asked.asked[0]!.summary, /Add an API key for openai/);
+  assert.match(asked.asked[0]!.summary, new RegExp(`${key.length} characters`));
+  assert.doesNotMatch(asked.asked[0]!.summary, new RegExp(key));
+  assert.doesNotMatch(answer, new RegExp(key));
+  const posted = fake.calls.find((call) => call.url === '/api/models/keys');
+  assert.equal((posted?.body as { key?: string }).key, key);
+  assert.equal((posted?.body as { provider?: string }).provider, 'openai');
+});
+
+test('a key that is refused sends nothing to the API', async () => {
+  const fake = api({ 'POST /api/models/keys': { connections: [] } });
+  const control = createControl({ approve: approvals(false).approve, request: fake.request });
+  await assert.rejects(
+    control.handle(frame('MODELS', '{"op":"add-key","provider":"openai","key":"sk-live-abcdef123456"}'), signal()),
+    (error: unknown) => error instanceof ApprovalDenied,
+  );
+  assert.equal(fake.calls.length, 0);
+});
+
+test('a bad models request is refused before anything is asked', async () => {
+  const fake = api({});
+  const asked = approvals(true);
+  const control = createControl({ approve: asked.approve, request: fake.request });
+  for (const payload of ['{"op":"select"}', '{"op":"add-key","provider":"openai"}', '{"op":"delete"}', 'not json']) {
+    await assert.rejects(control.handle(frame('MODELS', payload), signal()), ProjectFileError);
+  }
+  assert.equal(asked.asked.length, 0);
+});
+
+test('browser state is free to read and names the session', async () => {
+  const fake = api({
+    'POST /api/instinct-browser': { browserId: 'b1', state: 'live', capturedAt: null },
+  });
+  const asked = approvals(true);
+  const control = createControl({ approve: asked.approve, request: fake.request });
+  const state = await control.handle(frame('BROWSER', '{"op":"state"}'), signal());
+  assert.equal(state, 'The browser is open (b1), screen live.');
+  assert.equal(asked.asked.length, 0);
+});
+
+test('every browser action is approved first and its page text comes back', async () => {
+  const fake = api({
+    'POST /api/instinct-browser': (body: unknown) => ({
+      status: 200,
+      body:
+        (body as { op?: string }).op === 'open'
+          ? { url: 'https://example.com/', text: 'Example Domain' }
+          : { url: 'https://example.com/next', text: 'Clicked' },
+    }),
+  });
+  const asked = approvals(true);
+  const control = createControl({ approve: asked.approve, request: fake.request });
+  const opened = await control.handle(
+    frame('BROWSER', '{"op":"open","url":"https://example.com/"}'),
+    signal(),
+  );
+  assert.equal(opened, 'https://example.com/\nExample Domain');
+  assert.match(asked.asked[0]!.summary, /Browser: open https:\/\/example\.com\//);
+  const clicked = await control.handle(
+    frame('BROWSER', '{"op":"act","action":"click","selector":"#go"}'),
+    signal(),
+  );
+  assert.equal(clicked, 'https://example.com/next\nClicked');
+  assert.match(asked.asked[1]!.summary, /Browser: click #go/);
+  assert.deepEqual(fake.calls.at(-1)?.body, { op: 'act', action: 'click', selector: '#go' });
+});
+
+test('a refused browser action never reaches the browser', async () => {
+  const fake = api({ 'POST /api/instinct-browser': { url: 'x', text: 'y' } });
+  const control = createControl({ approve: approvals(false).approve, request: fake.request });
+  await assert.rejects(
+    control.handle(frame('BROWSER', '{"op":"open","url":"https://example.com/"}'), signal()),
+    (error: unknown) => error instanceof ApprovalDenied,
+  );
+  assert.equal(fake.calls.length, 0);
+});
+
+test('an unknown browser action is refused before a card is shown', async () => {
+  const fake = api({});
+  const asked = approvals(true);
+  const control = createControl({ approve: asked.approve, request: fake.request });
+  for (const payload of ['{"op":"act","action":"evaluate"}', '{"op":"open"}', '{"op":"fly"}'])
+    await assert.rejects(control.handle(frame('BROWSER', payload), signal()), ProjectFileError);
+  assert.equal(asked.asked.length, 0);
+});
+
+test('tools lists what is installed and approves a new tool server by its endpoint', async () => {
+  const fake = api({
+    'GET /api/apps': [
+      { name: 'Notion', status: 'connected' },
+      { name: 'Custom search', status: 'ok' },
+    ],
+    'POST /api/apps/mcp': { name: 'Custom search' },
+  });
+  const asked = approvals(true);
+  const control = createControl({ approve: asked.approve, request: fake.request });
+  const listed = await control.handle(frame('TOOLS', '{"op":"list"}'), signal());
+  assert.equal(listed, '- Notion  connected\n- Custom search  ok');
+  const added = await control.handle(
+    frame('TOOLS', '{"op":"add","name":"Search","url":"https://tools.example.com/mcp","auth":"bearer"}'),
+    signal(),
+  );
+  assert.match(added, /Added the tool server Search/);
+  assert.match(asked.asked[0]!.summary, /https:\/\/tools\.example\.com\/mcp/);
+  assert.match(asked.asked[0]!.summary, /auth bearer/);
+  assert.deepEqual(fake.calls.at(-1)?.body, {
+    name: 'Search',
+    endpoint: 'https://tools.example.com/mcp',
+    auth: 'bearer',
+  });
+});
+
+test('a tool server without a name or endpoint is refused before a card', async () => {
+  const fake = api({});
+  const asked = approvals(true);
+  const control = createControl({ approve: asked.approve, request: fake.request });
+  for (const payload of ['{"op":"add","url":"https://x.example"}', '{"op":"add","name":"x"}', '{"op":"remove"}'])
+    await assert.rejects(control.handle(frame('TOOLS', payload), signal()), ProjectFileError);
+  assert.equal(asked.asked.length, 0);
+});
+
+function mockTransport() {
+  const sent: string[] = [];
+  const listeners = new Set<(line: string) => void>();
+  const transport: InstinctTransport = {
+    send: async (line) => {
+      sent.push(line);
+    },
+    onLine: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    close: async () => {},
+  };
+  return { transport, sent, receive: (line: string) => listeners.forEach((l) => l(line)) };
+}
+const tick = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+test('a MODELS request from Telegram reaches Lume and its answer goes back on the same id', async () => {
+  const mock = mockTransport();
+  const control = { handle: async () => 'Selected gpt-5.' };
+  const link = createInstinctLink({ transport: mock.transport, control });
+  const asked = link.ask('switch the model', signal());
+  await tick();
+  const id = parseFrame(mock.sent[0]!)!.id;
+  mock.receive(`NOD#${id} MODELS {"op":"select","connectionId":"c1","modelId":"gpt-5"}`);
+  await tick();
+  assert.ok(mock.sent.some((line) => line === `NOD#${id} RESULT Selected gpt-5.`));
+  mock.receive(`NOD#${id} TEXT done`);
+  assert.equal(await asked, 'done');
+});
+
+test('a refused control request answers DENIED, not RESULT', async () => {
+  const mock = mockTransport();
+  const control = {
+    handle: async () => {
+      throw new ApprovalDenied('The owner did not approve the model change.');
+    },
+  };
+  const link = createInstinctLink({ transport: mock.transport, control });
+  const abort = new AbortController();
+  void link.ask('switch the model', abort.signal).catch(() => {});
+  await tick();
+  const id = parseFrame(mock.sent[0]!)!.id;
+  mock.receive(`NOD#${id} MODELS {"op":"select","connectionId":"c1","modelId":"gpt-5"}`);
+  await tick();
+  assert.ok(
+    mock.sent.some((line) => line === `NOD#${id} DENIED The owner did not approve the model change.`),
+  );
+  abort.abort();
+});
+
+test('a build with no control channel refuses instead of pretending', async () => {
+  const mock = mockTransport();
+  const link = createInstinctLink({ transport: mock.transport });
+  const abort = new AbortController();
+  void link.ask('switch the model', abort.signal).catch(() => {});
+  await tick();
+  const id = parseFrame(mock.sent[0]!)!.id;
+  mock.receive(`NOD#${id} SETTINGS {"op":"get"}`);
+  await tick();
+  assert.ok(mock.sent.some((line) => line === `NOD#${id} DENIED This Lume build has no control channel.`));
+  abort.abort();
+});

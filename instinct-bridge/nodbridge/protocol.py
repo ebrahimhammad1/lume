@@ -7,7 +7,8 @@ Inbound token = status: OK or ERR; answer text follows (ERR: short reason on the
 import re
 import secrets
 
-KINDS = ("chat", "ask", "memory", "tasks", "gmail", "read", "edit", "run")
+KINDS = ("chat", "ask", "memory", "tasks", "gmail", "read", "edit", "run",
+         "settings", "models", "browser", "tools")
 # Only the stdio adapter sends these: Nod's answer to a file request Instinct made.
 REPLY_KINDS = ("result", "denied")
 STATUSES = ("OK", "ERR")

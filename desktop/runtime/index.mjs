@@ -995,7 +995,19 @@ exec "$docker" "$@"
   // The browser is the heaviest container: a video page plus a screenshot used to reach the
   // old 2g limit, which kills the whole container and leaves every later browser step failing
   // until the app restarts. Give Chromium room, and share memory it can actually use.
+  // On Windows a patched screen script kept in the Lume computer replaces the one baked into
+  // the image (a bind mount, not a volume, so the storage check above does not see it).
+  const screenScript =
+    process.platform === 'win32' &&
+    (await runGuest('test -f /var/lib/nod/Xvfb && echo yes || true\n').catch(() => '')).trim() ===
+      'yes'
+      ? [
+          '--mount',
+          'type=bind,source=/var/lib/nod/Xvfb,target=/usr/local/bin/Xvfb,readonly',
+        ]
+      : [];
   await replaceContainer(runDocker, names.browser, image('browser'), [
+    ...screenScript,
     '--network',
     `nod-browser-${identity}`,
     '--init',

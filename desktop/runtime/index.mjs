@@ -1009,7 +1009,7 @@ exec "$docker" "$@"
     '--memory',
     '3g',
     '--cpus',
-    '2',
+    String(Math.max(2, Math.min(4, hostCpus().length))),
     '--shm-size',
     '1g',
     '--tmpfs',

@@ -151,7 +151,12 @@ export function createInstinctLink(options: {
   async function respondControl(frame: Frame, signal: AbortSignal) {
     try {
       if (!options.control) throw new ProjectFileError('This Lume build has no control channel.');
-      await sendFrames(frame.id, 'RESULT', fit(await options.control.handle(frame, signal)));
+      const answer = await options.control.handle(frame, signal);
+      const text = typeof answer === 'string' ? answer : answer.text;
+      await sendFrames(frame.id, 'RESULT', fit(text));
+      // A picture travels as its path: the bridge reads the file and sends it to Telegram.
+      if (typeof answer !== 'string' && answer.photo)
+        await sendFrames(frame.id, 'PHOTO', fit(answer.photo));
     } catch (error) {
       const denied = error instanceof ApprovalDenied;
       const reason = denied || error instanceof ProjectFileError

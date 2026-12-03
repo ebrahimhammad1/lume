@@ -134,3 +134,32 @@
   color: var(--danger, #b42318);
   font-size: 12px;
 }
+
+.instinct-browser-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  font-size: 13px;
+}
+.instinct-browser-banner[data-stopped='true'] {
+  color: var(--muted-foreground, inherit);
+}
+.instinct-browser-banner > span {
+  flex: 1;
+}
+.instinct-browser-error {
+  color: var(--danger, #b42318);
+}
+.instinct-kill-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.instinct-kill-switch small {
+  color: var(--muted-foreground, inherit);
+}

@@ -147,6 +147,8 @@ export function createInstinctRoute(options: {
   const mode = options.mode ?? createModeStore(undefined);
   let resendable: Resendable | undefined;
   let resending = false;
+  /* The kill switch: once this is true the link is closed for this run of Lume. */
+  let stopped = false;
 
   async function runTurn(
     context: RuntimeContext,
@@ -180,6 +182,8 @@ export function createInstinctRoute(options: {
 
   const status = () => ({
     available: true,
+    stopped,
+    browser: options.control?.current?.browser() ?? null,
     mode: mode.get(),
     project: options.folder?.state()?.name ?? options.project ?? null,
     shared: options.folder?.state() ?? null,
@@ -216,6 +220,27 @@ export function createInstinctRoute(options: {
         options.folder?.close();
         for (const item of options.approvals.pending()) options.approvals.decide(item.code, false);
       }
+      return status();
+    });
+    /* The kill switch: end the share, refuse every waiting card, close the bridge and go back
+       to Lume's own model. Nothing of Instinct's survives this for the rest of the session. */
+    app.post('/api/instinct-link/stop', async () => {
+      stopped = true;
+      mode.set('nod');
+      options.control?.current?.stop();
+      options.folder?.close();
+      for (const item of options.approvals.pending()) options.approvals.decide(item.code, false);
+      await options.link.close().catch(() => {});
+      return status();
+    });
+    /* The browser banner's button: Instinct's browser control stops now, everything else on the
+       link keeps working. Starting it again is the banner's other button. */
+    app.post('/api/instinct-link/browser/stop', async () => {
+      options.control?.current?.stopBrowser();
+      return status();
+    });
+    app.post('/api/instinct-link/browser/start', async () => {
+      options.control?.current?.startBrowser();
       return status();
     });
     app.get('/api/instinct-link/approvals', async () => ({

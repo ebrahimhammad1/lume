@@ -322,7 +322,11 @@ export async function createApp(dependencies: AppDependencies = {}) {
       } catch {
         parsed = response.body;
       }
-      return { status: response.statusCode, body: parsed };
+      return {
+        status: response.statusCode,
+        body: parsed,
+        ...(response.rawPayload?.length ? { bytes: response.rawPayload } : {}),
+      };
     };
   }
   app.addHook('preValidation', async (request) => {

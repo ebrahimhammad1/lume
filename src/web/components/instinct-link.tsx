@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bot, Folder, Sparkles, X } from './icons';
+import { Bot, Folder, Monitor, Sparkles, X } from './icons';
 import { usePageData } from '../hooks/use-page-data';
 import { api, errorMessage } from '../lib/api';
 import { pageDataCache } from '../lib/page-data-cache';
@@ -22,6 +22,58 @@ const pollMillis = 2000;
 function useLinkState() {
   const page = usePageData<LinkState>(path);
   return { state: page.data, error: page.error, refresh: page.refresh };
+}
+
+/**
+ * The browser banner: while Instinct is using the browser, this says so and carries the button
+ * that ends it. Stopping it does not end the rest of the link; the second button turns it back on.
+ */
+export function InstinctBrowserBanner() {
+  const { state, refresh } = useLinkState();
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const browser = state?.browser ?? null;
+  if (!state?.available || state.mode !== 'instinct' || !browser) return null;
+  if (!browser.active && !browser.stopped) return null;
+
+  async function switchTo(action: 'stop' | 'start') {
+    setBusy(action);
+    setError('');
+    try {
+      const next = await api<LinkState>(`${path}/browser/${action}`, { method: 'POST' });
+      pageDataCache.update(path, () => next);
+    } catch (cause) {
+      setError(errorMessage(cause));
+      void refresh();
+    } finally {
+      setBusy('');
+    }
+  }
+
+  return (
+    <div
+      className="instinct-browser-banner"
+      data-stopped={browser.stopped ? 'true' : 'false'}
+      role="status"
+    >
+      <Monitor size={16} aria-hidden="true" />
+      <span>
+        {browser.stopped
+          ? 'Instinct cannot use the browser.'
+          : 'Instinct is using the browser. Every action was approved by you.'}
+      </span>
+      <Button
+        type="button"
+        size="sm"
+        variant={browser.stopped ? 'outline' : 'ghost'}
+        disabled={busy !== ''}
+        onClick={() => void switchTo(browser.stopped ? 'start' : 'stop')}
+      >
+        {browser.stopped ? 'Allow again' : 'Stop Instinct'}
+      </Button>
+      {error && <small className="instinct-browser-error">{error}</small>}
+    </div>
+  );
 }
 
 /**
@@ -282,6 +334,20 @@ export function InstinctLinkPanel() {
     }
   }
 
+  async function killSwitch() {
+    setBusy('stop');
+    setError('');
+    try {
+      const next = await api<LinkState>(`${path}/stop`, { method: 'POST' });
+      pageDataCache.update(path, () => next);
+    } catch (cause) {
+      setError(errorMessage(cause));
+      void refresh();
+    } finally {
+      setBusy('');
+    }
+  }
+
   async function decide(code: string, decision: 'approve' | 'deny') {
     setBusy(code);
     setError('');
@@ -307,6 +373,19 @@ export function InstinctLinkPanel() {
           {state.project ? ` Project folder: ${state.project}.` : ''}
         </Notice>
       )}
+      <div className="instinct-kill-switch">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={busy === 'stop'}
+          title="Close the share, refuse every waiting card and stop the bridge until Lume restarts"
+          onClick={() => void killSwitch()}
+        >
+          {busy === 'stop' ? 'Stopping' : 'Stop Instinct now'}
+        </Button>
+        <small>Ends the share, the browser control and the bridge until Lume restarts.</small>
+      </div>
       {state.resend && (
         <Notice kind="error">
           {state.resend.message}

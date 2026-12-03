@@ -108,6 +108,26 @@ class AdapterTests(unittest.TestCase):
             time.sleep(0.1)
             self.assertEqual(t.sent[-1], f"#nod:{RID} denied\nno")
 
+    def test_photo_frame_sends_the_picture_to_the_chat(self):
+        a, t, out = make(lambda s: [])
+        a.handle_line("NOD#a1b2c3d4 PHOTO C:\\Temp\\lume-screenshots\\screen-1.png")
+        time.sleep(0.1)
+        self.assertEqual(t.files, ["C:\\Temp\\lume-screenshots\\screen-1.png"])
+        self.assertEqual(t.sent, [])          # a picture is not a text message
+        a.handle_line("NOD#a1b2c3d4 PHOTO C:\\Temp\\screen-2.png")
+        time.sleep(0.1)
+        self.assertEqual(len(t.files), 2)
+
+    def test_a_failed_photo_is_swallowed_and_invents_no_frame(self):
+        a, t, out = make(lambda s: [])
+        def boom(path):
+            raise RuntimeError("no such file")
+        t.send_file = boom
+        a.handle_line("NOD#a1b2c3d4 PHOTO C:\\gone.png")
+        time.sleep(0.1)
+        self.assertEqual([l for l in out.lines if " TEXT " in l], [])
+        self.assertEqual(t.files, [])
+
     def test_edit_payload_with_newlines_survives_escape_round_trip(self):
         raw = 'NOD#a1b2c3d4 EDIT {"path":"a","edits":[{"oldText":"x\\ny","newText":"z"}]}'
         self.assertEqual(unescape(escape(raw)), raw)

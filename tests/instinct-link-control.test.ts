@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import type { InstinctTransport } from '../src/ports/instinct-link.ts';
 import { createControl, isControlKind } from '../src/server/instinct-link/control.ts';
@@ -284,5 +285,106 @@ test('a build with no control channel refuses instead of pretending', async () =
   mock.receive(`NOD#${id} SETTINGS {"op":"get"}`);
   await tick();
   assert.ok(mock.sent.some((line) => line === `NOD#${id} DENIED This Lume build has no control channel.`));
+  abort.abort();
+});
+
+test('a screenshot is approved, saved, and handed back as a picture path', async () => {
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
+  const fake = api({});
+  const asked = approvals(true);
+  const request = async (method: string, url: string) => {
+    fake.calls.push({ method, url });
+    return { status: 200, body: null, bytes: png };
+  };
+  const control = createControl({ approve: asked.approve, request: request as never });
+  const answer = await control.handle(frame('BROWSER', '{"op":"screenshot"}'), signal());
+  assert.equal(typeof answer, 'object');
+  const { text, photo } = answer as { text: string; photo?: string };
+  assert.match(text, /Screenshot of 11 bytes/);
+  assert.ok(photo && photo.endsWith('.png'));
+  assert.deepEqual(new Uint8Array(await readFile(photo!)), png);
+  assert.match(asked.asked[0]!.summary, /screenshot/i);
+  assert.deepEqual(fake.calls[0], { method: 'GET', url: '/api/browser/screen' });
+});
+
+test('a refused screenshot asks the browser for nothing', async () => {
+  const fake = api({});
+  const control = createControl({ approve: approvals(false).approve, request: fake.request });
+  await assert.rejects(
+    control.handle(frame('BROWSER', '{"op":"screenshot"}'), signal()),
+    (error: unknown) => error instanceof ApprovalDenied,
+  );
+  assert.equal(fake.calls.length, 0);
+});
+
+test('a screenshot during credential entry is refused with the reason', async () => {
+  const request = async () => ({
+    status: 423,
+    body: { error: 'Browser observations are paused during credential entry.' },
+  });
+  const control = createControl({ approve: approvals(true).approve, request: request as never });
+  await assert.rejects(
+    control.handle(frame('BROWSER', '{"op":"screenshot"}'), signal()),
+    (error: unknown) =>
+      error instanceof ProjectFileError && /paused during credential entry/.test(error.message),
+  );
+});
+
+test('the browser stop switch refuses browser work and lets everything else through', async () => {
+  const fake = api({
+    'POST /api/instinct-browser': { url: 'https://example.com/', text: 'Example' },
+    'GET /api/preferences': { temperature: 0.7 },
+  });
+  const control = createControl({ approve: approvals(true).approve, request: fake.request });
+  assert.deepEqual(control.browser(), { active: false, stopped: false, lastAt: null });
+  await control.handle(frame('BROWSER', '{"op":"open","url":"https://example.com/"}'), signal());
+  assert.equal(control.browser().active, true);
+  assert.equal(typeof control.browser().lastAt, 'number');
+  control.stopBrowser();
+  assert.deepEqual(control.browser(), { active: false, stopped: true, lastAt: null });
+  await assert.rejects(
+    control.handle(frame('BROWSER', '{"op":"open","url":"https://example.com/"}'), signal()),
+    (error: unknown) => error instanceof ProjectFileError && /Browser control is stopped/.test(error.message),
+  );
+  assert.equal(
+    await control.handle(frame('SETTINGS', '{"op":"get","key":"temperature"}'), signal()),
+    'temperature = 0.7',
+  );
+  control.startBrowser();
+  assert.equal(control.browser().stopped, false);
+});
+
+test('the session kill switch refuses every verb', async () => {
+  const fake = api({ 'GET /api/preferences': { temperature: 0.7 } });
+  const control = createControl({ approve: approvals(true).approve, request: fake.request });
+  control.stop();
+  for (const [kind, payload] of [
+    ['SETTINGS', '{"op":"get"}'],
+    ['MODELS', '{"op":"list"}'],
+    ['BROWSER', '{"op":"state"}'],
+    ['TOOLS', '{"op":"list"}'],
+  ] as const)
+    await assert.rejects(
+      control.handle(frame(kind, payload), signal()),
+      (error: unknown) => error instanceof ProjectFileError && /Instinct is stopped/.test(error.message),
+    );
+  assert.equal(fake.calls.length, 0);
+});
+
+test('a picture answer sends RESULT and then PHOTO on the same id', async () => {
+  const mock = mockTransport();
+  const control = { handle: async () => ({ text: 'Screenshot saved.', photo: '/tmp/shot.png' }) };
+  const link = createInstinctLink({ transport: mock.transport, control: control as never });
+  const abort = new AbortController();
+  void link.ask('take a screenshot', abort.signal).catch(() => {});
+  await tick();
+  const id = parseFrame(mock.sent[0]!)!.id;
+  mock.receive(`NOD#${id} BROWSER {"op":"screenshot"}`);
+  await tick();
+  const answer = mock.sent.filter((line) => line.startsWith(`NOD#${id} `));
+  assert.deepEqual(answer.slice(1), [
+    `NOD#${id} RESULT Screenshot saved.`,
+    `NOD#${id} PHOTO /tmp/shot.png`,
+  ]);
   abort.abort();
 });

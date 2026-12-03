@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Monitor } from '../components/icons';
 import { BrowserHandoff } from '../components/browser-handoff';
+import { InstinctBrowserBanner } from '../components/instinct-link';
 import { BrowserScreen } from '../components/browser-screen';
 import { Button, Loading, Notice } from '../components/ui';
 import { useBrowserState } from '../hooks/use-browser-state';
@@ -30,6 +31,7 @@ export function BrowserWindow() {
           Back to chat
         </Button>
       </header>
+      <InstinctBrowserBanner />
       {error && <Notice>{error}</Notice>}
       {!data && !error && <Loading label="Opening the browser view…" />}
       {live ? (

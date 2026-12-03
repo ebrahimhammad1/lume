@@ -25,7 +25,7 @@ FRAME_BYTES = 3500
 MAX_PARTS = 6
 _FRAME = re.compile(
     r"^NOD#([a-f0-9]{8,32}) "
-    r"(ASK|TEXT|READ|EDIT|RUN|SETTINGS|MODELS|BROWSER|TOOLS|RESULT|DENIED|MORE)"
+    r"(ASK|TEXT|READ|EDIT|RUN|SETTINGS|MODELS|BROWSER|TOOLS|RESULT|DENIED|PHOTO|MORE)"
     r"(?: ([\s\S]*))?$"
 )
 # Requests Nod passes to its own control channel; the adapter never acts on them itself.
@@ -124,11 +124,26 @@ class Adapter:
         payload = "".join(self.more.pop(rid, [])) + payload
         if kind == "ASK":
             return self._ask(rid, payload)
+        if kind == "PHOTO":
+            return self._photo(rid, payload)
         if kind in ("RESULT", "DENIED"):
             with self.lock:
                 if rid in self.active:
                     self.active[rid]["deadline"] = time.monotonic() + self.reply_timeout
             return self._to_telegram(rid, kind.lower(), payload)
+
+    def _photo(self, rid, path):
+        """Nod took a screenshot and left it at `path`; the picture goes to the chat itself,
+        because a frame can only carry text."""
+        if not self._transport():
+            return
+        try:
+            self.t.send_file(path.strip())
+            log(f"photo id={rid} sent=1")
+        except Exception as e:
+            # The text answer already told Instinct where the file is; a failed picture must
+            # not swallow the turn, but it must not be silent either.
+            log(f"photo failed id={rid} reason={e}")
 
     def _ask(self, rid, text):
         if not self._transport():

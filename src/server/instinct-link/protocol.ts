@@ -10,6 +10,7 @@ export const requestKinds = [
   'TOOLS',
   'RESULT',
   'DENIED',
+  'PHOTO',
   'MORE',
 ] as const;
 export type FrameKind = (typeof requestKinds)[number];
@@ -21,7 +22,7 @@ export interface Frame {
 }
 
 const frame =
-  /^NOD#([a-f0-9]{8,32}) (ASK|TEXT|READ|EDIT|RUN|SETTINGS|MODELS|BROWSER|TOOLS|RESULT|DENIED|MORE)(?: ([\s\S]*))?$/;
+  /^NOD#([a-f0-9]{8,32}) (ASK|TEXT|READ|EDIT|RUN|SETTINGS|MODELS|BROWSER|TOOLS|RESULT|DENIED|PHOTO|MORE)(?: ([\s\S]*))?$/;
 export const maxFrameBytes = 3500;
 export const maxMessageBytes = 1024 * 1024;
 

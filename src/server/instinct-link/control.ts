@@ -1,3 +1,6 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import nodePath from 'node:path';
 import type { Approver } from '../../ports/instinct-link.ts';
 import { ApprovalDenied, ProjectFileError } from './project-files.ts';
 import type { Frame } from './protocol.ts';
@@ -18,6 +21,9 @@ export function isControlKind(kind: string): kind is ControlKind {
 export interface ControlResponse {
   status: number;
   body: unknown;
+  /* A screenshot comes back as bytes, not JSON: the bridge sends the picture to Telegram
+     from the file this is written to. */
+  bytes?: Uint8Array;
 }
 
 export type ControlRequest = (
@@ -26,8 +32,27 @@ export type ControlRequest = (
   body?: unknown,
 ) => Promise<ControlResponse>;
 
+/* An answer can carry one picture beside its text: the browser verb's screenshot. */
+export interface ControlAnswer {
+  text: string;
+  photo?: string;
+}
+
+export interface BrowserControlState {
+  active: boolean;
+  stopped: boolean;
+  lastAt: number | null;
+}
+
 export interface Control {
-  handle(frame: Frame, signal: AbortSignal): Promise<string>;
+  handle(frame: Frame, signal: AbortSignal): Promise<string | ControlAnswer>;
+  /* The banner and its stop button: what Instinct is doing in the browser, and the switch
+     that ends it for this session. */
+  browser(): BrowserControlState;
+  stopBrowser(): void;
+  startBrowser(): void;
+  /* The session kill switch: after this every verb refuses and the link is closed. */
+  stop(): void;
 }
 
 function payloadOf(frame: Frame): Record<string, unknown> {
@@ -68,6 +93,10 @@ function maskSecrets(value: unknown, depth = 0): unknown {
 }
 
 export function createControl(options: { approve: Approver; request: ControlRequest }): Control {
+  let stopped = false;
+  let browserStopped = false;
+  let browserAt: number | null = null;
+
   async function call(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     url: string,
@@ -213,7 +242,11 @@ export function createControl(options: { approve: Approver; request: ControlRequ
     throw new ProjectFileError('Models takes "list", "select", "add-key" or "add-endpoint".');
   }
 
-  async function browser(frame: Frame, signal: AbortSignal): Promise<string> {
+  async function browserVerb(frame: Frame, signal: AbortSignal): Promise<string | ControlAnswer> {
+    if (browserStopped)
+      throw new ProjectFileError(
+        'Browser control is stopped. Turn it back on in Lume before asking again.',
+      );
     const input = payloadOf(frame);
     const op = words(input.op, 20) || 'state';
     if (op === 'state') {
@@ -225,6 +258,30 @@ export function createControl(options: { approve: Approver; request: ControlRequ
       return `The browser is open (${state?.browserId ?? 'no session'}), screen ${state?.state ?? 'unknown'}${
         state?.capturedAt ? `, captured ${state.capturedAt}` : ''
       }.`;
+    }
+    if (op === 'screenshot') {
+      await approve(
+        'browser',
+        'Browser: take a screenshot and send it to you on Telegram',
+        signal,
+        'The owner did not approve the screenshot.',
+      );
+      browserAt = Date.now();
+      const response = await options.request('GET', '/api/browser/screen');
+      if (response.status >= 400 || !response.bytes || response.bytes.length === 0) {
+        const error = (response.body as { error?: unknown } | null)?.error;
+        throw new ProjectFileError(
+          typeof error === 'string' ? error : 'The browser returned no screenshot.',
+        );
+      }
+      const folder = nodePath.join(tmpdir(), 'lume-screenshots');
+      await mkdir(folder, { recursive: true });
+      const file = nodePath.join(folder, `screen-${Date.now()}.png`);
+      await writeFile(file, response.bytes);
+      return {
+        text: `Screenshot of ${response.bytes.length} bytes saved to ${file} and sent to you.`,
+        photo: file,
+      };
     }
     const actions = [
       'click',
@@ -268,9 +325,10 @@ export function createControl(options: { approve: Approver; request: ControlRequ
         .join(' ');
       summary = `Browser: ${what}`;
     } else {
-      throw new ProjectFileError('Browser takes "state", "open", "read" or "act".');
+      throw new ProjectFileError('Browser takes "state", "open", "read", "act" or "screenshot".');
     }
     await approve('browser', summary, signal, 'The owner did not approve the browser action.');
+    browserAt = Date.now();
     const answer = (await call('POST', '/api/instinct-browser', request)) as {
       url?: string;
       text?: string;
@@ -318,13 +376,31 @@ export function createControl(options: { approve: Approver; request: ControlRequ
     throw new ProjectFileError('Tools takes "list" or "add".');
   }
 
-  async function handle(frame: Frame, signal: AbortSignal): Promise<string> {
+  async function handle(frame: Frame, signal: AbortSignal): Promise<string | ControlAnswer> {
+    if (stopped)
+      throw new ProjectFileError(
+        'Instinct is stopped for this session. Restart Lume to let it act again.',
+      );
     if (frame.kind === 'SETTINGS') return settings(frame, signal);
     if (frame.kind === 'MODELS') return models(frame, signal);
-    if (frame.kind === 'BROWSER') return browser(frame, signal);
+    if (frame.kind === 'BROWSER') return browserVerb(frame, signal);
     if (frame.kind === 'TOOLS') return tools(frame, signal);
     throw new ProjectFileError(`This Lume build cannot handle a ${frame.kind} request yet.`);
   }
 
-  return { handle };
+  return {
+    handle,
+    browser: () => ({ active: !browserStopped && browserAt !== null, stopped: browserStopped, lastAt: browserAt }),
+    stopBrowser() {
+      browserStopped = true;
+      browserAt = null;
+    },
+    startBrowser() {
+      browserStopped = false;
+    },
+    stop() {
+      stopped = true;
+      browserStopped = true;
+    },
+  };
 }

@@ -1,9 +1,24 @@
 export type LinkMode = 'instinct' | 'nod';
 
+export type LinkApprovalKind =
+  | 'edit'
+  | 'run'
+  | 'settings'
+  | 'models'
+  | 'browser'
+  | 'tools';
+
 export interface LinkApproval {
   code: string;
-  kind: 'edit' | 'run';
+  kind: LinkApprovalKind;
   summary: string;
+}
+
+/** What Instinct is doing in the browser, and whether its browser control is stopped. */
+export interface LinkBrowser {
+  active: boolean;
+  stopped: boolean;
+  lastAt: number | null;
 }
 
 export interface LinkHealth {
@@ -27,6 +42,8 @@ export interface SharedProject {
 
 export interface LinkState {
   available: boolean;
+  stopped?: boolean;
+  browser?: LinkBrowser | null;
   mode: LinkMode;
   project?: string | null;
   approvals: LinkApproval[];

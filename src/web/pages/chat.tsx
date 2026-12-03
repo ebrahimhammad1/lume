@@ -140,6 +140,7 @@ function Working({
   writing = false,
   quiet = true,
   routed,
+  replied,
 }: {
   items?: Activity[];
   label?: string;
@@ -147,8 +148,12 @@ function Working({
   writing?: boolean;
   quiet?: boolean;
   routed?: MessageWork;
+  replied?: Set<string>;
 }) {
   const found = items.find((item) => !item.background && !item.taskId);
+  // A turn can stay open after its reply has been written. The reply landing is what the
+  // user sees as the answer, so the elapsed counter stops there instead of running on.
+  const answered = Boolean(found && replied?.has(found.turnId));
   const chat = found;
   const thinking = !writing && (Boolean(found) || sending);
   const receipt = items.some((item) => !item.background && item.received)
@@ -170,7 +175,7 @@ function Working({
       <div className="working-details">
         <div className="working-text">
           <div hidden={!thinking}>
-            <LiveLine item={chat} quiet={quiet && thinking} clipped />
+            <LiveLine item={chat} quiet={quiet && thinking && !answered} clipped />
           </div>
           {!thinking && (
             <span className="live-line-current" role="status">
@@ -761,6 +766,15 @@ export function Chat({
       ),
   ];
   const live = state.activity ?? [];
+  const repliedTurns = useMemo(
+    () =>
+      new Set(
+        allMessages
+          .filter((message) => message.role === 'assistant' && message.turnId)
+          .map((message) => message.turnId as string),
+      ),
+    [allMessages],
+  );
   const working = live.some((item) => !item.background);
   const lastMessage = allMessages.at(-1);
   const beforeLast = allMessages.at(-2);
@@ -2498,6 +2512,7 @@ export function Chat({
                   writing={Boolean(streamEntries.length) && finishing?.doing !== 'tool'}
                   quiet={!streamEntries.length}
                   routed={connected ? routed : undefined}
+                  replied={repliedTurns}
                 />
               )}
               {connected && (

@@ -93,8 +93,13 @@ class Adapter:
 
     def _say(self, rid, kind, text):
         log(f"emit id={rid} kind={kind} chars={len(text or '')}")
-        for line in frames(rid, kind, text):
-            self.emit(line)
+        try:
+            for line in frames(rid, kind, text):
+                self.emit(line)
+        except Exception as e:
+            # A frame that cannot be written must not vanish silently: Nod never sees it, and
+            # without this line the only trace is a traceback Nod's log filter throws away.
+            log(f"emit failed id={rid} kind={kind} reason={e}")
 
     def _fail(self, rid, why):
         with self.lock:
@@ -226,9 +231,23 @@ def build_transport(env):
     return t, None
 
 
+def _utf8(stream):
+    """Windows gives a piped stream the ANSI code page, not UTF-8. A reply in Arabic then fails
+    to encode and the frame is never written, so both ends of the pipe are pinned to UTF-8."""
+    reconfigure = getattr(stream, "reconfigure", None)
+    if reconfigure is None:
+        return stream
+    try:
+        reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+    return stream
+
+
 def main(stdin=None, stdout=None, env=None):
     import os
     stdin, stdout, env = stdin or sys.stdin, stdout or sys.stdout, env or os.environ
+    stdin, stdout = _utf8(stdin), _utf8(stdout)
     out_lock = threading.Lock()
 
     def emit(line):

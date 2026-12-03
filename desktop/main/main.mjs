@@ -1422,6 +1422,9 @@ function instinctBridgeEnvironment(telegram) {
     NOD_INSTINCT_LINK_ROOT:
       process.env.NOD_INSTINCT_LINK_ROOT || join(app.getPath('home'), 'Documents', 'Lume'),
     NOD_TG_SESSION: process.env.NOD_TG_SESSION || session,
+    // A piped stdout gets the ANSI code page on Windows, so a reply in Arabic cannot be
+    // written and the frame is lost. The bridge pins UTF-8 itself; this covers the rest.
+    PYTHONUTF8: '1',
   };
 }
 

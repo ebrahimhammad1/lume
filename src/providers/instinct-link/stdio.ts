@@ -15,6 +15,9 @@ export function createStdioTransport(options: {
     stdio: ['pipe', 'pipe', 'inherit'],
     windowsHide: true,
   });
+  // Proof the reader exists, on the same stderr the app copies into its log: without this line
+  // a frame that reaches nobody looks exactly like a reader that was never started.
+  console.error(`nodbridge: reader start pid=${child.pid ?? 'pending'} cmd=${options.command}`);
   const listeners = new Set<(line: string) => void>();
   let failure: Error | undefined;
   let failedAt = Date.now();

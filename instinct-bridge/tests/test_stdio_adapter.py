@@ -155,6 +155,43 @@ class AdapterTests(unittest.TestCase):
         for bad in ("subprocess", "os.system", "open(", "from .bridge", "import bridge"):
             self.assertNotIn(bad, src)
 
+    def test_arabic_reply_survives_a_windows_code_page_stdout(self):
+        # Windows gives a piped stdout the ANSI code page (cp1252 on an English install), so a
+        # reply in Arabic used to fail to encode and the frame was never written: Nod saw
+        # "match, emit, then nothing" and the turn timed out. main() pins the pipe to UTF-8.
+        import io
+        from nodbridge.stdio_adapter import _utf8
+        raw = io.BytesIO()
+        out = _utf8(io.TextIOWrapper(raw, encoding="cp1252", newline=""))
+        self.assertEqual(out.encoding, "utf-8")
+        reply = "OK وصلت. الرد ظهر في لومي؟"
+        a = Adapter(MockTransport(lambda s: [f"#nod:{peek_id(s)} {reply}"]),
+                    lambda line: (out.write(line + "\n"), out.flush()), append_window=0.05)
+        a.handle_line(f"NOD#{RID} ASK hi")
+        end = time.time() + 3
+        while time.time() < end and b"TEXT" not in raw.getvalue():
+            time.sleep(0.02)
+        self.assertIn(f"NOD#{RID} TEXT وصلت. الرد ظهر في لومي؟",
+                      raw.getvalue().decode("utf-8"))
+
+    def test_a_windows_code_page_would_have_lost_that_frame(self):
+        import io
+        out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline="")
+        with self.assertRaises(UnicodeEncodeError):
+            out.write(f"NOD#{RID} TEXT وصلت\n")
+
+    def test_a_failed_write_is_logged_instead_of_vanishing(self):
+        import contextlib, io
+        def emit(line):
+            raise OSError("broken pipe")
+        a = Adapter(MockTransport(lambda s: [f"#nod:{peek_id(s)} OK\nhello"]), emit,
+                    append_window=0.05)
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            a.handle_line(f"NOD#{RID} ASK hi")
+            time.sleep(0.4)
+        self.assertIn(f"emit failed id={RID} kind=TEXT reason=broken pipe", errors.getvalue())
+
     def test_main_runs_over_pipes_without_telegram(self):
         import io
         from nodbridge.stdio_adapter import main

@@ -58,6 +58,9 @@ export function createInstinctLink(options: {
   const pending = new Map<string, { answer: (text: string) => void; signal: AbortSignal }>();
   const more = new Map<string, string[]>();
   const recent = new Map<string, { text: string; at: number }>();
+  // A reply can land just after the turn that asked for it stopped waiting. Keeping the last
+  // few lets a resend pick the answer up instead of asking again.
+  const late = new Map<string, { text: string; at: number }>();
   const now = options.now ?? (() => Date.now());
   let health: LinkHealth = { state: 'connected', detail: '', at: now() };
   const mark = (state: LinkHealth['state'], detail: string) => {
@@ -103,8 +106,22 @@ export function createInstinctLink(options: {
 
   const stop = options.transport.onLine((line) => {
     const first = parseFrame(line);
-    const entry = first ? pending.get(first.id) : undefined;
-    if (!first || !entry) return;
+    if (!first) {
+      console.error('nodbridge: drop reason=unparsed');
+      return;
+    }
+    const entry = pending.get(first.id);
+    if (!entry) {
+      if (first.kind === 'TEXT') {
+        late.set(first.id, { text: first.payload, at: now() });
+        for (const key of late.keys()) {
+          if (late.size <= recentLimit) break;
+          late.delete(key);
+        }
+      }
+      console.error(`nodbridge: drop id=${first.id} kind=${first.kind} reason=no-pending`);
+      return;
+    }
     if (first.kind === 'MORE') {
       const parts = more.get(first.id) ?? [];
       parts.push(first.payload);
@@ -124,6 +141,14 @@ export function createInstinctLink(options: {
 
   async function request(id: string, text: string, signal: AbortSignal) {
     signal.throwIfAborted();
+    const early = late.get(id);
+    if (early) {
+      late.delete(id);
+      if (now() - early.at <= (options.answerMillis ?? defaultAnswerMillis)) {
+        mark('connected', '');
+        return early.text;
+      }
+    }
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), options.answerMillis ?? defaultAnswerMillis);
     const either = AbortSignal.any([signal, timeout.signal]);

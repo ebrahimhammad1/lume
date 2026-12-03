@@ -19,7 +19,7 @@ from .protocol import (ID_RE, ProtocolError, peek_id, split_request, strip_conti
 from .transport import log
 
 REPLY_TIMEOUT = 180.0
-APPEND_WINDOW = 10.0
+APPEND_WINDOW = 2.0
 RETRY_SECONDS = 5.0
 FRAME_BYTES = 3500
 MAX_PARTS = 6
@@ -92,6 +92,7 @@ class Adapter:
         return self.t
 
     def _say(self, rid, kind, text):
+        log(f"emit id={rid} kind={kind} chars={len(text or '')}")
         for line in frames(rid, kind, text):
             self.emit(line)
 

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Maximize2, Monitor } from './icons';
 import { Button, Dialog, DialogContent, DialogTitle, Notice } from './ui';
-import { post, errorMessage, apiResponse } from '../lib/api';
+import { post, errorMessage, apiResponse, apiStream } from '../lib/api';
+import { browserFrames } from '../lib/browser-frames';
 import { formatTime } from '../lib/date-format';
 import type { CurrentBrowser } from '../../shared/contracts';
 import { browserErrorMessage } from '../../shared/browser-errors';
@@ -107,7 +108,36 @@ export function BrowserScreen({
         if (!stopped) timer = setTimeout(() => void frame(), 1000);
       }
     }
-    void frame();
+    // The live view is the browser's screencast, one connection for every frame. If it will not
+    // start or it ends, the page falls back to asking for a screenshot every second.
+    async function stream() {
+      if (!browserId || document.hidden) return;
+      let last = 0;
+      await apiStream(
+        '/api/browser/stream',
+        { cache: 'no-store', credentials: 'same-origin', signal: controller.signal },
+        (body) =>
+          browserFrames(body, (bytes) => {
+            if (stopped) throw new DOMException('stopped', 'AbortError');
+            const now = Date.now();
+            if (now - last < 66) return;
+            last = now;
+            const next = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })),
+              previous = imageUrl.current;
+            imageUrl.current = next;
+            setScreenThread(browserId);
+            setScreen(next);
+            setUpdated(new Date());
+            setScreenState('');
+            if (previous) URL.revokeObjectURL(previous);
+          }),
+      );
+    }
+    void stream()
+      .catch(() => {})
+      .then(() => {
+        if (!stopped) void frame();
+      });
     return () => {
       stopped = true;
       controller.abort();

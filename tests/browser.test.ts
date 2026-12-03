@@ -164,6 +164,24 @@ test(
       assert.equal(frame.headers['cache-control'], 'no-store');
       assert.equal(frame.body, 'synthetic-public-browser-frame');
       assert.deepEqual(captures, [thread.id]);
+      const live = new AbortController();
+      const liveStream = await app.inject({
+        url: '/api/browser/stream',
+        headers,
+        payloadAsStream: true,
+        signal: live.signal,
+      });
+      assert.equal(liveStream.statusCode, 200);
+      const liveFrame = await new Promise<Buffer>((resolve) => {
+        let body = Buffer.alloc(0);
+        liveStream.stream().on('data', (chunk) => {
+          body = Buffer.concat([body, chunk]);
+          if (body.length >= 4 && body.length >= body.readUInt32BE(0) + 4) resolve(body);
+        });
+      });
+      live.abort();
+      assert.equal(liveFrame.readUInt32BE(0), 'synthetic-live-frame'.length);
+      assert.equal(liveFrame.subarray(4).toString(), 'synthetic-live-frame');
       await db.pool.query(
         "UPDATE turns SET status='waiting',waiting_reason='credentials' WHERE id=$1",
         [turnId],
@@ -171,6 +189,8 @@ test(
       const paused = await request('/api/browser/screen');
       assert.equal(paused.statusCode, 423);
       assert.equal(paused.body.includes('synthetic-public-browser-frame'), false);
+      const pausedStream = await request('/api/browser/stream');
+      assert.equal(pausedStream.statusCode, 423);
       assert.deepEqual(captures, [thread.id]);
       await db.pool.query("UPDATE turns SET status='running',waiting_reason=NULL WHERE id=$1", [
         turnId,

@@ -895,6 +895,72 @@ export async function createApp(dependencies: AppDependencies = {}) {
     return reply.type('image/png').send(screen);
   }
   app.get('/api/browser/screen', (_request, reply) => readBrowserScreen(reply));
+  // The Browser page's live view: the same screencast the hand-over panel uses, sent as
+  // length-prefixed JPEG frames, paced by the connection itself. The page falls back to the
+  // one-screenshot-a-second route above when this answers an error.
+  app.get('/api/browser/stream', async (_request, reply) => {
+    const view = dependencies.computer?.view;
+    if (!view) return reply.code(404).send({ error: 'The browser is unavailable.' });
+    const thread = await activeThread(pool);
+    const browserId = (await readCurrentBrowser())?.browserId ?? thread.id;
+    if (await credentialEntryOpen(thread.id, browserId))
+      return reply.code(423).send({ error: 'Browser observations are paused during credential entry.' });
+    const controller = new AbortController();
+    reply.raw.on('close', () => controller.abort());
+    const frames = view(browserId, controller.signal)[Symbol.asyncIterator]();
+    const opening = setTimeout(() => controller.abort(), 10_000);
+    let first: IteratorResult<Buffer>;
+    try {
+      first = await frames.next().catch(() => ({ done: true as const, value: undefined }));
+    } finally {
+      clearTimeout(opening);
+    }
+    if (first.done || controller.signal.aborted) {
+      controller.abort();
+      return reply.code(409).send({ error: 'The browser view did not start.' });
+    }
+    const check = setInterval(
+      () =>
+        void (async () => {
+          const current = await activeThread(pool);
+          const id = (await readCurrentBrowser())?.browserId ?? current.id;
+          if (current.id !== thread.id || id !== browserId) return controller.abort();
+          if (await credentialEntryOpen(thread.id, browserId)) controller.abort();
+        })().catch(() => controller.abort()),
+      1000,
+    );
+    reply.hijack();
+    streams.add(reply.raw);
+    reply.raw.on('close', () => streams.delete(reply.raw));
+    reply.raw.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Accel-Buffering': 'no',
+    });
+    try {
+      let next: IteratorResult<Buffer> = first;
+      while (!next.done && !controller.signal.aborted) {
+        const length = Buffer.alloc(4);
+        length.writeUInt32BE(next.value.length);
+        reply.raw.write(length);
+        if (!reply.raw.write(next.value))
+          await new Promise((resolve) => {
+            reply.raw.once('drain', resolve);
+            reply.raw.once('close', resolve);
+          });
+        if (controller.signal.aborted) break;
+        next = await frames.next();
+      }
+    } catch {
+      // The stream ends; the page falls back to screenshots.
+    } finally {
+      clearInterval(check);
+      controller.abort();
+      void frames.return?.().catch(() => {});
+      reply.raw.end();
+    }
+  });
   app.get('/api/browser-handoff/stream', async (request, reply) => {
     const view = dependencies.computer?.view;
     if (!view) return reply.code(404).send({ error: 'The browser is unavailable.' });

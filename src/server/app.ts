@@ -1173,9 +1173,12 @@ export async function createApp(dependencies: AppDependencies = {}) {
       return { url: observation.url, text: observation.text.slice(0, 200_000) };
     } catch (error) {
       const code = error instanceof BrowserActionError ? error.code : undefined;
-      return reply
-        .code(409)
-        .send({ error: browserErrorMessage(code) ?? 'The browser did not finish that action.' });
+      const message = browserErrorMessage(code) ?? 'The browser did not finish that action.';
+      // The daemon's own words are the only thing that says why a step failed: the container
+      // is stopped, the page is gone, Chromium would not launch. Keep them, on one short line.
+      const reason = (error instanceof Error ? error.message : '').replace(/\s+/g, ' ').trim();
+      const detail = reason && !message.includes(reason) ? ` ${reason.slice(0, 240)}` : '';
+      return reply.code(409).send({ error: `${message}${detail}` });
     }
   });
   return app;

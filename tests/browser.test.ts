@@ -40,7 +40,10 @@ import { RuntimeTimeLimitError, runProcess } from '../src/providers/process.ts';
 import { containerBrowserOptions } from '../src/providers/container-browser/config.ts';
 import { openDevtools } from '../src/providers/agent-browser/devtools.ts';
 import { createBridgeComputer } from '../src/providers/container-browser/client.ts';
-import { browserNamespace } from '../src/providers/container-browser/index.ts';
+import {
+  browserNamespace,
+  ensureBrowserContainer,
+} from '../src/providers/container-browser/index.ts';
 import {
   browserResponse,
   type BrowserCall,
@@ -1179,7 +1182,7 @@ test('a card goes only into the approved fields on the approved sites and stays 
   }
 });
 
-test('discarding a thread closes its browser and deletes only its throwaway data; clearing a finished session lets it start fresh', async () => {
+test('discarding a thread deletes its browser profile; clearing a finished session lets it start fresh and keeps the profile', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nod-browser-discard-'));
   const fixture = stagedLoginBrowser();
   const commands: string[] = [];
@@ -1231,7 +1234,12 @@ test('discarding a thread closes its browser and deletes only its throwaway data
       'https://1.1.1.1/login',
     );
     await computer.clear!('other');
-    assert.deepEqual(await readdir(join(runtime, 'profiles')), [savedProfile]);
+    // Clearing closes the session but keeps the profile: its cookies and logins are the
+    // owner's, and only discard() deletes them.
+    assert.deepEqual(
+      (await readdir(join(runtime, 'profiles'))).sort(),
+      [savedProfile, 'other'].sort(),
+    );
     assert.equal(
       (await computer.act('other', { action: 'open', url: 'https://1.1.1.1/login' })).url,
       'https://1.1.1.1/login',
@@ -9498,4 +9506,126 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
     });
     assert.equal(result.exitCode, 0, result.stderr || result.stdout);
   });
+});
+
+test('a browser step whose container is gone starts the container and retries itself once', async () => {
+  const launched: string[] = [];
+  let ensures = 0;
+  let first = true;
+  function dead() {
+    const child = Object.assign(new EventEmitter(), {
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+      kill: () => true,
+    });
+    setImmediate(() => child.emit('close', 1));
+    return child;
+  }
+  function answering() {
+    const child = Object.assign(new EventEmitter(), {
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+      kill: () => true,
+    });
+    child.stdin.on('data', (chunk: Buffer) => {
+      const frame = JSON.parse(String(chunk).trim());
+      child.stdout.write(
+        JSON.stringify({
+          id: frame.request.id,
+          ok: true,
+          result: { text: 'The page', url: 'https://example.com' },
+          metadata: { status: 'succeeded' },
+        }) + '\n',
+      );
+      setImmediate(() => child.emit('close', 0));
+    });
+    return child;
+  }
+  const computer = createBridgeComputer({
+    namespace: 'sk-000000000000000000000003',
+    ensure: async () => {
+      ensures += 1;
+      return true;
+    },
+    launch: () => {
+      launched.push(first ? 'dead' : 'answering');
+      const child = first ? dead() : answering();
+      first = false;
+      return child as never;
+    },
+  });
+  const observation = await computer.act('task', { action: 'snapshot' });
+  assert.equal(observation.text, 'The page');
+  assert.deepEqual(launched, ['dead', 'answering']);
+  assert.equal(ensures, 1);
+});
+
+test('a browser error is not healed: only a transport failure starts the container', async () => {
+  let ensures = 0;
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    kill: () => true,
+  });
+  child.stdin.on('data', (chunk: Buffer) => {
+    const frame = JSON.parse(String(chunk).trim());
+    child.stdout.write(
+      JSON.stringify({
+        id: frame.request.id,
+        ok: false,
+        error: 'browser_action_failed',
+        metadata: { status: 'failed' },
+      }) + '\n',
+    );
+    setImmediate(() => child.emit('close', 0));
+  });
+  const computer = createBridgeComputer({
+    namespace: 'sk-000000000000000000000004',
+    ensure: async () => {
+      ensures += 1;
+      return true;
+    },
+    launch: () => child as never,
+  });
+  await assert.rejects(computer.act('task', { action: 'click', selector: '#gone' }));
+  assert.equal(ensures, 0);
+});
+
+test('ensureBrowserContainer starts a stopped container, restarts a dead daemon, and gives up when there is none', async () => {
+  const runs: string[][] = [];
+  const fake = (answers: Record<string, { code: number; out?: string }>) => {
+    return ((command: string, args: string[]) => {
+      runs.push([command, ...args]);
+      const key = args.slice(0, 2).join(' ');
+      const answer = answers[key] ?? { code: 0 };
+      const child = Object.assign(new EventEmitter(), {
+        stdin: new PassThrough(),
+        stdout: new PassThrough(),
+        stderr: new PassThrough(),
+        kill: () => true,
+      });
+      setImmediate(() => {
+        if (answer.out) child.stdout.write(answer.out);
+        child.emit('close', answer.code);
+      });
+      return child;
+    }) as never;
+  };
+  const stopped = fake({ 'inspect --format': { code: 0, out: 'false\n' } });
+  assert.equal(await ensureBrowserContainer(stopped, 'nod-browser-x'), true);
+  assert.ok(runs.some((call) => call[1] === 'start' && call[2] === 'nod-browser-x'));
+  runs.length = 0;
+  const deadDaemon = fake({
+    'inspect --format': { code: 0, out: 'true\n' },
+    'exec nod-browser-x': { code: 1 },
+  });
+  assert.equal(await ensureBrowserContainer(deadDaemon, 'nod-browser-x', 1_500), false);
+  assert.ok(runs.some((call) => call[1] === 'restart' && call[2] === 'nod-browser-x'));
+  runs.length = 0;
+  const missing = fake({ 'inspect --format': { code: 1 } });
+  assert.equal(await ensureBrowserContainer(missing, 'nod-browser-x'), false);
+  assert.ok(!runs.some((call) => call[1] === 'start'));
 });

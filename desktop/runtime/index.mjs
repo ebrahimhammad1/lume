@@ -992,6 +992,9 @@ exec "$docker" "$@"
   );
   status('starting', 'Preparing your browser…', 'browser');
   await images.browser;
+  // The browser is the heaviest container: a video page plus a screenshot used to reach the
+  // old 2g limit, which kills the whole container and leaves every later browser step failing
+  // until the app restarts. Give Chromium room, and share memory it can actually use.
   await replaceContainer(runDocker, names.browser, image('browser'), [
     '--network',
     `nod-browser-${identity}`,
@@ -1002,15 +1005,15 @@ exec "$docker" "$@"
     'no-new-privileges:true',
     '--read-only',
     '--pids-limit',
-    '768',
+    '2048',
     '--memory',
-    '2g',
+    '3g',
     '--cpus',
     '2',
     '--shm-size',
-    '256m',
+    '1g',
     '--tmpfs',
-    '/tmp:size=1g',
+    '/tmp:size=2g',
     '--tmpfs',
     '/home/node:uid=1000,gid=1000,mode=700,size=256m',
     '--volume',

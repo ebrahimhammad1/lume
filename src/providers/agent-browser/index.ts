@@ -2378,7 +2378,9 @@ export function createAgentBrowserComputer(options: {
   }
 
   async function clear(rawId: string): Promise<void> {
-    await remove(threadIdentity(rawId));
+    // Closing a session, or recovering from one that was interrupted, must not throw the
+    // profile away: its cookies and logins belong to the owner. Only discard() deletes it.
+    await remove(threadIdentity(rawId), { keepProfile: true });
   }
 
   async function discard(rawId: string): Promise<void> {
@@ -2387,10 +2389,12 @@ export function createAgentBrowserComputer(options: {
     await remove(id);
   }
 
-  async function remove(id: string): Promise<void> {
+  async function remove(id: string, options: { keepProfile?: boolean } = {}): Promise<void> {
     await closeBrowser(id);
     await Promise.all([
-      rm(resolve(runtimeRoot, 'profiles', id), { recursive: true, force: true }),
+      options.keepProfile
+        ? Promise.resolve()
+        : rm(resolve(runtimeRoot, 'profiles', id), { recursive: true, force: true }),
       rm(resolve(runtimeRoot, 'downloads', id), { recursive: true, force: true }),
       rm(resolve(runtimeRoot, `screen-${id}.capture.png`), { force: true }),
       screens.delete(id),

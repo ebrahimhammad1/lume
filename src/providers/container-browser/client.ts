@@ -11,6 +11,7 @@ import { logFailure, logRepeatedFailure } from '../../ports/failure-log.ts';
 import { fileBytes } from '../../shared/files.ts';
 import { threadIdentity } from '../../ports/thread-identity.ts';
 import type { CommandProcess } from '../command-process.ts';
+import { DaemonCommandError } from '../agent-browser/screens.ts';
 import { browserUrl } from '../agent-browser/network.ts';
 import {
   browserFrame,
@@ -29,6 +30,14 @@ import {
 } from './protocol.ts';
 
 const viewFrameLine = 4 * 1024 * 1024 + 256;
+/* A failure of the bridge itself (the exec child died, could not start, timed out) rather than
+   an answer from the browser. Only these are worth starting the container for. */
+function transportFailure(message: string) {
+  return Object.assign(new Error(message), { browserTransport: true });
+}
+function isTransportFailure(error: unknown): boolean {
+  return Boolean((error as { browserTransport?: boolean } | null)?.browserTransport);
+}
 const observationSchema = z.object({ text: z.string(), url: z.string() }).strict();
 const controls = z
   .array(z.object({ role: z.string().max(100), name: z.string().max(300) }).strict())
@@ -54,6 +63,9 @@ const pageSchema = z
 export function createBridgeComputer(options: {
   namespace: string;
   launch(input: BrowserCall): CommandProcess;
+  /* Starts the browser container again after a transport failure, so one dead container
+     costs a slow step instead of an app restart. Resolves true when it is back. */
+  ensure?(): Promise<boolean>;
   available?(input: BrowserCall): boolean;
   timeoutMs?: number;
   drainTimeoutMs?: number;
@@ -127,6 +139,25 @@ export function createBridgeComputer(options: {
     transfer: { data?: Uint8Array; chunks?: Buffer[] } = {},
     recovery = false,
   ): Promise<unknown> {
+    const attempt = attemptOnce(input, signal, transfer, recovery);
+    if (recovery || !options.ensure) return attempt;
+    return attempt.catch(async (error: unknown) => {
+      // Only a transport failure gets here: a browser error (a bad selector, a blocked click)
+      // is the browser answering, so it is passed straight back. Anything else means the
+      // container behind the bridge is gone, so start it again and retry this step once.
+      if (!isTransportFailure(error) || error instanceof BrowserActionError) throw error;
+      if (signal?.aborted) throw error;
+      if (!(await options.ensure!().catch(() => false))) throw error;
+      return attemptOnce(input, signal, transfer, true);
+    });
+  }
+
+  function attemptOnce(
+    input: BrowserCall,
+    signal?: AbortSignal,
+    transfer: { data?: Uint8Array; chunks?: Buffer[] } = {},
+    recovery = false,
+  ): Promise<unknown> {
     signal?.throwIfAborted();
     const request = browserRequest.parse({
       ...input,
@@ -154,7 +185,7 @@ export function createBridgeComputer(options: {
         return recover(browserId).then(() => call(input, signal, transfer));
       }
       return Promise.reject(
-        new Error(
+        transportFailure(
           fenced && !disposed && available
             ? `The workspace browser is unavailable. ${reopenNotice}`
             : 'The workspace browser is unavailable. Restart Lume before continuing.',
@@ -199,7 +230,9 @@ export function createBridgeComputer(options: {
         failed('launch', error);
         uncertain = true;
         return reject(
-          new Error(`The workspace browser is unavailable. Start its container. ${reopenNotice}`),
+          transportFailure(
+            `The workspace browser is unavailable. Start its container. ${reopenNotice}`,
+          ),
         );
       }
       let output = '';
@@ -228,7 +261,7 @@ export function createBridgeComputer(options: {
         cleanup();
         child.stdin.destroy();
         child.kill('SIGKILL');
-        reject(new Error(`The workspace browser did not finish safely. ${reopenNotice}`));
+        reject(transportFailure(`The workspace browser did not finish safely. ${reopenNotice}`));
       };
       function cancel() {
         if (settled || cancelling) return;

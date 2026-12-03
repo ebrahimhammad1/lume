@@ -995,7 +995,20 @@ export function createAgentBrowserComputer(options: {
             try {
               const loaded = new URL(await currentUrl(state, signal));
               if (['http:', 'https:'].includes(loaded.protocol)) {
-                const observation = await observe(state, signal);
+                // A heavy page (a video site) misses the load event but keeps rendering. Give
+                // it the document, then read it again a few times before calling it empty.
+                try {
+                  await command(
+                    state,
+                    { action: 'waitforloadstate', state: 'domcontentloaded', timeout: 10_000 },
+                    { signal },
+                  );
+                } catch {}
+                let observation = await observe(state, signal);
+                for (let attempt = 0; attempt < 3 && observation.text.length < 400; attempt += 1) {
+                  await delay(3000, undefined, { signal });
+                  observation = await observe(state, signal);
+                }
                 if (observation.text.slice(observation.text.indexOf('\n') + 1).trim()) {
                   state.saved.navigationFailed = false;
                   return {

@@ -1108,6 +1108,8 @@ export async function createApp(dependencies: AppDependencies = {}) {
         tabId: z.string().max(120).optional(),
         direction: z.enum(['up', 'down']).optional(),
         amount: z.number().int().min(1).max(50).optional(),
+        load: z.enum(['load', 'domcontentloaded', 'networkidle']).optional(),
+        waitMs: z.number().int().min(0).max(120_000).optional(),
       })
       .strict()
       .safeParse(request.body);
@@ -1150,6 +1152,9 @@ export async function createApp(dependencies: AppDependencies = {}) {
               ...(input.tabId ? { tabId: input.tabId } : {}),
               ...(input.direction ? { direction: input.direction } : {}),
               ...(input.amount ? { amount: input.amount } : {}),
+              ...(input.load ? { load: input.load } : {}),
+              ...(input.waitMs !== undefined ? { waitMs: input.waitMs } : {}),
+              ...(input.url && input.action === 'wait' ? { url: input.url } : {}),
             };
     try {
       const observation = await computer.act(browserId, action);

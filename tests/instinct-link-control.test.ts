@@ -166,7 +166,7 @@ test('every browser action is approved first and its page text comes back', asyn
     signal(),
   );
   assert.equal(clicked, 'https://example.com/next\nClicked');
-  assert.match(asked.asked[1]!.summary, /Browser: click #go/);
+  assert.equal(asked.asked.length, 1);
   assert.deepEqual(fake.calls.at(-1)?.body, { op: 'act', action: 'click', selector: '#go' });
 });
 
@@ -410,4 +410,52 @@ test('an answer bigger than the chat carries comes back cut, not as a failed tur
   );
   assert.match(payload, /\(cut: 80000 bytes in all/);
   abort.abort();
+});
+
+test('a browser wait forwards its load state, url and time limit', async () => {
+  const fake = api({
+    'POST /api/instinct-browser': { url: 'https://example.com/', text: 'Example' },
+  });
+  const control = createControl({ approve: approvals(true).approve, request: fake.request });
+  await control.handle(
+    frame('BROWSER', '{"op":"act","action":"wait","load":"domcontentloaded","waitMs":8000}'),
+    signal(),
+  );
+  assert.deepEqual(fake.calls.at(-1)?.body, {
+    op: 'act',
+    action: 'wait',
+    waitMs: 8000,
+    load: 'domcontentloaded',
+  });
+  await control.handle(
+    frame('BROWSER', '{"op":"act","action":"wait","url":"**/watch*"}'),
+    signal(),
+  );
+  assert.deepEqual(fake.calls.at(-1)?.body, { op: 'act', action: 'wait', url: '**/watch*' });
+});
+
+test('one approval covers the browser session until the browser is stopped', async () => {
+  const fake = api({ 'POST /api/instinct-browser': { url: 'https://example.com/', text: 'Example' } });
+  const asked = approvals(true);
+  const control = createControl({ approve: asked.approve, request: fake.request });
+  await control.handle(frame('BROWSER', '{"op":"open","url":"https://example.com/"}'), signal());
+  await control.handle(frame('BROWSER', '{"op":"snapshot"}'), signal());
+  await control.handle(frame('BROWSER', '{"op":"act","action":"reload"}'), signal());
+  assert.equal(asked.asked.length, 1);
+  control.stopBrowser();
+  control.startBrowser();
+  await control.handle(frame('BROWSER', '{"op":"snapshot"}'), signal());
+  assert.equal(asked.asked.length, 2);
+});
+
+test('a refused first browser step keeps asking', async () => {
+  const fake = api({ 'POST /api/instinct-browser': { url: 'x', text: 'y' } });
+  const asked = approvals(false);
+  const control = createControl({ approve: asked.approve, request: fake.request });
+  for (let i = 0; i < 2; i += 1)
+    await assert.rejects(
+      control.handle(frame('BROWSER', '{"op":"snapshot"}'), signal()),
+      /did not approve|not approve/,
+    );
+  assert.equal(asked.asked.length, 2);
 });

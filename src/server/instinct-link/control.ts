@@ -96,6 +96,10 @@ export function createControl(options: { approve: Approver; request: ControlRequ
   let stopped = false;
   let browserStopped = false;
   let browserAt: number | null = null;
+  // One approval covers a browser session: every later step is allowed while the last one is
+  // under this long ago. Stopping the browser, or a refusal, ends it.
+  const browserSession = 30 * 60 * 1000;
+  let browserApprovedAt: number | null = null;
 
   async function call(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
@@ -119,6 +123,16 @@ export function createControl(options: { approve: Approver; request: ControlRequ
     refused: string,
   ) {
     if (!(await options.approve({ kind, summary }, signal))) throw new ApprovalDenied(refused);
+  }
+
+  async function approveBrowser(summary: string, signal: AbortSignal, refused: string) {
+    if (browserApprovedAt !== null && Date.now() - browserApprovedAt < browserSession) {
+      browserApprovedAt = Date.now();
+      return;
+    }
+    browserApprovedAt = null;
+    await approve('browser', summary, signal, refused);
+    browserApprovedAt = Date.now();
   }
 
   async function settings(frame: Frame, signal: AbortSignal): Promise<string> {
@@ -260,8 +274,7 @@ export function createControl(options: { approve: Approver; request: ControlRequ
       }.`;
     }
     if (op === 'screenshot') {
-      await approve(
-        'browser',
+      await approveBrowser(
         'Browser: take a screenshot and send it to you on Telegram',
         signal,
         'The owner did not approve the screenshot.',
@@ -320,6 +333,11 @@ export function createControl(options: { approve: Approver; request: ControlRequ
         if (value) request[name] = value;
       }
       if (typeof input.amount === 'number') request.amount = input.amount;
+      if (typeof input.waitMs === 'number') request.waitMs = input.waitMs;
+      const loadState = words(input.load, 20);
+      if (loadState) request.load = loadState;
+      const waitUrl = words(input.url, 2048);
+      if (waitUrl && action === 'wait') request.url = waitUrl;
       const what = [action, words(input.selector, 200), words(input.text, 200), words(input.key, 40)]
         .filter(Boolean)
         .join(' ');
@@ -327,7 +345,7 @@ export function createControl(options: { approve: Approver; request: ControlRequ
     } else {
       throw new ProjectFileError('Browser takes "state", "open", "read", "act" or "screenshot".');
     }
-    await approve('browser', summary, signal, 'The owner did not approve the browser action.');
+    await approveBrowser(summary, signal, 'The owner did not approve the browser action.');
     browserAt = Date.now();
     const answer = (await call('POST', '/api/instinct-browser', request)) as {
       url?: string;
@@ -394,6 +412,7 @@ export function createControl(options: { approve: Approver; request: ControlRequ
     stopBrowser() {
       browserStopped = true;
       browserAt = null;
+      browserApprovedAt = null;
     },
     startBrowser() {
       browserStopped = false;
@@ -401,6 +420,7 @@ export function createControl(options: { approve: Approver; request: ControlRequ
     stop() {
       stopped = true;
       browserStopped = true;
+      browserApprovedAt = null;
     },
   };
 }

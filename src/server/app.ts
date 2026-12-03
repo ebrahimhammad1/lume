@@ -1173,7 +1173,8 @@ export async function createApp(dependencies: AppDependencies = {}) {
         key: z.string().max(40).optional(),
         tabId: z.string().max(120).optional(),
         direction: z.enum(['up', 'down']).optional(),
-        amount: z.number().int().min(1).max(50).optional(),
+        amount: z.number().int().min(1).max(5000).optional(),
+        offset: z.number().int().min(0).optional(),
         load: z.enum(['load', 'domcontentloaded', 'networkidle']).optional(),
         waitMs: z.number().int().min(0).max(120_000).optional(),
       })
@@ -1209,7 +1210,11 @@ export async function createApp(dependencies: AppDependencies = {}) {
       input.op === 'open'
         ? { action: 'open', ...(input.url ? { url: input.url } : {}) }
         : input.op === 'snapshot'
-          ? { action: 'snapshot' }
+          ? {
+              action: 'snapshot',
+              ...(input.selector ? { selector: input.selector } : {}),
+              ...(input.offset !== undefined ? { offset: input.offset } : {}),
+            }
           : {
               action: input.action ?? 'snapshot',
               ...(input.selector ? { selector: input.selector } : {}),

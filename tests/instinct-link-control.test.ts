@@ -459,3 +459,30 @@ test('a refused first browser step keeps asking', async () => {
     );
   assert.equal(asked.asked.length, 2);
 });
+
+test('a browser read forwards its selector and offset, and a scroll can name how far', async () => {
+  const fake = api({
+    'POST /api/instinct-browser': { url: 'https://example.com/', text: 'A'.repeat(1000) },
+  });
+  const control = createControl({ approve: approvals(true).approve, request: fake.request });
+  const read = await control.handle(
+    frame('BROWSER', '{"op":"read","selector":"[role=feed]","offset":40000,"maxChars":300}'),
+    signal(),
+  );
+  assert.deepEqual(fake.calls.at(-1)?.body, {
+    op: 'snapshot',
+    selector: '[role=feed]',
+    offset: 40000,
+  });
+  assert.equal(String(read).length, 300);
+  await control.handle(
+    frame('BROWSER', '{"op":"act","action":"scroll","deltaY":-1200}'),
+    signal(),
+  );
+  assert.deepEqual(fake.calls.at(-1)?.body, {
+    op: 'act',
+    action: 'scroll',
+    direction: 'up',
+    amount: 1200,
+  });
+});

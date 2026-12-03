@@ -322,6 +322,10 @@ export function createControl(options: { approve: Approver; request: ControlRequ
       summary = `Browser: open ${url}`;
     } else if (op === 'read' || op === 'snapshot') {
       request = { op: 'snapshot' };
+      const scope = words(input.selector, 2000);
+      if (scope) request.selector = scope;
+      if (typeof input.offset === 'number' && Number.isInteger(input.offset) && input.offset >= 0)
+        request.offset = input.offset;
       summary = 'Browser: read the page that is open';
     } else if (op === 'act') {
       const action = words(input.action, 20);
@@ -332,7 +336,11 @@ export function createControl(options: { approve: Approver; request: ControlRequ
         const value = words(input[name], 4000);
         if (value) request[name] = value;
       }
-      if (typeof input.amount === 'number') request.amount = input.amount;
+      if (typeof input.amount === 'number') request.amount = Math.min(5000, Math.max(1, Math.round(input.amount)));
+      if (action === 'scroll' && typeof input.deltaY === 'number' && input.deltaY !== 0) {
+        request.direction = input.deltaY < 0 ? 'up' : 'down';
+        request.amount = Math.min(5000, Math.max(1, Math.round(Math.abs(input.deltaY))));
+      }
       if (typeof input.waitMs === 'number') request.waitMs = input.waitMs;
       const loadState = words(input.load, 20);
       if (loadState) request.load = loadState;
@@ -352,7 +360,11 @@ export function createControl(options: { approve: Approver; request: ControlRequ
       text?: string;
     };
     const page = `${answer?.url ?? ''}\n${answer?.text ?? ''}`.trim();
-    return (page || 'The page returned nothing.').slice(0, resultBytes);
+    const limit =
+      typeof input.maxChars === 'number' && input.maxChars >= 200
+        ? Math.min(resultBytes, Math.floor(input.maxChars))
+        : resultBytes;
+    return (page || 'The page returned nothing.').slice(0, limit);
   }
 
   async function tools(frame: Frame, signal: AbortSignal): Promise<string> {

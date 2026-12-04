@@ -8,6 +8,7 @@ import { Button, Loading, Notice } from '../components/ui';
 import { useBrowserState } from '../hooks/use-browser-state';
 import { useBrowserView } from '../hooks/use-browser-view';
 import { navigate } from '../lib/navigation';
+import { viewerFrameUrl } from '../lib/viewer-url';
 import { manualBrowser } from '../../shared/browser-handoff';
 
 export function BrowserWindow() {
@@ -25,7 +26,7 @@ export function BrowserWindow() {
           <Monitor size={24} />
           <h1>Workspace browser</h1>
         </div>
-        <BrowserSwitch />
+        <BrowserSwitch onChange={viewer.refresh} />
         {browserId && (
           <Button variant="outline" size="sm" onClick={() => setScreenshot((value) => !value)}>
             {screenshot ? 'Control the browser' : 'Show a screenshot instead'}
@@ -41,7 +42,7 @@ export function BrowserWindow() {
       {viewer.url ? (
         <iframe
           className="browser-viewer browser-viewer-page"
-          src={viewer.url}
+          src={viewerFrameUrl(viewer.url)}
           title="Lume's browser"
           allow="clipboard-read; clipboard-write"
         />

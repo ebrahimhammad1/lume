@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { BrowserButton, BrowserPanel } from '../../src/web/components/browser-panel';
+import { BrowserWindow } from '../../src/web/pages/browser';
 
 /* A stand-in for the app around the panel: the chat column behind it, and enough of the API
    to let the real components run, so the panel can be looked at as it will appear. */
@@ -49,6 +50,9 @@ const frames = (() => {
   };
 })();
 
+const params = new URLSearchParams(location.search);
+/* Which browser the switch has been set to, as the app would keep it. */
+let chosen = params.get('backend') ?? 'lume';
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
@@ -61,9 +65,16 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       }),
       { headers: { 'content-type': 'application/octet-stream' } },
     );
-  if (url.includes('/api/browser/backend'))
-    return json({ backend: 'lume', available: { lume: true, kasm: true } });
-  if (url.includes('/api/browser/view')) return json({ url: null, backend: 'lume' });
+  if (url.includes('/api/browser/backend')) {
+    const posted = init?.body ? (JSON.parse(String(init.body)) as { backend?: string }).backend : undefined;
+    if (posted === 'lume' || posted === 'kasm') chosen = posted;
+    return json({ backend: chosen, available: { lume: true, kasm: params.get('kasm') !== '0' } });
+  }
+  if (url.includes('/api/browser/view'))
+    return json({
+      url: (chosen === 'kasm' ? params.get('viewKasm') : params.get('view')) || params.get('view') || null,
+      backend: chosen,
+    });
   if (url.includes('/api/browser')) return json({ currentBrowser: { browserId: 'preview', status: 'running', lastActivityAt: now } });
   if (url.includes('/api/trust')) return json({ limit: { reached: false } });
   if (url.includes('/api/apps')) return json([]);
@@ -73,6 +84,10 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 }) as typeof fetch;
 
 function App() {
+  if (params.get('page') === 'browser')
+    return (
+      <BrowserWindow />
+    );
   return (
     <div className="chat-page" style={{ minHeight: '100dvh' }}>
       <div className="conversation-scroll" style={{ padding: '24px' }}>

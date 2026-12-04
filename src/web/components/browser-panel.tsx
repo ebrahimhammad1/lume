@@ -7,6 +7,7 @@ import { Button, Loading, Notice } from './ui';
 import { useBrowserState } from '../hooks/use-browser-state';
 import { useBrowserView } from '../hooks/use-browser-view';
 import { navigate } from '../lib/navigation';
+import { viewerFrameUrl } from '../lib/viewer-url';
 import { manualBrowser } from '../../shared/browser-handoff';
 
 /* The Browser button in the chat toolbar, and the panel it opens: a fixed column beside the
@@ -57,7 +58,7 @@ export function BrowserPanel({ open, onClose }: { open: boolean; onClose(): void
       <header className="browser-panel-header">
         <Monitor size={16} />
         <span className="browser-panel-title">Browser</span>
-        <BrowserSwitch />
+        <BrowserSwitch onChange={viewer.refresh} />
         <Button variant="ghost" size="sm" onClick={() => navigate('/browser')}>
           Open full page
         </Button>
@@ -70,7 +71,7 @@ export function BrowserPanel({ open, onClose }: { open: boolean; onClose(): void
         {viewer.url ? (
           <iframe
             className="browser-viewer"
-            src={viewer.url}
+            src={viewerFrameUrl(viewer.url)}
             title="Lume's browser"
             allow="clipboard-read; clipboard-write"
           />

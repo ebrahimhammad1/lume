@@ -39,12 +39,15 @@ width="$(printf '%s' "$geometry" | cut -dx -f1)"
 height="$(printf '%s' "$geometry" | cut -dx -f2)"
 
 # 6901 is the viewer port the app links to. Auth is left to the app, which is its only client.
+# The interface is 0.0.0.0, not 127.0.0.1: Docker publishes the port to the container's own network
+# address, so a listener on the container's loopback is never reached through the published port.
+# The host side stays bound to 127.0.0.1 (desktop/runtime/index.mjs), so nothing new is exposed there.
 exec /usr/bin/Xkasmvnc ${display:+"$display"} ${displayfd:+-displayfd "$displayfd"} ${auth:+-auth "$auth"} \
   -geometry "${width}x${height}" \
   -depth 24 \
   -httpd /usr/share/kasmvnc/www \
   -websocketPort 6901 \
-  -interface 127.0.0.1 \
+  -interface 0.0.0.0 \
   -SecurityTypes None \
   -DisableBasicAuth \
   -AlwaysShared \

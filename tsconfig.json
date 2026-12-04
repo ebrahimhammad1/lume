@@ -13,5 +13,6 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "tests", "desktop/ui", "vite.config.ts"]
+  "include": ["src", "tests", "desktop/ui", "vite.config.ts"],
+  "exclude": ["tests/perf", "node_modules"]
 }

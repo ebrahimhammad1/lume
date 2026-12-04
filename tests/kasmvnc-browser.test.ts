@@ -63,7 +63,7 @@ test('the probe reports a missing or non-browser endpoint', async () => {
   assert.equal(up.ok, true);
 });
 
-test('a running KasmVNC browser is used and the choice stays for the task', async () => {
+test('the chosen KasmVNC browser is used and the choice stays for the task', async () => {
   const calls: string[] = [];
   let probes = 0;
   const computer = createSelectableBrowserComputer({
@@ -73,6 +73,7 @@ test('a running KasmVNC browser is used and the choice stays for the task', asyn
       probes += 1;
       return { ok: true };
     },
+    preferred: async () => 'kasmvnc',
   });
   await computer.act('t1', { action: 'open', url: 'https://example.com' });
   await computer.act('t1', { action: 'snapshot' });
@@ -89,6 +90,7 @@ test('a KasmVNC browser that is not running falls back to Nod and does not switc
     nod: recorder('nod', calls),
     kasmvnc: recorder('kasm', calls),
     probe: async () => (running ? { ok: true } : { ok: false, reason: 'not running' }),
+    preferred: async () => 'kasmvnc',
     onFallback: (reason) => reasons.push(reason),
   });
   await computer.act('t1', { action: 'open', url: 'https://example.com' });
@@ -103,11 +105,16 @@ test('a KasmVNC browser that is not running falls back to Nod and does not switc
 
 test('a thread that never acted uses the Nod browser', async () => {
   const calls: string[] = [];
+  let probes = 0;
   const computer = createSelectableBrowserComputer({
     nod: recorder('nod', calls),
     kasmvnc: recorder('kasm', calls),
-    probe: async () => ({ ok: true }),
+    probe: async () => {
+      probes += 1;
+      return { ok: true };
+    },
   });
   await computer.screenshot('idle');
   assert.deepEqual(calls, ['nod.screenshot']);
+  assert.equal(probes, 0, 'the other browser is not even asked about until it is chosen');
 });

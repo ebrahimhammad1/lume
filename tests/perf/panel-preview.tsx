@@ -61,6 +61,9 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       }),
       { headers: { 'content-type': 'application/octet-stream' } },
     );
+  if (url.includes('/api/browser/backend'))
+    return json({ backend: 'lume', available: { lume: true, kasm: true } });
+  if (url.includes('/api/browser/view')) return json({ url: null, backend: 'lume' });
   if (url.includes('/api/browser')) return json({ currentBrowser: { browserId: 'preview', status: 'running', lastActivityAt: now } });
   if (url.includes('/api/trust')) return json({ limit: { reached: false } });
   if (url.includes('/api/apps')) return json([]);

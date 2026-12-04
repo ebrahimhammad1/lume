@@ -165,3 +165,14 @@
 .browser-viewer-page {
   height: calc(100dvh - 150px);
 }
+
+/* The switch between Lume's browser and the separate Kasm browser. */
+.browser-switch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.browser-switch-note {
+  color: var(--muted-foreground);
+  font-size: var(--text-control);
+}

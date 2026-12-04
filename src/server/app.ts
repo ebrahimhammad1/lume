@@ -12,6 +12,8 @@ import rateLimit from '@fastify/rate-limit';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { SpeechService } from './speech.ts';
+import { browserBackend, readBrowserBackend, writeBrowserBackend } from './browser-backend.ts';
+import { probeKasmvncBrowser, resolveBrowserBackend } from '../providers/kasmvnc-browser/index.ts';
 import { messageInput, registerAudioMessages } from './audio-messages.ts';
 import { messageTooLongError } from '../shared/message-limits.ts';
 import type { ServerResponse } from 'node:http';
@@ -840,12 +842,39 @@ export async function createApp(dependencies: AppDependencies = {}) {
     };
   }
   app.get('/api/browser', async () => ({ currentBrowser: (await readCurrentBrowser()) ?? null }));
-  /* The live view of Lume's own browser is the KasmVNC viewer that runs beside Chromium in the
-     browser container. When that viewer is not configured (a build without it), the answer is
-     null and the page falls back to the screencast. */
-  app.get('/api/browser/view', async () => ({
-    url: process.env.BROWSER_VIEW_URL?.trim() || null,
+  /* Which browser the user picked, and where its live view is. Lume's own browser is streamed
+     by the KasmVNC viewer that runs beside Chromium in the browser container; the separate Kasm
+     browser is the KasmVNC session already running on this computer. When neither viewer is
+     configured the page falls back to the screencast. */
+  const kasmBrowser = resolveBrowserBackend({ ...process.env, NOD_BROWSER_BACKEND: 'kasmvnc' });
+  app.get('/api/browser/backend', async () => ({
+    backend: await readBrowserBackend(dataRoot),
+    available: {
+      lume: true,
+      kasm:
+        kasmBrowser.backend === 'kasmvnc'
+          ? (await probeKasmvncBrowser(kasmBrowser.cdpUrl)).ok
+          : false,
+    },
   }));
+  app.post('/api/browser/backend', async (request, reply) => {
+    const body = z.object({ backend: browserBackend }).strict().safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: 'Choose Lume or the Kasm browser.' });
+    if (body.data.backend === 'kasm') {
+      if (kasmBrowser.backend !== 'kasmvnc')
+        return reply.code(409).send({ error: 'The Kasm browser is not set up on this computer.' });
+      const probe = await probeKasmvncBrowser(kasmBrowser.cdpUrl);
+      if (!probe.ok)
+        return reply.code(409).send({ error: 'Start the Kasm browser first, then switch to it.' });
+    }
+    return { backend: await writeBrowserBackend(dataRoot, body.data.backend) };
+  });
+  app.get('/api/browser/view', async () => {
+    const backend = await readBrowserBackend(dataRoot);
+    if (backend === 'kasm' && kasmBrowser.backend === 'kasmvnc')
+      return { url: kasmBrowser.viewerUrl, backend };
+    return { url: process.env.BROWSER_VIEW_URL?.trim() || null, backend };
+  });
   async function credentialEntryOpen(threadId: string, sessionId: string) {
     const latest = await pool.query(
       "SELECT status,waiting_reason FROM turns WHERE owner_id=$1 AND thread_id=$2 AND session_id=$3 AND status<>'queued' ORDER BY created_at DESC,id DESC LIMIT 1",

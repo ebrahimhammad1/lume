@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Monitor, X } from './icons';
 import { BrowserHandoff } from './browser-handoff';
+import { BrowserSwitch } from './browser-switch';
 import { BrowserScreen } from './browser-screen';
 import { Button, Loading, Notice } from './ui';
 import { useBrowserState } from '../hooks/use-browser-state';
@@ -56,6 +57,7 @@ export function BrowserPanel({ open, onClose }: { open: boolean; onClose(): void
       <header className="browser-panel-header">
         <Monitor size={16} />
         <span className="browser-panel-title">Browser</span>
+        <BrowserSwitch />
         <Button variant="ghost" size="sm" onClick={() => navigate('/browser')}>
           Open full page
         </Button>

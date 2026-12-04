@@ -75,6 +75,9 @@ export function createSelectableBrowserComputer(options: {
   nod: Computer;
   kasmvnc: Computer;
   probe: () => Promise<{ ok: true } | { ok: false; reason: string }>;
+  /* Which browser the user asked for. Read when a session starts, so the switch applies to
+     the next session instead of pulling a session out from under someone. */
+  preferred?: () => Promise<'nod' | 'kasmvnc'>;
   onFallback?: (reason: string) => void;
 }): Computer {
   const { nod, kasmvnc } = options;
@@ -83,11 +86,14 @@ export function createSelectableBrowserComputer(options: {
   const choose = (threadId: string) => {
     let pick = chosen.get(threadId);
     if (!pick) {
-      pick = options
-        .probe()
+      pick = (options.preferred ? options.preferred() : Promise.resolve('nod'))
+        .then((wanted) => (wanted === 'kasmvnc' ? options.probe() : Promise.resolve({ ok: false as const, reason: '' })))
         .then((result) => {
-          if (!result.ok) options.onFallback?.(result.reason);
-          return result.ok ? kasmvnc : nod;
+          if (!result.ok) {
+            if (result.reason) options.onFallback?.(result.reason);
+            return nod;
+          }
+          return kasmvnc;
         })
         .catch((error: unknown) => {
           options.onFallback?.(

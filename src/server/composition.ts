@@ -80,6 +80,7 @@ import { combineMessagingTransports } from '../providers/chat-sdk/combined.ts';
 import { createChatSdkSetupVerifier } from '../providers/chat-sdk/settings.ts';
 import { createContainerBrowserComputer } from '../providers/container-browser/index.ts';
 import { createAgentBrowserComputer } from '../providers/agent-browser/index.ts';
+import { readBrowserBackend } from './browser-backend.ts';
 import {
   createSelectableBrowserComputer,
   probeKasmvncBrowser,
@@ -504,22 +505,25 @@ export function createDefaultAdapters(
       dataRoot,
       container: env.BROWSER_CONTAINER,
     });
-    const choice = resolveBrowserBackend(env);
-    if (choice.backend === 'nod') {
-      if (choice.fallbackReason)
-        console.warn(
-          JSON.stringify({ event: 'browser_backend_fallback', reason: choice.fallbackReason }),
-        );
+    /* The separate Kasm browser is the KasmVNC session already running on this computer. Its
+       address comes from the environment when it is set and from the default loopback ports
+       otherwise, and the user's switch decides per session which of the two is used. */
+    const kasm = resolveBrowserBackend({ ...env, NOD_BROWSER_BACKEND: 'kasmvnc' });
+    if (kasm.backend !== 'kasmvnc') {
+      if (kasm.fallbackReason)
+        console.warn(JSON.stringify({ event: 'browser_backend_fallback', reason: kasm.fallbackReason }));
       return nodBrowser;
     }
     return createSelectableBrowserComputer({
       nod: nodBrowser,
       kasmvnc: createAgentBrowserComputer({
         dataRoot: join(dataRoot, 'kasmvnc-browser'),
-        cdpUrl: choice.cdpUrl,
+        cdpUrl: kasm.cdpUrl,
         headless: false,
       }),
-      probe: () => probeKasmvncBrowser(choice.cdpUrl),
+      probe: () => probeKasmvncBrowser(kasm.cdpUrl),
+      preferred: async () =>
+        (await readBrowserBackend(dataRoot)) === 'kasm' ? 'kasmvnc' : 'nod',
       onFallback: (reason) =>
         console.warn(JSON.stringify({ event: 'browser_backend_fallback', reason })),
     });

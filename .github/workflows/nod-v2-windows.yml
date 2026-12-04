@@ -46,8 +46,6 @@ on:
 
 permissions:
   contents: write
-  # The Linux runtime images are cached in ghcr (desktop/scripts/ci-image-cache.sh).
-  packages: write
   # The Windows jobs read the installer back from the draft release, which needs contents:
   # write (above). actions: read stays for the runtime images artifact handoff.
   actions: read
@@ -99,37 +97,13 @@ jobs:
           corepack prepare --activate
           pnpm --version
 
-      - name: Locate the pnpm store
-        id: pnpm-store
-        shell: bash
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the pnpm store
-        uses: actions/cache@v4
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'desktop/pnpm-lock.yaml') }}
-          restore-keys: |
-            pnpm-store-${{ runner.os }}-
-
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --reporter=append-only
-
-      - name: Pull the cached Linux images
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash desktop/scripts/ci-image-cache.sh pull
 
       - name: Prepare the Windows runtime images
         env:
           NOD_RUNTIME_ASSETS: ${{ github.workspace }}/.local/windows-runtime-assets
-          NOD_REUSE_LOCAL_IMAGES: 'true'
         run: node desktop/scripts/prepare-windows-runtime.mjs
-
-      - name: Push the Linux images that were built
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash desktop/scripts/ci-image-cache.sh push
 
       - name: List the prepared assets
         run: ls -la .local/windows-runtime-assets
@@ -183,8 +157,6 @@ jobs:
     needs: runtime-images
     if: ${{ !cancelled() && inputs.installer_run_id == '' }}
     runs-on: windows-latest
-    env:
-      ELECTRON_CACHE: ${{ github.workspace }}/.cache/electron
     timeout-minutes: 120
     steps:
       - name: Check out the branch to build
@@ -213,25 +185,6 @@ jobs:
           corepack enable
           corepack prepare --activate
           pnpm --version
-
-      - name: Locate the pnpm store
-        id: pnpm-store
-        shell: bash
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the pnpm store
-        uses: actions/cache@v4
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'desktop/pnpm-lock.yaml') }}
-          restore-keys: |
-            pnpm-store-${{ runner.os }}-
-
-      - name: Restore the Electron download cache
-        uses: actions/cache@v4
-        with:
-          path: ${{ github.workspace }}/.cache/electron
-          key: electron-${{ runner.os }}-${{ hashFiles('desktop/pnpm-lock.yaml') }}
 
       - name: Install dependencies
         shell: pwsh
@@ -652,8 +605,6 @@ jobs:
     needs: build
     if: ${{ always() && !cancelled() && github.repository == 'ebrahimhammad1/lume' }}
     runs-on: windows-latest
-    env:
-      ELECTRON_CACHE: ${{ github.workspace }}/.cache/electron
     timeout-minutes: 90
     steps:
       - name: Check out the branch to test
@@ -673,25 +624,6 @@ jobs:
           corepack enable
           corepack prepare --activate
           pnpm --version
-
-      - name: Locate the pnpm store
-        id: pnpm-store
-        shell: bash
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore the pnpm store
-        uses: actions/cache@v4
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'desktop/pnpm-lock.yaml') }}
-          restore-keys: |
-            pnpm-store-${{ runner.os }}-
-
-      - name: Restore the Electron download cache
-        uses: actions/cache@v4
-        with:
-          path: ${{ github.workspace }}/.cache/electron
-          key: electron-${{ runner.os }}-${{ hashFiles('desktop/pnpm-lock.yaml') }}
 
       - name: Install dependencies
         shell: pwsh

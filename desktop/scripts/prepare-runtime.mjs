@@ -168,19 +168,7 @@ if (hostOnly) {
 } else
   for (const item of imageDefinitions) {
     console.log(`Preparing ${item.name} image.`);
-    // A cache hit leaves the image under its tag already (ci-image-cache.sh pull), so a
-    // built-from-these-inputs image on this host is reused instead of built again.
-    const reusable =
-      process.env.NOD_REUSE_LOCAL_IMAGES === 'true' &&
-      item.dockerfile &&
-      (await run('docker', ['image', 'inspect', item.tag])
-        .then((output) => {
-          const current = JSON.parse(output)[0];
-          return current?.Architecture === architecture && current?.Os === 'linux';
-        })
-        .catch(() => false));
-    if (reusable) console.log(`Reusing the cached ${item.name} image.`);
-    if (item.dockerfile && !prebuiltImages && !reusable)
+    if (item.dockerfile && !prebuiltImages)
       await run(
         'docker',
         [

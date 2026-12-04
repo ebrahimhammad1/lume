@@ -140,6 +140,7 @@ printf '%s\\n' '-A NOD-WORKLOADS -j RETURN' 'COMMIT'
 for interface in nod-workspace nod-browser; do
   iptables -w 10 -C DOCKER-USER -i "$interface" -j NOD-WORKLOADS 2>/dev/null || iptables -w 10 -I DOCKER-USER 1 -i "$interface" -j NOD-WORKLOADS
   iptables -w 10 -C INPUT -i "$interface" -j DROP 2>/dev/null || iptables -w 10 -I INPUT 1 -i "$interface" -j DROP
+  iptables -w 10 -C INPUT -i "$interface" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || iptables -w 10 -I INPUT 1 -i "$interface" -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 done
 iptables -w 10 -C DOCKER-USER -i nod-control -m conntrack --ctstate NEW -j REJECT 2>/dev/null || iptables -w 10 -I DOCKER-USER 1 -i nod-control -m conntrack --ctstate NEW -j REJECT
 `;

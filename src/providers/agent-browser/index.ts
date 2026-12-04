@@ -230,6 +230,16 @@ function nativeBinary() {
   return `agent-browser-${process.platform}-${musl ? 'musl-' : ''}${process.arch}`;
 }
 
+async function ownsProcess(pid: number, file: string, marker: string) {
+  return (
+    Number.isInteger(pid) &&
+    pid > 1 &&
+    pid !== process.pid &&
+    (process.platform !== 'linux' ||
+      (await readFile(`/proc/${pid}/${file}`, 'utf8').catch(() => '')).includes(marker))
+  );
+}
+
 export function createAgentBrowserComputer(options: {
   dataRoot: string;
   executable?: string;
@@ -465,17 +475,15 @@ export function createAgentBrowserComputer(options: {
     const host = `${hostname()}-`;
     const profile = profilePath(state);
     const lock = await readlink(resolve(profile, 'SingletonLock')).catch(() => '');
-    const owned = async (pid: number, file: string, marker: string) =>
-      Number.isInteger(pid) &&
-      pid > 1 &&
-      pid !== process.pid &&
-      (process.platform !== 'linux' ||
-        (await readFile(`/proc/${pid}/${file}`, 'utf8').catch(() => '')).includes(marker));
     const chrome = lock.startsWith(host) ? Number(lock.slice(host.length)) : 0;
     const daemon = Number(pidFile ? await readFile(pidFile, 'utf8').catch(() => '') : '');
     const targets = [
-      ...((await owned(chrome, 'cmdline', `--user-data-dir=${profile}\0`)) ? [chrome] : []),
-      ...((await owned(daemon, 'environ', `AGENT_BROWSER_SESSION=${browserSessionId(state.id)}\0`))
+      ...((await ownsProcess(chrome, 'cmdline', `--user-data-dir=${profile}\0`)) ? [chrome] : []),
+      ...((await ownsProcess(
+        daemon,
+        'environ',
+        `AGENT_BROWSER_SESSION=${browserSessionId(state.id)}\0`,
+      ))
         ? [daemon]
         : []),
     ];
@@ -555,11 +563,19 @@ export function createAgentBrowserComputer(options: {
     if (!attached) state.proxy ??= createBrowserProxy({ privateNetwork });
     const proxyUrl = attached ? undefined : await state.proxy!.url();
     const profile = profilePath(state);
-    const lockHost = /^(.+)-\d+$/.exec(
+    const lockMatch = /^(.+)-(\d+)$/.exec(
       await readlink(resolve(profile, 'SingletonLock')).catch(() => ''),
-    )?.[1];
-    if (lockHost !== undefined && lockHost !== hostname())
-      await rm(resolve(profile, 'SingletonLock'), { force: true });
+    );
+    if (
+      lockMatch &&
+      (lockMatch[1] !== hostname() ||
+        !(await ownsProcess(Number(lockMatch[2]), 'cmdline', `--user-data-dir=${profile}\0`)))
+    )
+      await Promise.all(
+        ['SingletonLock', 'SingletonSocket', 'SingletonCookie'].map((name) =>
+          rm(resolve(profile, name), { force: true }),
+        ),
+      );
     const timeZone = browserTimeZone(state.saved.timeZone);
     const locale = browserLocale(state.saved.locale);
     const result = await drainInterruptedCommand(state, action, () =>

@@ -122,9 +122,11 @@ jobs:
           }
           # Stale runtime assets from an earlier run would be downloaded again, so
           # clear them first; nothing else on the release is touched.
-          for id in $(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json assets \
-            --jq '.assets[] | select(.name | startswith("runtime-assets-")) | .id'); do
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id" > /dev/null
+          # Delete by name: the id gh prints in --json assets is a node id, and the REST
+          # delete answers 404 for it.
+          for name in $(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | select(.name | startswith("runtime-assets-")) | .name'); do
+            gh release delete-asset "$VERSION" "$name" --yes --repo "$GITHUB_REPOSITORY"
           done
           # Copy each file to its asset name first: gh release upload renames with
           # path#name only in newer releases, and a silently unrenamed asset breaks

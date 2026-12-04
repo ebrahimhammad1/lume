@@ -5054,6 +5054,8 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
       window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
       HTMLElement.prototype.scrollIntoView = () => {};
       URL.createObjectURL = () => 'blob:synthetic-browser-frame';
+      globalThis.createImageBitmap = async () => ({ width: 100, height: 100, close() {} });
+      dom.window.HTMLCanvasElement.prototype.getContext = () => ({ drawImage() {}, clearRect() {} });
       URL.revokeObjectURL = () => {};
       const received = [];
       const clipboardWrites = [];
@@ -5102,12 +5104,13 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
       const root = createRoot(document.querySelector('#root'));
       try {
         await act(async () => root.render(createElement(BrowserHandoff, { turnId: 'synthetic-turn' })));
-        const frame = document.querySelector('.browser-handoff-screen img');
-        assert.equal(frame.src, 'blob:synthetic-browser-frame');
-        Object.defineProperty(frame, 'naturalWidth', { value: 100 });
-        Object.defineProperty(frame, 'naturalHeight', { value: 100 });
+        const frame = document.querySelector('.browser-handoff-screen canvas');
+        assert.ok(frame, 'the live view draws the browser on a canvas');
         frame.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 });
-        await act(async () => frame.dispatchEvent(new Event('load')));
+        await act(async () => {
+          await new Promise(done => setTimeout(done, 20));
+        });
+        assert.equal(frame.width, 100, 'the first frame sets the canvas to the picture size');
         let screen = document.querySelector('.browser-handoff-screen');
         assert.equal(screen.getAttribute('aria-disabled'), 'false');
         const press = async (type, button) => act(async () => frame.dispatchEvent(
@@ -5263,8 +5266,9 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         let releaseClosedCopy;
         copyResponseGate = new Promise(resolve => { releaseClosedCopy = resolve; });
         await act(async () => root.render(createElement(BrowserHandoff, { key: 'closed-state', turnId: 'closed-state' })));
-        const closedFrame = document.querySelector('.browser-handoff-screen img');
-        await act(async () => closedFrame.dispatchEvent(new Event('load')));
+        await act(async () => {
+          await new Promise(done => setTimeout(done, 20));
+        });
         screen = document.querySelector('.browser-handoff-screen');
         received.length = 0;
         assert.equal(await key('c', { metaKey: true }), true);
@@ -5287,8 +5291,9 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         let releaseStaleCopy;
         copyResponseGate = new Promise(resolve => { releaseStaleCopy = resolve; });
         await act(async () => root.render(createElement(BrowserHandoff, { key: 'stale-native', turnId: 'stale-native' })));
-        const staleNativeFrame = document.querySelector('.browser-handoff-screen img');
-        await act(async () => staleNativeFrame.dispatchEvent(new Event('load')));
+        await act(async () => {
+          await new Promise(done => setTimeout(done, 20));
+        });
         screen = document.querySelector('.browser-handoff-screen');
         received.length = 0;
         assert.equal(await key('c', { metaKey: true }), true);
@@ -5307,8 +5312,9 @@ describe('interface components', { concurrency: interfaceLanes }, () => {
         let releaseStaleFallback;
         copyResponseGate = new Promise(resolve => { releaseStaleFallback = resolve; });
         await act(async () => root.render(createElement(BrowserHandoff, { key: 'stale-fallback', turnId: 'stale-fallback' })));
-        const staleFallbackFrame = document.querySelector('.browser-handoff-screen img');
-        await act(async () => staleFallbackFrame.dispatchEvent(new Event('load')));
+        await act(async () => {
+          await new Promise(done => setTimeout(done, 20));
+        });
         screen = document.querySelector('.browser-handoff-screen');
         received.length = 0;
         assert.equal(await key('c', { metaKey: true }), true);

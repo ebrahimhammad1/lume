@@ -52,7 +52,7 @@ export function createModeStore(
 
 export interface PendingApproval {
   code: string;
-  kind: 'edit' | 'run';
+  kind: 'edit' | 'run' | 'settings' | 'models' | 'browser' | 'tools';
   summary: string;
 }
 

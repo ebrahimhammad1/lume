@@ -11,13 +11,26 @@
 # -screen argument, because the viewer has to stream exactly the box the page is drawn in.
 # The Xvfb-only switches are dropped: Xkasmvnc does not accept them.
 
+# agent-browser starts a headed browser on a displayless host like this:
+#   Xvfb -displayfd 14 -screen 0 1280x720x24 -nolisten tcp -auth /tmp/agent-browser-xauth-<id>
+# It reads the display number the server writes to that file descriptor and hands the cookie file
+# to Chromium. Both must reach Xkasmvnc, or Chromium starts with no display ("Missing X server or
+# $DISPLAY"). An explicit ":N" argument, the older way this was called, still works.
 display=""
+displayfd=""
+auth=""
+previous=""
 for argument in "$@"; do
+  case "$previous" in
+  -displayfd) displayfd="$argument" ;;
+  -auth) auth="$argument" ;;
+  esac
   case "$argument" in
   :[0-9]*) display="$argument" ;;
   esac
+  previous="$argument"
 done
-if [ -z "$display" ]; then
+if [ -z "$display" ] && [ -z "$displayfd" ]; then
   display=":99"
 fi
 
@@ -26,7 +39,7 @@ width="$(printf '%s' "$geometry" | cut -dx -f1)"
 height="$(printf '%s' "$geometry" | cut -dx -f2)"
 
 # 6901 is the viewer port the app links to. Auth is left to the app, which is its only client.
-exec /usr/bin/Xkasmvnc "$display" \
+exec /usr/bin/Xkasmvnc ${display:+"$display"} ${displayfd:+-displayfd "$displayfd"} ${auth:+-auth "$auth"} \
   -geometry "${width}x${height}" \
   -depth 24 \
   -httpd /usr/share/kasmvnc/www \

@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import type { InstinctTransport } from '../src/ports/instinct-link.ts';
-import { createControl, isControlKind } from '../src/server/instinct-link/control.ts';
+import { type ControlAnswer, createControl, isControlKind } from '../src/server/instinct-link/control.ts';
 import { createInstinctLink } from '../src/server/instinct-link/link.ts';
 import { ApprovalDenied, ProjectFileError } from '../src/server/instinct-link/project-files.ts';
 import { parseFrame } from '../src/server/instinct-link/protocol.ts';
 
+const text = (answer: string | ControlAnswer) => (typeof answer === 'string' ? answer : answer.text);
 const signal = () => new AbortController().signal;
 const frame = (kind: string, payload: string) => ({ id: '0123abcd', kind, payload }) as never;
 
@@ -44,8 +45,8 @@ test('settings get names one value and hides anything secret', async () => {
   const control = createControl({ approve: approvals(true).approve, request: fake.request });
   assert.equal(await control.handle(frame('SETTINGS', '{"op":"get","key":"temperature"}'), signal()), 'temperature = 0.7');
   const all = await control.handle(frame('SETTINGS', '{"op":"get"}'), signal());
-  assert.match(all, /<hidden>/);
-  assert.doesNotMatch(all, /sk-live-secret/);
+  assert.match(text(all), /<hidden>/);
+  assert.doesNotMatch(text(all), /sk-live-secret/);
   await assert.rejects(
     control.handle(frame('SETTINGS', '{"op":"get","key":"nope"}'), signal()),
     (error: unknown) => error instanceof ProjectFileError && /no setting named nope/.test(error.message),
@@ -86,9 +87,9 @@ test('models list shows the selection and never a key', async () => {
   });
   const control = createControl({ approve: approvals(true).approve, request: fake.request });
   const listed = await control.handle(frame('MODELS', '{"op":"list"}'), signal());
-  assert.match(listed, /Selected: gpt-5 on c1 \(effort auto\)/);
-  assert.match(listed, /key …1234/);
-  assert.doesNotMatch(listed, /sk-live-secret/);
+  assert.match(text(listed), /Selected: gpt-5 on c1 \(effort auto\)/);
+  assert.match(text(listed), /key …1234/);
+  assert.doesNotMatch(text(listed), /sk-live-secret/);
 });
 
 test('a key is approved by provider and length, then sent once and never echoed', async () => {
@@ -106,7 +107,7 @@ test('a key is approved by provider and length, then sent once and never echoed'
   assert.match(asked.asked[0]!.summary, /Add an API key for openai/);
   assert.match(asked.asked[0]!.summary, new RegExp(`${key.length} characters`));
   assert.doesNotMatch(asked.asked[0]!.summary, new RegExp(key));
-  assert.doesNotMatch(answer, new RegExp(key));
+  assert.doesNotMatch(text(answer), new RegExp(key));
   const posted = fake.calls.find((call) => call.url === '/api/models/keys');
   assert.equal((posted?.body as { key?: string }).key, key);
   assert.equal((posted?.body as { provider?: string }).provider, 'openai');
@@ -205,7 +206,7 @@ test('tools lists what is installed and approves a new tool server by its endpoi
     frame('TOOLS', '{"op":"add","name":"Search","url":"https://tools.example.com/mcp","auth":"bearer"}'),
     signal(),
   );
-  assert.match(added, /Added the tool server Search/);
+  assert.match(text(added), /Added the tool server Search/);
   assert.match(asked.asked[0]!.summary, /https:\/\/tools\.example\.com\/mcp/);
   assert.match(asked.asked[0]!.summary, /auth bearer/);
   assert.deepEqual(fake.calls.at(-1)?.body, {
@@ -244,7 +245,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 30));
 test('a MODELS request from Telegram reaches Lume and its answer goes back on the same id', async () => {
   const mock = mockTransport();
   const control = { handle: async () => 'Selected gpt-5.' };
-  const link = createInstinctLink({ transport: mock.transport, control });
+  const link = createInstinctLink({ transport: mock.transport, files: {} as never, control });
   const asked = link.ask('switch the model', signal());
   await tick();
   const id = parseFrame(mock.sent[0]!)!.id;
@@ -262,7 +263,7 @@ test('a refused control request answers DENIED, not RESULT', async () => {
       throw new ApprovalDenied('The owner did not approve the model change.');
     },
   };
-  const link = createInstinctLink({ transport: mock.transport, control });
+  const link = createInstinctLink({ transport: mock.transport, files: {} as never, control });
   const abort = new AbortController();
   void link.ask('switch the model', abort.signal).catch(() => {});
   await tick();
@@ -277,7 +278,7 @@ test('a refused control request answers DENIED, not RESULT', async () => {
 
 test('a build with no control channel refuses instead of pretending', async () => {
   const mock = mockTransport();
-  const link = createInstinctLink({ transport: mock.transport });
+  const link = createInstinctLink({ transport: mock.transport, files: {} as never });
   const abort = new AbortController();
   void link.ask('switch the model', abort.signal).catch(() => {});
   await tick();
@@ -374,7 +375,7 @@ test('the session kill switch refuses every verb', async () => {
 test('a picture answer sends RESULT and then PHOTO on the same id', async () => {
   const mock = mockTransport();
   const control = { handle: async () => ({ text: 'Screenshot saved.', photo: '/tmp/shot.png' }) };
-  const link = createInstinctLink({ transport: mock.transport, control: control as never });
+  const link = createInstinctLink({ transport: mock.transport, files: {} as never, control: control as never });
   const abort = new AbortController();
   void link.ask('take a screenshot', abort.signal).catch(() => {});
   await tick();
@@ -394,7 +395,7 @@ test('an answer bigger than the chat carries comes back cut, not as a failed tur
   // The whole answer was lost and the link looked dead; it is now cut to what the chat carries.
   const mock = mockTransport();
   const control = { handle: async () => 'x'.repeat(80_000) };
-  const link = createInstinctLink({ transport: mock.transport, control: control as never });
+  const link = createInstinctLink({ transport: mock.transport, files: {} as never, control: control as never });
   const abort = new AbortController();
   void link.ask('read the page', abort.signal).catch(() => {});
   await tick();

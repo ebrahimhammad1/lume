@@ -63,7 +63,7 @@ export function createInstinctLink(options: {
   onLateReply?: (text: string) => void;
   /* Settings, models, browser and tools: what Instinct may change in Lume itself. Every one of
      them waits for an approval card, exactly like a file edit. */
-  control?: Control;
+  control?: Pick<Control, 'handle'>;
 }): InstinctLink {
   const pending = new Map<string, { answer: (text: string) => void; signal: AbortSignal }>();
   const more = new Map<string, string[]>();

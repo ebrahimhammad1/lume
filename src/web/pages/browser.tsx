@@ -38,6 +38,7 @@ export function BrowserWindow() {
       </header>
       <InstinctBrowserBanner />
       {error && <Notice>{error}</Notice>}
+      {viewer.error && <Notice>{viewer.error}</Notice>}
       {!data && !error && <Loading label="Opening the browser view…" />}
       {viewer.url ? (
         <iframe

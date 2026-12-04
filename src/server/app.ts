@@ -873,7 +873,24 @@ export async function createApp(dependencies: AppDependencies = {}) {
     const backend = await readBrowserBackend(dataRoot);
     if (backend === 'kasm' && kasmBrowser.backend === 'kasmvnc')
       return { url: kasmBrowser.viewerUrl, backend };
-    return { url: process.env.BROWSER_VIEW_URL?.trim() || null, backend };
+    const viewer = process.env.BROWSER_VIEW_URL?.trim() || null;
+    if (!viewer) return { url: null, backend };
+    /* The live view is a separate server in the browser container. Ask it once before the page
+       frames it: a viewer that is not answering used to show as a blank frame with no error.
+       Without an answer the page falls back to the screenshot view and says why. The viewer starts
+       with the browser on first use, so a miss before that is expected and is asked again. */
+    try {
+      const response = await fetch(viewer, { signal: AbortSignal.timeout(1500) });
+      if (!response.ok) throw new Error(`it answered with status ${response.status}`);
+      return { url: viewer, backend };
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'unknown error';
+      return {
+        url: null,
+        backend,
+        error: `The live browser view is not answering at ${viewer} (${detail}). Showing screenshots; it checks again every few seconds.`,
+      };
+    }
   });
   async function credentialEntryOpen(threadId: string, sessionId: string) {
     const latest = await pool.query(

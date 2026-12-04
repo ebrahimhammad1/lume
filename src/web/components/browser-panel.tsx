@@ -68,6 +68,7 @@ export function BrowserPanel({ open, onClose }: { open: boolean; onClose(): void
       </header>
       <div className="browser-panel-body">
         {error && <Notice>{error}</Notice>}
+        {viewer.error && <Notice>{viewer.error}</Notice>}
         {viewer.url ? (
           <iframe
             className="browser-viewer"

@@ -4,6 +4,7 @@ import { BrowserHandoff } from './browser-handoff';
 import { BrowserScreen } from './browser-screen';
 import { Button, Loading, Notice } from './ui';
 import { useBrowserState } from '../hooks/use-browser-state';
+import { useBrowserView } from '../hooks/use-browser-view';
 import { navigate } from '../lib/navigation';
 import { manualBrowser } from '../../shared/browser-handoff';
 
@@ -29,6 +30,9 @@ export function BrowserButton({ open, onToggle }: { open: boolean; onToggle(): v
 
 export function BrowserPanel({ open, onClose }: { open: boolean; onClose(): void }) {
   const { data, error, browserStopped } = useBrowserState();
+  /* Lume's own browser is streamed by the KasmVNC viewer that runs beside Chromium in the
+     browser container. A build without it falls back to the screencast below. */
+  const viewer = useBrowserView();
   const browserId = data?.currentBrowser?.browserId;
   const [mounted, setMounted] = useState(open);
   useEffect(() => {
@@ -61,13 +65,24 @@ export function BrowserPanel({ open, onClose }: { open: boolean; onClose(): void
       </header>
       <div className="browser-panel-body">
         {error && <Notice>{error}</Notice>}
-        {!data && !error && <Loading label="Opening the browser view…" />}
-        {data &&
-          (browserId ? (
-            <BrowserHandoff key={browserId} turnId={manualBrowser} />
-          ) : (
-            <BrowserScreen data={data} onStopped={browserStopped} />
-          ))}
+        {viewer.url ? (
+          <iframe
+            className="browser-viewer"
+            src={viewer.url}
+            title="Lume's browser"
+            allow="clipboard-read; clipboard-write"
+          />
+        ) : (
+          <>
+            {!data && !error && <Loading label="Opening the browser view…" />}
+            {data &&
+              (browserId ? (
+                <BrowserHandoff key={browserId} turnId={manualBrowser} />
+              ) : (
+                <BrowserScreen data={data} onStopped={browserStopped} />
+              ))}
+          </>
+        )}
       </div>
     </aside>
   );

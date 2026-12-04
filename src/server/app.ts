@@ -840,6 +840,12 @@ export async function createApp(dependencies: AppDependencies = {}) {
     };
   }
   app.get('/api/browser', async () => ({ currentBrowser: (await readCurrentBrowser()) ?? null }));
+  /* The live view of Lume's own browser is the KasmVNC viewer that runs beside Chromium in the
+     browser container. When that viewer is not configured (a build without it), the answer is
+     null and the page falls back to the screencast. */
+  app.get('/api/browser/view', async () => ({
+    url: process.env.BROWSER_VIEW_URL?.trim() || null,
+  }));
   async function credentialEntryOpen(threadId: string, sessionId: string) {
     const latest = await pool.query(
       "SELECT status,waiting_reason FROM turns WHERE owner_id=$1 AND thread_id=$2 AND session_id=$3 AND status<>'queued' ORDER BY created_at DESC,id DESC LIMIT 1",

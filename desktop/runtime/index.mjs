@@ -931,6 +931,7 @@ exec "$docker" "$@"
       { mode: 0o700 },
     );
   }
+  const browserViewerPort = process.platform === 'win32' ? await availablePort() : 6901;
   const env = {
     PATH:
       process.platform === 'win32'
@@ -950,6 +951,9 @@ exec "$docker" "$@"
     BROWSER_CONTAINER: names.browser,
     WORKSPACE_CONTAINER: names.workspace,
     DATABASE_URL: databaseUrl,
+    /* The browser container runs KasmVNC's X server, so the live view is its viewer on 6901
+       instead of a screencast. The port is published to loopback and handed to the app. */
+    BROWSER_VIEW_URL: `http://127.0.0.1:${browserViewerPort}`,
   };
   const runtime = {
     env,
@@ -1010,6 +1014,8 @@ exec "$docker" "$@"
     ...screenScript,
     '--network',
     `nod-browser-${identity}`,
+    '--publish',
+    `127.0.0.1:${browserViewerPort}:6901`,
     '--init',
     '--cap-drop',
     'ALL',

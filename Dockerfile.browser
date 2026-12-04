@@ -11,8 +11,15 @@ RUN node_modules/.bin/esbuild src/providers/container-browser/worker.ts src/prov
 
 FROM node:24.21.0-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20 AS browser
 ARG NOD_RUNTIME_REFRESH
+ARG TARGETARCH
+# KasmVNC's X server replaces Xvfb (see src/providers/container-browser/xvfb.sh): the same
+# Chromium the browser daemon launches draws on it, and its viewer streams that screen.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium xvfb xauth xdotool ffmpeg fonts-liberation fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji ca-certificates \
+    curl libbsd0 libcrypt1 libfreetype6 libgbm1 libgl1 libpixman-1-0 libpng16-16 libssl3 libunwind8 libxfont2 x11-xkb-utils xkb-data \
+    && curl -fsSL -o /tmp/kasmvnc.deb "https://github.com/kasmtech/KasmVNC/releases/download/v1.5.2/kasmvncserver_debian_bookworm_1.5.2_${TARGETARCH}.deb" \
+    && (dpkg -i /tmp/kasmvnc.deb || (apt-get -f install -y && dpkg -i /tmp/kasmvnc.deb)) \
+    && rm -f /tmp/kasmvnc.deb \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /out ./

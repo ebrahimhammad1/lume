@@ -34,10 +34,14 @@
   margin: 16px 0;
   object-fit: contain;
 }
-.screen-preview img {
+.screen-preview img,
+.screen-preview canvas {
   display: block;
   width: 100%;
   height: auto;
+}
+.screen-canvas {
+  background: #0b0b0c;
 }
 .screen-empty {
   display: flex;
@@ -82,7 +86,8 @@
   font-size: 16px;
   font-weight: 500;
 }
-.browser-window .screen-preview img {
+.browser-window .screen-preview img,
+.browser-window .screen-preview canvas {
   max-height: calc(100dvh - 150px);
   object-fit: contain;
 }
@@ -95,4 +100,54 @@
     flex-direction: column;
     gap: 4px;
   }
+}
+
+/* The browser panel that opens beside the chat: a fixed column, so the conversation keeps
+   scrolling behind it while the browser is watched. */
+.browser-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: min(720px, 52vw);
+  background: var(--background);
+  border-left: 1px solid var(--border);
+  box-shadow: -18px 0 40px rgb(0 0 0 / 18%);
+  transform: translateX(100%);
+  transition: transform 180ms ease;
+  pointer-events: none;
+}
+.browser-panel.is-open {
+  transform: translateX(0);
+  pointer-events: auto;
+}
+@media (max-width: 900px) {
+  .browser-panel {
+    width: 100vw;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .browser-panel {
+    transition: none;
+  }
+}
+.browser-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.browser-panel-title {
+  flex: 1;
+  font-weight: 500;
+}
+.browser-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
 }

@@ -1031,27 +1031,15 @@ export async function createApp(dependencies: AppDependencies = {}) {
       while (!next.done && !controller.signal.aborted) {
         const length = Buffer.alloc(4);
         length.writeUInt32BE(next.value.length);
-        let acknowledge: Promise<void> | undefined;
-        if (viewId) {
-          acknowledge = new Promise<void>((resolve) => {
-            const finish = () => {
-              if (browserFrameAcks.get(viewId)?.acknowledge === finish)
-                browserFrameAcks.delete(viewId);
-              controller.signal.removeEventListener('abort', finish);
-              resolve();
-            };
-            browserFrameAcks.set(viewId, { turnId, browserId, acknowledge: finish });
-            controller.signal.addEventListener('abort', finish, { once: true });
-            if (controller.signal.aborted) finish();
-          });
-        }
+        /* Frames go out as they arrive. The view keeps one frame in flight and drops any
+           frame the client did not draw, so waiting here for an acknowledgement only added a
+           round trip per frame and made the panel feel heavy. */
         reply.raw.write(length);
         if (!reply.raw.write(next.value))
           await new Promise((resolve) => {
             reply.raw.once('drain', resolve);
             reply.raw.once('close', resolve);
           });
-        await acknowledge;
         if (controller.signal.aborted) break;
         next = await frames.next();
         if (next.done && !controller.signal.aborted) {

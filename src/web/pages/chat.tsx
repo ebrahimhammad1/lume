@@ -28,6 +28,7 @@ import { moreIdeasLine } from '../../shared/sender-apps';
 import { presentationText } from '../../shared/presentation';
 import { classifyVerificationReply, securityCodeIn } from '../../shared/verification-code';
 import { ChatTools } from '../components/chat-tools';
+import { BrowserButton, BrowserPanel } from '../components/browser-panel';
 import { ServiceLogo } from '../components/service-logo';
 import { Composer, type ComposerHandle, type ComposerSendResult } from '../components/composer';
 import { EffortPicker } from '../components/effort-picker';
@@ -412,6 +413,7 @@ export function Chat({
   } | null>(null);
   const [replyTo, setReplyTo] = useState<ComposerReply | null | undefined>(null);
   const [replyNotice, setReplyNotice] = useState('');
+  const [browserPanel, setBrowserPanel] = useState(false);
   const [unavailableQuestions, setUnavailableQuestions] = useState<ReadonlySet<string>>(new Set());
   const taskReply = useRef<string | null>(null);
   const [focusTarget, setFocusTarget] = useState<{
@@ -2217,6 +2219,7 @@ export function Chat({
   const chatActions = (
     <>
       <ChatTools files={files} tasks={state.tasks} />
+      <BrowserButton open={browserPanel} onToggle={() => setBrowserPanel((value) => !value)} />
       {onFeedback && (
         <FeedbackLauncher
           onFeedback={onFeedback}
@@ -2228,6 +2231,7 @@ export function Chat({
   return (
     <PrivateEntryWorkspace key={`${ownerId}.${threadId}`} active={visible}>
       <ArtifactWorkspace className="chat-page" files={files}>
+        <BrowserPanel open={browserPanel} onClose={() => setBrowserPanel(false)} />
         {toolbarActions || desktopSettingsAvailable() ? (
           <>
             <h1 className="sr-only">Chat</h1>

@@ -4,6 +4,7 @@ import { ArrowLeft, KeyRound, Maximize2, Minimize2, RotateCw } from './icons';
 import { manualBrowser, type BrowserHandoffInput } from '../../shared/browser-handoff';
 import { ApiError, api, apiStream, errorMessage } from '../lib/api';
 import { browserFrames } from '../lib/browser-frames';
+import { useFrameCanvas } from '../lib/use-frame-canvas';
 import { analyticsForCurrentSession } from '../lib/analytics';
 import { isPrimaryModifier } from '../lib/navigation';
 import { BrandMark } from './brand';
@@ -61,11 +62,6 @@ export function BrowserHandoff({ turnId, paused = false }: { turnId: string; pau
       { resolve(value: Blob): void; reject(reason: unknown): void; writing: Promise<void> }
     >(),
   );
-  const imageLoad = useRef<{
-    url: string;
-    resolve: () => void;
-    reject: (reason: unknown) => void;
-  } | null>(null);
   const pressed = useRef<{ x: number; y: number; button: (typeof buttons)[number] } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [live, setLive] = useState(false);
@@ -78,8 +74,17 @@ export function BrowserHandoff({ turnId, paused = false }: { turnId: string; pau
   const [returned, setReturned] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
-  const [frame, setFrame] = useState('');
   const unavailable = failures >= 3;
+  /* Drawing a frame never re-renders the panel: the canvas is written directly and these
+     setters all bail out when the value is unchanged. */
+  const frames = useFrameCanvas((size) => {
+    setLive(true);
+    setShown(true);
+    setFailures(0);
+    setNaturalSize((current) =>
+      current.width === size.width && current.height === size.height ? current : size,
+    );
+  });
 
   function stopInput(controller: AbortController = lifetime.current) {
     controller.abort();
@@ -194,7 +199,7 @@ export function BrowserHandoff({ turnId, paused = false }: { turnId: string; pau
     void flush().catch(() => {});
   }
 
-  function point(event: React.MouseEvent<HTMLImageElement>) {
+  function point(event: React.MouseEvent<HTMLElement>) {
     const element = event.currentTarget;
     const box = element.getBoundingClientRect();
     if (!box.width || !box.height || !naturalSize.width || !naturalSize.height) return null;
@@ -206,7 +211,7 @@ export function BrowserHandoff({ turnId, paused = false }: { turnId: string; pau
     return x < 0 || x > 1 || y < 0 || y > 1 ? null : { x, y };
   }
 
-  function mouse(event: React.MouseEvent<HTMLImageElement>, kind: 'move' | 'down' | 'up') {
+  function mouse(event: React.MouseEvent<HTMLElement>, kind: 'move' | 'down' | 'up') {
     const at = point(event);
     const button = buttons[event.button];
     if (!at || (kind !== 'move' && !button)) return;
@@ -336,43 +341,17 @@ export function BrowserHandoff({ turnId, paused = false }: { turnId: string; pau
     const controller = new AbortController();
     const viewId = crypto.randomUUID();
     let activeSignal: AbortSignal | undefined = controller.signal;
-    let current = '';
-    const release = () => {
-      if (imageLoad.current?.url === current) imageLoad.current = null;
-      if (current) URL.revokeObjectURL(current);
-      current = '';
-    };
     setLive(false);
     setShown(false);
-    setFrame('');
+    frames.clear();
     void apiStream(
       `/api/browser-handoff/stream?turnId=${encodeURIComponent(turnId)}&view=${viewId}`,
       { signal: controller.signal },
       (body, signal) => {
         activeSignal = signal;
-        return browserFrames(body, async (bytes) => {
-          await new Promise<void>((resolve, reject) => {
-            signal?.throwIfAborted();
-            const url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
-            release();
-            current = url;
-            const finish = (error?: unknown) => {
-              window.clearTimeout(timeout);
-              signal?.removeEventListener('abort', abort);
-              if (imageLoad.current?.url === url) imageLoad.current = null;
-              if (error) reject(error);
-              else resolve();
-            };
-            const abort = () => finish(signal?.reason);
-            const timeout = window.setTimeout(
-              () => finish(new Error('The browser frame did not load.')),
-              10_000,
-            );
-            imageLoad.current = { url, resolve: () => finish(), reject: finish };
-            signal?.addEventListener('abort', abort, { once: true });
-            setFrame(url);
-          });
-          await post('/api/browser-handoff/frame-ack', { turnId, view: viewId }, signal);
+        return browserFrames(body, (bytes) => {
+          if (signal?.aborted) throw new DOMException('stopped', 'AbortError');
+          frames.offer(new Blob([bytes], { type: 'image/jpeg' }));
         });
       },
     )
@@ -390,11 +369,12 @@ export function BrowserHandoff({ turnId, paused = false }: { turnId: string; pau
         }
         setFailures((value) => value + 1);
       })
-      .finally(release);
+      .finally(() => frames.clear());
     return () => {
       controller.abort();
-      release();
+      frames.clear();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turnId, attempt, closed, expanded, unavailable]);
 
   useEffect(() => {
@@ -529,27 +509,11 @@ export function BrowserHandoff({ turnId, paused = false }: { turnId: string; pau
         onPaste={paste}
       >
         {!unavailable && (
-          <img
-            key={attempt}
-            src={frame || undefined}
-            alt="Lume's browser"
-            draggable={false}
+          <canvas
+            ref={frames.canvas}
+            className="browser-handoff-canvas"
+            aria-label="Lume's browser"
             hidden={!shown}
-            onLoad={(event) => {
-              if (imageLoad.current?.url !== event.currentTarget.src) return;
-              setLive(true);
-              setShown(true);
-              setFailures(0);
-              const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
-              setNaturalSize((size) =>
-                size.width === width && size.height === height ? size : { width, height },
-              );
-              imageLoad.current.resolve();
-            }}
-            onError={(event) => {
-              if (imageLoad.current?.url !== event.currentTarget.src) return;
-              imageLoad.current?.reject(new Error('The browser frame could not load.'));
-            }}
             onMouseMove={(event) => mouse(event, 'move')}
             onMouseDown={(event) => mouse(event, 'down')}
             onMouseUp={(event) => mouse(event, 'up')}

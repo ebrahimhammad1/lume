@@ -606,6 +606,14 @@ export function createAgentBrowserComputer(options: {
           env: {
             ...serviceEnvironment(),
             ...(timeZone && { TZ: timeZone }),
+            /* The live view sends JPEG frames. A frame that costs less to encode arrives
+               sooner and leaves the daemon free to produce the next one, which is what makes
+               the picture feel light; the size cap keeps it at the viewport it is shown in. */
+            AGENT_BROWSER_STREAM_QUALITY: '70',
+            ...(viewport && {
+              AGENT_BROWSER_STREAM_MAX_WIDTH: String(viewport.width),
+              AGENT_BROWSER_STREAM_MAX_HEIGHT: String(viewport.height),
+            }),
           },
           signal: options.signal,
           timeoutMs: options.timeoutMs ?? daemonDeadline(request) + 30_000,
@@ -2231,10 +2239,17 @@ export function createAgentBrowserComputer(options: {
       .parse(
         await requestDaemon(await daemonSocket(state, signal), { action: 'stream_status' }, signal),
       );
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/?pacing=ack&maxFps=30`);
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/?pacing=ack&maxFps=60`);
     let latest: z.infer<typeof streamFrame> | undefined;
     let open = true;
-    let wake = () => {};
+    let waiting: (() => void) | undefined;
+    /* One slot, one waiter. A frame that arrives while nobody is waiting is kept, not lost,
+       and a frame that replaces an undrawn one simply becomes the next picture. */
+    const wake = () => {
+      const resume = waiting;
+      waiting = undefined;
+      resume?.();
+    };
     const stop = () => {
       open = false;
       wake();
@@ -2244,6 +2259,11 @@ export function createAgentBrowserComputer(options: {
         const frame = streamFrame.safeParse(JSON.parse(String(event.data)));
         if (!frame.success) return;
         latest = frame.data;
+        /* Acknowledge on arrival. The daemon then encodes the next frame while this one is
+           still being drawn, and a frame that is never drawn is replaced rather than queued,
+           so the picture shown is always the newest one and the view never builds a backlog. */
+        if (socket.readyState === WebSocket.OPEN)
+          socket.send(JSON.stringify({ type: 'ack', seq: frame.data.seq }));
         wake();
       } catch {
         return;
@@ -2257,7 +2277,7 @@ export function createAgentBrowserComputer(options: {
         const frame = latest;
         latest = undefined;
         if (!frame) {
-          await new Promise<void>((resolve) => (wake = resolve));
+          await new Promise<void>((resolve) => (waiting = resolve));
           continue;
         }
         state.pageSize = [
@@ -2266,8 +2286,6 @@ export function createAgentBrowserComputer(options: {
         ];
         if (!state.injecting && !(await privateDocumentOpen(state, signal)))
           yield Buffer.from(frame.data, 'base64');
-        if (socket.readyState === WebSocket.OPEN)
-          socket.send(JSON.stringify({ type: 'ack', seq: frame.seq }));
       }
     } finally {
       signal.removeEventListener('abort', stop);

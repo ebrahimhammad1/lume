@@ -3,6 +3,7 @@ import { Maximize2, Monitor } from './icons';
 import { Button, Dialog, DialogContent, DialogTitle, Notice } from './ui';
 import { post, errorMessage, apiResponse, apiStream } from '../lib/api';
 import { browserFrames } from '../lib/browser-frames';
+import { useFrameCanvas } from '../lib/use-frame-canvas';
 import { formatTime } from '../lib/date-format';
 import type { CurrentBrowser } from '../../shared/contracts';
 import { browserErrorMessage } from '../../shared/browser-errors';
@@ -19,28 +20,43 @@ export function BrowserScreen({
   activity.current = data?.currentBrowser?.lastActivityAt;
   const [error, setError] = useState('');
   const [stoppingBrowser, setStoppingBrowser] = useState<string>();
-  const [screen, setScreen] = useState('');
+  const frames = useFrameCanvas();
+  const [hasFrame, setHasFrame] = useState(false);
   const [screenThread, setScreenThread] = useState<string>();
-  const currentScreen = screenThread === browserId ? screen : '';
   const [screenState, setScreenState] = useState('Waiting for a browser session.');
   const [updated, setUpdated] = useState<Date | null>(null);
+  const shownAt = useRef(0);
   const [enlarged, setEnlarged] = useState(false);
+  const [still, setStill] = useState('');
   const [captureAttempt, setCaptureAttempt] = useState(0);
   const [capturePaused, setCapturePaused] = useState(false);
-  const imageUrl = useRef('');
+  const live = screenThread === browserId && hasFrame;
+
+  /* The caption and the enlarge button only need to know that a picture is there, so React
+     hears about a frame at most twice a second instead of on every frame. */
+  const shown = (id: string) => {
+    const now = Date.now();
+    if (screenThread !== id) setScreenThread(id);
+    if (!hasFrame) setHasFrame(true);
+    if (now - shownAt.current > 500) {
+      shownAt.current = now;
+      setUpdated(new Date(now));
+    }
+  };
+
   useEffect(() => {
-    if (!currentScreen) setEnlarged(false);
-  }, [currentScreen]);
+    if (!live) setEnlarged(false);
+  }, [live]);
+
   useEffect(() => {
     let stopped = false,
       timer: ReturnType<typeof setTimeout>;
     let blockedActivity: string | null = null;
     const controller = new AbortController();
-    setScreen('');
+    setHasFrame(false);
     setUpdated(null);
     setCapturePaused(false);
-    if (imageUrl.current) URL.revokeObjectURL(imageUrl.current);
-    imageUrl.current = '';
+    frames.clear();
     setScreenState(
       browserId ? 'Opening the browser view…' : 'The browser appears when Lume uses it.',
     );
@@ -64,10 +80,9 @@ export function BrowserScreen({
         });
         if (stopped) return;
         if (!response.ok) {
-          setScreen('');
+          setHasFrame(false);
           setUpdated(null);
-          if (imageUrl.current) URL.revokeObjectURL(imageUrl.current);
-          imageUrl.current = '';
+          frames.clear();
           const payload = response.status === 409 ? await response.json().catch(() => null) : null;
           if (stopped) return;
           const message = browserErrorMessage(payload?.code);
@@ -87,49 +102,34 @@ export function BrowserScreen({
         } else {
           const bytes = await response.blob();
           if (stopped) return;
-          const next = URL.createObjectURL(bytes),
-            previous = imageUrl.current;
-          imageUrl.current = next;
-          setScreenThread(browserId);
-          setScreen(next);
-          setUpdated(new Date(response.headers.get('X-Screen-Captured-At') ?? Date.now()));
+          frames.offer(bytes);
+          shown(browserId);
           setScreenState('');
-          if (previous) URL.revokeObjectURL(previous);
         }
       } catch {
         if (!stopped) {
-          setScreen('');
+          setHasFrame(false);
           setUpdated(null);
-          if (imageUrl.current) URL.revokeObjectURL(imageUrl.current);
-          imageUrl.current = '';
+          frames.clear();
           setScreenState('Reconnecting to the browser…');
         }
       } finally {
         if (!stopped) timer = setTimeout(() => void frame(), 1000);
       }
     }
-    // The live view is the browser's screencast, one connection for every frame. If it will not
-    // start or it ends, the page falls back to asking for a screenshot every second.
+    /* The live view is the browser's screencast, one connection for every frame. If it will not
+       start or it ends, the page falls back to asking for a screenshot every second. */
     async function stream() {
       if (!browserId || document.hidden) return;
-      let last = 0;
       await apiStream(
         '/api/browser/stream',
         { cache: 'no-store', credentials: 'same-origin', signal: controller.signal },
         (body) =>
           browserFrames(body, (bytes) => {
             if (stopped) throw new DOMException('stopped', 'AbortError');
-            const now = Date.now();
-            if (now - last < 66) return;
-            last = now;
-            const next = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' })),
-              previous = imageUrl.current;
-            imageUrl.current = next;
-            setScreenThread(browserId);
-            setScreen(next);
-            setUpdated(new Date());
+            frames.offer(new Blob([bytes], { type: 'image/jpeg' }));
+            shown(browserId);
             setScreenState('');
-            if (previous) URL.revokeObjectURL(previous);
           }),
       );
     }
@@ -142,23 +142,33 @@ export function BrowserScreen({
       stopped = true;
       controller.abort();
       clearTimeout(timer);
-      if (imageUrl.current) URL.revokeObjectURL(imageUrl.current);
-      imageUrl.current = '';
+      frames.clear();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [browserId, captureAttempt]);
+
+  useEffect(() => () => void (still && URL.revokeObjectURL(still)), [still]);
+
   return (
     <>
       {error && <Notice>{error}</Notice>}
       <section className="live-screen">
         <div className="browser-control">
           <div className="browser-control-heading" role="group" aria-label="Browser view">
-            {screen && (
+            {live && (
               <Button
                 variant="ghost"
                 size="icon"
                 aria-label="Enlarge browser screen"
                 title="Enlarge browser screen"
-                onClick={() => setEnlarged(true)}
+                onClick={() => {
+                  const target = frames.canvas.current;
+                  if (!target) return;
+                  target.toBlob((blob) => {
+                    if (blob) setStill(URL.createObjectURL(blob));
+                  }, 'image/png');
+                  setEnlarged(true);
+                }}
               >
                 <Maximize2 size={16} />
               </Button>
@@ -196,13 +206,20 @@ export function BrowserScreen({
                 </Button>
               )}
           </div>
-          {currentScreen ? (
+          {live ? (
             <button
               className="screen-preview"
               aria-label="Enlarge browser screen"
-              onClick={() => setEnlarged(true)}
+              onClick={() => {
+                const target = frames.canvas.current;
+                if (!target) return;
+                target.toBlob((blob) => {
+                  if (blob) setStill(URL.createObjectURL(blob));
+                }, 'image/png');
+                setEnlarged(true);
+              }}
             >
-              <img src={currentScreen} alt="Browser screen" draggable={false} />
+              <canvas ref={frames.canvas} className="screen-canvas" aria-label="Browser screen" />
             </button>
           ) : (
             <div className="screen-empty">
@@ -218,10 +235,10 @@ export function BrowserScreen({
         )}
       </section>
 
-      <Dialog open={enlarged && Boolean(currentScreen)} onOpenChange={setEnlarged}>
+      <Dialog open={enlarged && Boolean(still)} onOpenChange={setEnlarged}>
         <DialogContent className="screen-dialog">
           <DialogTitle>Browser screen</DialogTitle>
-          <img src={currentScreen} alt="Enlarged browser screen" />
+          {still && <img src={still} alt="Enlarged browser screen" />}
           <p className="field-hint">
             {updated && `Captured ${formatTime(updated, undefined, { seconds: true })}`}
           </p>

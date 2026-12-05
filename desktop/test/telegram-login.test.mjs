@@ -167,3 +167,18 @@ test('a ready line is not an answer, so the step still waits for the real event'
   const login = createTelegramLogin({ environment: async () => settings, spawn: bridge.spawn });
   assert.deepEqual(await login.step({ cmd: 'start', phone: '+20123456' }), { event: 'code_sent' });
 });
+
+test('a flood wait is not an answer either: the step waits it out and carries on', async () => {
+  const bridge = fakeBridge((request) => {
+    if (request.cmd !== 'start') return null;
+    const child = bridge.spawned[0].child;
+    child.stdout.write(`${JSON.stringify({ event: 'waiting', seconds: 1 })}\n`);
+    return { event: 'code_sent' };
+  });
+  const login = createTelegramLogin({
+    environment: async () => settings,
+    spawn: bridge.spawn,
+    timeoutMs: 2000,
+  });
+  assert.deepEqual(await login.step({ cmd: 'start', phone: '+20123456' }), { event: 'code_sent' });
+});

@@ -1,6 +1,7 @@
-import asyncio, os, sys, unittest
+import asyncio, os, sys, tempfile, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from nodbridge.login_json import _connect_reason, _explain, serve
+from nodbridge.session import login_path
 
 
 class SessionPasswordNeededError(Exception):
@@ -11,13 +12,25 @@ class PhoneCodeInvalidError(Exception):
     pass
 
 
+class FloodWaitError(Exception):
+    def __init__(self, seconds):
+        super().__init__(f"A wait of {seconds} seconds is required (caused by SendCodeRequest)")
+        self.seconds = seconds
+
+
 class Fake:
-    def __init__(self, authorized=False, two_step=False, connect_error=None):
+    def __init__(self, authorized=False, two_step=False, connect_error=None,
+                 connect_floods=0, code_floods=0):
         self.authorized, self.two_step, self.calls = authorized, two_step, []
         self.connected = False
         self.connect_error = connect_error
+        self.connect_floods = connect_floods
+        self.code_floods = code_floods
 
     async def connect(self):
+        if self.connect_floods:
+            self.connect_floods -= 1
+            raise FloodWaitError(0)
         if self.connect_error is not None:
             raise self.connect_error
         self.connected = True
@@ -29,6 +42,9 @@ class Fake:
         return self.authorized
 
     async def send_code_request(self, phone):
+        if self.code_floods:
+            self.code_floods -= 1
+            raise FloodWaitError(0)
         self.calls.append(("send_code", phone))
 
     async def sign_in(self, phone=None, code=None, password=None):
@@ -45,14 +61,14 @@ class Fake:
         self.authorized = True
 
 
-def run(client, commands):
+def run(client, commands, session=None):
     out = []
 
     async def lines():
         for c in commands:
             yield c + "\n"
 
-    asyncio.run(serve(lines(), out.append, client))
+    asyncio.run(serve(lines(), out.append, client, session=session))
     return out
 
 
@@ -94,6 +110,34 @@ class LoginJson(unittest.TestCase):
         self.assertIn("could not reach Telegram", out[0]["message"])
         self.assertIn("not your Telegram login", out[0]["message"])
         self.assertIn("ConnectionResetError", out[0]["message"])
+
+    def test_a_flood_wait_is_slept_through_not_retried(self):
+        out = run(Fake(code_floods=1), ['{"cmd":"start","phone":"+20"}'])
+        self.assertEqual([o["event"] for o in out], ["ready", "waiting", "code_sent"])
+        self.assertEqual(out[1]["seconds"], 0)
+
+    def test_a_flood_on_connect_is_waited_out(self):
+        out = run(Fake(connect_floods=1), ['{"cmd":"status"}'])
+        self.assertEqual([o["event"] for o in out], ["waiting", "ready", "status"])
+
+    def test_a_flood_is_worded_as_rate_limiting(self):
+        message = _explain(FloodWaitError(152))
+        self.assertIn("152 seconds", message)
+        self.assertIn("rate-limiting", message)
+
+    def test_a_finished_login_is_handed_to_the_bridge(self):
+        with tempfile.TemporaryDirectory() as d:
+            real = os.path.join(d, "nod-bridge")
+
+            class Writing(Fake):
+                async def sign_in(self, phone=None, code=None, password=None):
+                    await Fake.sign_in(self, phone=phone, code=code, password=password)
+                    with open(login_path(real) + ".session", "wb") as f:
+                        f.write(b"auth")
+
+            run(Writing(), ['{"cmd":"start","phone":"+20"}', '{"cmd":"code","code":"12345"}'], session=real)
+            with open(real + ".session", "rb") as f:
+                self.assertEqual(f.read(), b"auth")
 
     def test_connect_reasons(self):
         self.assertIn("connection problem", _connect_reason(OSError("network unreachable")))

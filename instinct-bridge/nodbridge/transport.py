@@ -1,6 +1,7 @@
 """Swappable transport. The bridge only needs send() and next_message()."""
 import queue
 import sys
+import time
 
 from .protocol import peek_id
 
@@ -110,15 +111,45 @@ class TelethonTransport(Transport):
         if self._error:
             raise RuntimeError(self._error)
 
+    # Telegram answers a burst of sends with "A wait of N seconds is required" and lengthens
+    # that wait every time the same request is tried again too soon. Retrying immediately is
+    # what turned a short wait into a long one and left the link looking dead, so a flood is
+    # slept through here and the same message is sent once the wait is over. Nothing is
+    # dropped, and no request is repeated before its wait has passed.
+    FLOOD_ONE_WAIT = 900      # longest single wait we will sit through
+    FLOOD_ALL_WAITS = 1800    # and the most we will spend on one message
+
+    def _flood_seconds(self, error):
+        """The wait Telegram asked for, or None when this is not a flood error."""
+        if type(error).__name__ != "FloodWaitError":
+            return None
+        try:
+            return max(0, int(getattr(error, "seconds", 0) or 0))
+        except (TypeError, ValueError):
+            return 0
+
+    def _with_flood(self, call, timeout):
+        spent = 0
+        while True:
+            fut = self._asyncio.run_coroutine_threadsafe(call(), self._loop)
+            try:
+                return fut.result(timeout)
+            except Exception as error:  # noqa: BLE001
+                seconds = self._flood_seconds(error)
+                if seconds is None:
+                    raise
+                wait = seconds + 2
+                if wait > self.FLOOD_ONE_WAIT or spent + wait > self.FLOOD_ALL_WAITS:
+                    raise
+                log(f"flood wait={seconds}s spent={spent}s")
+                time.sleep(wait)
+                spent += wait
+
     def send(self, text):
-        fut = self._asyncio.run_coroutine_threadsafe(
-            self._client.send_message(self._entity, text), self._loop)
-        fut.result(30)
+        return self._with_flood(lambda: self._client.send_message(self._entity, text), 30)
 
     def send_file(self, path):
-        fut = self._asyncio.run_coroutine_threadsafe(
-            self._client.send_file(self._entity, path), self._loop)
-        fut.result(120)
+        return self._with_flood(lambda: self._client.send_file(self._entity, path), 120)
 
     def next_message(self, timeout):
         try:

@@ -10,9 +10,13 @@ terminal, so the desktop app can show the phone, code and 2FA steps itself.
 
 "ready" is sent once this helper has connected to Telegram. It is not an answer to a step: it
 is what tells the app that a later silence belongs to the login and not to the connection.
+"waiting" carries the seconds Telegram demanded, and the helper then sleeps that long and
+carries on with the same request instead of retrying into a longer wait.
 
-The session is written to the same file the bridge reads, so a finished login is all the
-bridge needs. Telegram secrets are never echoed back.
+The login keeps its own session file beside the bridge's (<session>.login), because the bridge
+holds the real file open for the whole run and Windows will not let it be replaced. A finished
+login is moved into the bridge's place here, or by the bridge at its next start. Telegram
+secrets are never echoed back.
 
 Everything that can fail before the first command - a bad api_id, a session folder that cannot
 be written, Telegram unreachable, the client not constructible - is reported as an error event.
@@ -22,7 +26,10 @@ stopped" with no reason at all, which is what used to happen.
 import asyncio
 import json
 import os
+import shutil
 import sys
+
+from .session import login_path, promote
 
 # Failures that are about reaching Telegram, never about the owner's account.
 _CONNECTION_NAMES = {
@@ -35,6 +42,39 @@ _CONNECTION_NAMES = {
     "TcpFullError",
 }
 _ACCOUNT_NAMES = ("ApiIdInvalidError", "FloodWaitError")
+# Telegram's wait is slept through, never retried into a longer one.
+FLOOD_ONE_WAIT = 900
+FLOOD_ATTEMPTS = 3
+
+
+def _flood_seconds(error):
+    """The wait Telegram asked for, or None when this is not a flood error."""
+    if type(error).__name__ != "FloodWaitError":
+        return None
+    try:
+        return max(0, int(getattr(error, "seconds", 0) or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+async def _settle_flood(error, emit):
+    """Sleep the seconds Telegram demanded. True when the caller should try again."""
+    seconds = _flood_seconds(error)
+    if seconds is None or seconds > FLOOD_ONE_WAIT:
+        return False
+    emit({"event": "waiting", "seconds": seconds})
+    await asyncio.sleep(seconds + 2)
+    return True
+
+
+async def _retry_flood(call, emit):
+    """Run one Telegram request, sleeping through a flood wait instead of failing on it."""
+    for attempt in range(FLOOD_ATTEMPTS):
+        try:
+            return await call()
+        except Exception as error:  # noqa: BLE001
+            if attempt == FLOOD_ATTEMPTS - 1 or not await _settle_flood(error, emit):
+                raise
 
 
 def _explain(error):
@@ -50,7 +90,10 @@ def _explain(error):
         return text
     if name == "FloodWaitError":
         seconds = getattr(error, "seconds", 0)
-        return f"Telegram asks to wait {seconds} seconds before trying again."
+        return (
+            f"Telegram is rate-limiting this account: it requires a wait of {seconds} seconds "
+            "before the next request. Nothing is wrong with the number or the code."
+        )
     return f"{name}: {error}"
 
 
@@ -68,13 +111,28 @@ def _connect_reason(error):
     return f"The Telegram login failed before the phone number was sent ({name}: {detail})."
 
 
-async def serve(lines, emit, client):
+async def serve(lines, emit, client, session=None):
     """lines: async iterator of input lines. client: a connected-or-connectable Telethon client."""
     phone = None
-    try:
-        await client.connect()
-    except Exception as error:  # noqa: BLE001 - this failure must reach the app, not kill it
-        emit({"event": "error", "message": _connect_reason(error)})
+
+    def logged_in():
+        # The helper's own session file becomes the bridge's at its next start.
+        if session:
+            promote(session)
+        emit({"event": "logged_in"})
+
+    failed = None
+    for _ in range(FLOOD_ATTEMPTS):
+        try:
+            await client.connect()
+            failed = None
+            break
+        except Exception as error:  # noqa: BLE001 - this failure must reach the app, not kill it
+            failed = error
+            if not await _settle_flood(error, emit):
+                break
+    if failed is not None:
+        emit({"event": "error", "message": _connect_reason(failed)})
         return
     emit({"event": "ready"})
     try:
@@ -90,25 +148,32 @@ async def serve(lines, emit, client):
                 elif cmd == "start":
                     phone = str(message.get("phone", "")).strip()
                     if await client.is_user_authorized():
-                        emit({"event": "logged_in"})
+                        logged_in()
                         continue
-                    await client.send_code_request(phone)
+                    await _retry_flood(lambda: client.send_code_request(phone), emit)
                     emit({"event": "code_sent"})
                 elif cmd == "code":
                     if not phone:
                         emit({"event": "error", "message": "Enter the phone number first."})
                         continue
                     try:
-                        await client.sign_in(phone=phone, code=str(message.get("code", "")).strip())
-                        emit({"event": "logged_in"})
+                        await _retry_flood(
+                            lambda: client.sign_in(
+                                phone=phone, code=str(message.get("code", "")).strip()
+                            ),
+                            emit,
+                        )
+                        logged_in()
                     except Exception as error:  # noqa: BLE001
                         if type(error).__name__ == "SessionPasswordNeededError":
                             emit({"event": "need_password"})
                         else:
                             raise
                 elif cmd == "password":
-                    await client.sign_in(password=str(message.get("password", "")))
-                    emit({"event": "logged_in"})
+                    await _retry_flood(
+                        lambda: client.sign_in(password=str(message.get("password", ""))), emit
+                    )
+                    logged_in()
                 elif cmd == "cancel":
                     break
                 else:
@@ -129,6 +194,20 @@ async def _stdin_lines():
         if not line:
             return
         yield line
+
+
+def _copy_for_status(session):
+    """A private copy of the bridge's session, so asking "logged in?" never opens the file the
+    running bridge holds."""
+    source = session + ".session"
+    if not os.path.exists(source):
+        return None
+    target = f"{session}.status-{os.getpid()}"
+    try:
+        shutil.copyfile(source, target + ".session")
+    except OSError:
+        return None
+    return target
 
 
 def main(env):
@@ -154,7 +233,15 @@ def main(env):
     if not api_hash:
         fail("The Telegram api_hash is missing. Save it in Settings > General > Telegram app.")
         return
-    folder = os.path.dirname(session)
+    helper = login_path(session)
+    chosen = helper
+    copy = None
+    if not os.path.exists(helper + ".session"):
+        # Nothing logged in yet from this helper: answer "logged in?" from a private copy of
+        # the bridge's session, because the running bridge holds the real file.
+        copy = _copy_for_status(session) if helper != session else None
+        chosen = copy or session
+    folder = os.path.dirname(chosen)
     if folder:
         try:
             os.makedirs(folder, exist_ok=True)
@@ -163,8 +250,16 @@ def main(env):
             return
 
     async def run():
-        client = TelegramClient(session, int(api_id), api_hash)
-        await serve(_stdin_lines(), emit, client)
+        client = TelegramClient(chosen, int(api_id), api_hash)
+        try:
+            await serve(_stdin_lines(), emit, client, session=session)
+        finally:
+            if copy:
+                for suffix in (".session", ".session-journal"):
+                    try:
+                        os.remove(copy + suffix)
+                    except OSError:
+                        pass
 
     try:
         asyncio.run(run())

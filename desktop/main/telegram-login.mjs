@@ -101,6 +101,19 @@ export function createTelegramLogin({
     finish(stopped(prefix));
   }
 
+  /* Telegram's flood wait is not an answer to a step: the step keeps waiting, with its clock
+     pushed past the wait, instead of failing and making him start again. */
+  function hold(seconds) {
+    const current = waiting;
+    if (!current) return;
+    const wait = Math.min(Math.max(Number(seconds) || 0, 1), 900) * 1000 + 60_000;
+    clearTimeout(current.timer);
+    current.timer = setTimeout(() => {
+      finish(new Error('Telegram did not answer in time. Start again.'));
+      stop('Telegram did not answer in time. Start again.');
+    }, wait);
+  }
+
   function read(chunk) {
     pending += chunk;
     let at;
@@ -114,6 +127,10 @@ export function createTelegramLogin({
         // "ready" says the helper reached Telegram. It is not an answer to a step, and it is
         // what tells a connect failure apart from a failure later in the login.
         if (event.event === 'ready') continue;
+        if (event.event === 'waiting') {
+          hold(event.seconds);
+          continue;
+        }
         finish(null, event);
       } catch {
         // Anything that is not an event line (a library warning) is not a reply.

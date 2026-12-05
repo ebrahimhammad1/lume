@@ -16,6 +16,7 @@ import threading
 import time
 
 from .protocol import (ID_RE, peek_id, split_request, strip_continuation)
+from .session import promote
 from .transport import log
 
 REPLY_TIMEOUT = 180.0
@@ -173,6 +174,12 @@ class Adapter:
             self.active[rid] = {"deadline": time.monotonic() + self.reply_timeout,
                                 "first": None, "text": ""}
         self._to_telegram(rid, "chat", text, ask=True)
+        # A send can now sit through a Telegram flood wait, so the clock for the answer starts
+        # when the message has actually gone out, not when we began waiting to send it.
+        with self.lock:
+            entry = self.active.get(rid)
+            if entry is not None and entry["first"] is None:
+                entry["deadline"] = time.monotonic() + self.reply_timeout
 
     def _to_telegram(self, rid, kind, text, ask=False):
         if not self._transport():
@@ -297,6 +304,9 @@ def main(stdin=None, stdout=None, env=None):
             stdout.write(escape(line) + "\n")
             stdout.flush()
 
+    # A login finished while this bridge was running left its session beside ours; take it
+    # now, before the bridge opens the real file.
+    promote(env.get("NOD_TG_SESSION", "nod-bridge"))
     t, err = build_transport(env)
     a = Adapter(t, emit, startup_error=err, env=env)
     for line in stdin:

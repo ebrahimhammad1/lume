@@ -591,8 +591,11 @@ export async function createApp(dependencies: AppDependencies = {}) {
     const { threadId } = z.object({ threadId: z.uuid() }).strict().parse(request.body);
     return audioMessages.pause(async () => {
       const { previousThreadId, browsers, ...reset } = await resetThread(threadId, capture);
+      /* Reset closes the old conversation's browser; it does not throw its profile away. The
+         profile holds every sign-in saved in that browser, and a reset is not a request to
+         forget them. */
       for (const id of [previousThreadId, ...browsers])
-        void dependencies.computer?.discard(id).catch(() => {});
+        void dependencies.computer?.clear(id).catch(() => {});
       return reset;
     }, threadId);
   });
@@ -603,8 +606,10 @@ export async function createApp(dependencies: AppDependencies = {}) {
       z.uuid().parse(request.params.id),
       capture,
     );
+    /* Switching sessions keeps the browser profile of the session being left behind: its logins
+       are the owner's, and coming back to that session must not mean signing in again. */
     for (const id of [switched.previousThreadId, ...browsers])
-      void dependencies.computer?.discard(id).catch(() => {});
+      void dependencies.computer?.clear(id).catch(() => {});
     return switched;
   });
   app.post<{ Params: { id: string } }>('/api/sessions/:id/rename', async (request) => {
@@ -620,7 +625,8 @@ export async function createApp(dependencies: AppDependencies = {}) {
       z.uuid().parse(request.params.id),
       capture,
     );
-    for (const id of browsers) void dependencies.computer?.discard(id).catch(() => {});
+    /* Deleting a session deletes the conversation, not the sign-ins saved in its browser. */
+    for (const id of browsers) void dependencies.computer?.clear(id).catch(() => {});
     return deleted;
   });
   app.post('/api/conversation/restart-context', async (request) => {
@@ -956,7 +962,9 @@ export async function createApp(dependencies: AppDependencies = {}) {
     const thread = await activeThread(pool);
     const browserId = (await readCurrentBrowser())?.browserId ?? thread.id;
     if (await credentialEntryOpen(thread.id, browserId))
-      return reply.code(423).send({ error: 'Browser observations are paused during credential entry.' });
+      return reply
+        .code(423)
+        .send({ error: 'Browser observations are paused during credential entry.' });
     const controller = new AbortController();
     reply.raw.on('close', () => controller.abort());
     const frames = view(browserId, controller.signal)[Symbol.asyncIterator]();
@@ -1241,9 +1249,9 @@ export async function createApp(dependencies: AppDependencies = {}) {
       ['fill', 'type', 'select'].includes(input.action ?? '') &&
       secretField.test(input.selector ?? '')
     )
-      return reply
-        .code(400)
-        .send({ error: 'That field holds a password or a card number, so Instinct cannot type in it.' });
+      return reply.code(400).send({
+        error: 'That field holds a password or a card number, so Instinct cannot type in it.',
+      });
     if (input.op === 'open' && !input.url)
       return reply.code(400).send({ error: 'Opening the browser needs a url.' });
     const action: BrowserAction =
@@ -1299,4 +1307,3 @@ export async function createApp(dependencies: AppDependencies = {}) {
   });
   return app;
 }
-

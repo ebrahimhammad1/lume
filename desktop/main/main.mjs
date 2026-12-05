@@ -47,6 +47,7 @@ import { createAppPreferencesStore } from './app-preferences.mjs';
 import { createComputerHelper } from './computer-helper.mjs';
 import { createComputerOverlay } from './computer-overlay.mjs';
 import { createChatReadCursorStore } from './chat-read-cursors.mjs';
+import { createPatchUpdater } from './patch-updates.mjs';
 import { registerArtifactFileHandlers } from './artifact-file-handlers.mjs';
 import { saveArtifactDownload } from './downloads.mjs';
 import { createDesktopLifecycle, startupErrorDetails } from './lifecycle.mjs';
@@ -137,6 +138,26 @@ app.setPath(
     ),
 );
 const profileRoot = join(app.getPath('userData'), 'profiles', 'local');
+
+/* Patch releases: single files under resources/engine or resources/app, published as release
+   assets, checked in the background and installed only after every checksum matches. */
+async function patchRequest(url) {
+  const target = new URL(url);
+  if (target.protocol !== 'https:' || target.hostname !== 'github.com')
+    throw new Error('Updates come from github.com only.');
+  const response = await net.fetch(target.href, { signal: AbortSignal.timeout(60_000) });
+  if (!response.ok) throw new Error(`The update server answered ${response.status}.`);
+  return response;
+}
+
+const patchUpdater = createPatchUpdater({
+  appRoot: app.isPackaged ? resolve(process.resourcesPath, '..') : resolve(desktopRoot, '..'),
+  statePath: join(profileRoot, 'patch.json'),
+  fetchText: (url) => patchRequest(url).then((response) => response.text()),
+  fetchBinary: (url) =>
+    patchRequest(url).then(async (response) => Buffer.from(await response.arrayBuffer())),
+  onStatus: () => publishPatchStatus(),
+});
 const agentDesktop = app.isPackaged
   ? process.platform === 'darwin'
     ? join(process.resourcesPath, '..', 'Helpers')
@@ -2327,6 +2348,21 @@ function publishUpdateStatus() {
     if (!window.isDestroyed()) window.webContents.send('nod:updates:status', value);
 }
 
+function publishPatchStatus() {
+  const value = patchUpdater.status();
+  for (const window of engineWindows)
+    if (!window.isDestroyed()) window.webContents.send('nod:patches:status', value);
+}
+
+/* An available patch installs by itself: the window shows what changed while it happens. A
+   second trigger while one is running joins the work already going instead of starting over,
+   which patchUpdater.install() enforces. */
+async function checkPatches() {
+  const status = await patchUpdater.check();
+  if (status.phase === 'available') return patchUpdater.install();
+  return status;
+}
+
 function waitForMacInstaller() {
   if (!macInstallerBusy || quitting) return Promise.resolve();
   if (macInstallerWait) return macInstallerWait;
@@ -3386,6 +3422,17 @@ else {
           powerMonitor,
           defer: macInstallerBusy,
         });
+        /* Patches are checked at launch, every fifteen minutes, and when a window regains focus,
+           so an update published while Lume is open shows up without restarting the app. */
+        void checkPatches();
+        const patchTimer = setInterval(() => void checkPatches(), 15 * 60_000);
+        patchTimer.unref?.();
+        let patchFocusedAt = 0;
+        app.on('browser-window-focus', () => {
+          if (Date.now() - patchFocusedAt < 60_000) return;
+          patchFocusedAt = Date.now();
+          void checkPatches();
+        });
       }
       nativeTheme.on('updated', publishPreferences);
       configureAppSession();
@@ -3414,6 +3461,11 @@ else {
                 visible: false,
                 enabled: Boolean(updates?.ready) && !macInstallerBusy,
                 click: () => void checkForUpdates(true, true),
+              },
+              {
+                id: 'patch-update',
+                label: 'Check for Update…',
+                click: () => void checkPatches(),
               },
               { label: 'Replay onboarding…', click: replayOnboarding },
               {
@@ -3500,6 +3552,14 @@ else {
         if ((!updates?.ready && !checkingUpdates) || quitting)
           throw new Error('No desktop update is ready.');
         await checkForUpdates(true, true, true);
+      });
+      ipcMain.handle('nod:patches:status', (event) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        return patchUpdater.status();
+      });
+      ipcMain.handle('nod:patches:install', async (event) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        return patchUpdater.install();
       });
       ipcMain.handle('nod:settings:get', (event) => {
         if (!isSetup(event) && !isEngine(event)) throw new Error('This action is unavailable.');

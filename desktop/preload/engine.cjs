@@ -82,6 +82,15 @@ contextBridge.exposeInMainWorld('nodDesktop', {
     ipcRenderer.on('nod:updates:status', receive);
     return () => ipcRenderer.removeListener('nod:updates:status', receive);
   },
+  /* Small patch releases. The page asks for the current status, can ask for an install, and
+     subscribes to progress; the install itself runs in the main process. */
+  patchStatus: () => invoke('nod:patches:status'),
+  installPatch: () => invoke('nod:patches:install'),
+  onPatchStatus: (listener) => {
+    const receive = (_event, value) => listener(value);
+    ipcRenderer.on('nod:patches:status', receive);
+    return () => ipcRenderer.removeListener('nod:patches:status', receive);
+  },
   openSettings: (section = 'general') => invoke('nod:settings:open', section),
   onNavigate: (listener) => {
     if (typeof listener !== 'function') throw new TypeError('A navigation listener is required.');
@@ -145,3 +154,126 @@ contextBridge.exposeInMainWorld('nodDesktop', {
     return () => ipcRenderer.removeListener('nod:preferences', receive);
   },
 });
+
+/*
+ * The update panel.
+ *
+ * It lives here rather than in the page because the page is served by the engine: a panel built
+ * in the preload needs no change to the web bundle, no extra request, and no relaxation of the
+ * page's content policy. It shows what changed, how the install is going, and says plainly when
+ * a restart is still needed.
+ */
+const patchPhases = new Set(['available', 'downloading', 'applying', 'installed', 'failed']);
+
+function patchPanel() {
+  if (remote || typeof document === 'undefined') return;
+  let element;
+  let body;
+  let title;
+  let actions;
+  let status;
+
+  const style = {
+    position: 'fixed',
+    right: '18px',
+    bottom: '18px',
+    zIndex: '2147483000',
+    width: '320px',
+    padding: '14px 16px',
+    borderRadius: '14px',
+    background: 'rgba(20, 20, 24, 0.96)',
+    color: '#f5f5f7',
+    font: '13px/1.45 system-ui, -apple-system, Segoe UI, sans-serif',
+    boxShadow: '0 12px 32px rgba(0, 0, 0, 0.35)',
+    border: '1px solid rgba(255, 255, 255, 0.12)',
+  };
+
+  function mount() {
+    if (element) return;
+    element = document.createElement('aside');
+    element.setAttribute('role', 'status');
+    element.setAttribute('aria-label', 'Lume update');
+    Object.assign(element.style, style);
+    title = document.createElement('strong');
+    body = document.createElement('p');
+    body.style.margin = '6px 0 10px';
+    body.style.color = 'rgba(245, 245, 247, 0.78)';
+    actions = document.createElement('div');
+    actions.style.display = 'flex';
+    actions.style.gap = '8px';
+    const hide = document.createElement('button');
+    hide.textContent = 'Hide';
+    hide.style.cssText =
+      'margin-left:auto;background:none;border:none;color:rgba(245,245,247,0.6);cursor:pointer;font:inherit';
+    hide.onclick = () => element?.remove();
+    element.append(title, body, actions);
+    actions.append(hide);
+    document.body.append(element);
+  }
+
+  function button(label, onClick) {
+    const control = document.createElement('button');
+    control.textContent = label;
+    control.style.cssText =
+      'background:#f5f5f7;color:#101014;border:none;border-radius:8px;padding:5px 12px;cursor:pointer;font:inherit;font-weight:600';
+    control.onclick = onClick;
+    return control;
+  }
+
+  function render(next) {
+    status = next;
+    if (!status || !patchPhases.has(status.phase)) {
+      element?.remove();
+      element = undefined;
+      return;
+    }
+    mount();
+    const version = status.version ? ` ${status.version}` : '';
+    if (status.phase === 'failed') {
+      title.textContent = 'Lume could not install the update';
+      body.textContent = `${status.failure?.message ?? 'Something went wrong.'} Your installed files are unchanged.`;
+      return;
+    }
+    if (status.phase === 'available') {
+      title.textContent = `Lume${version} is available`;
+      body.textContent = status.notes || 'A small update is ready.';
+      if (![...actions.querySelectorAll('button')].some((item) => item.dataset.install))
+        actions.prepend(
+          Object.assign(
+            button('Install now', () => invoke('nod:patches:install')),
+            {
+              dataset: { install: '1' },
+            },
+          ),
+        );
+      return;
+    }
+    if (status.phase === 'downloading') {
+      title.textContent = `Installing Lume${version}`;
+      body.textContent = status.total
+        ? `${status.done} of ${status.total} files`
+        : 'Starting the install.';
+      return;
+    }
+    if (status.phase === 'applying') {
+      title.textContent = `Installing Lume${version}`;
+      body.textContent = 'Replacing the files.';
+      return;
+    }
+    title.textContent = `Lume${version} is installed`;
+    body.textContent = status.restart
+      ? 'Restart Lume to finish. Everything else can keep running.'
+      : 'This is live now.';
+  }
+
+  ipcRenderer.on('nod:patches:status', (_event, value) => render(value));
+  const start = () =>
+    invoke('nod:patches:status')
+      .then(render)
+      .catch(() => {});
+  if (document.readyState === 'loading')
+    window.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+}
+
+patchPanel();

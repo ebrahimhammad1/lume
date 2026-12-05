@@ -1024,6 +1024,8 @@ exec "$docker" "$@"
     String(Math.max(2, Math.min(4, hostCpus().length))),
     '--shm-size',
     '1g',
+    '--env',
+    'KASMVNC_GEOMETRY=1440x1050',
     '--tmpfs',
     '/tmp:size=2g',
     '--tmpfs',

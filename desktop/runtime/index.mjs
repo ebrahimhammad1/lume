@@ -1035,7 +1035,11 @@ exec "$docker" "$@"
       'try{fs.rmSync(p.join(r,d,f),{force:true,recursive:true});n++}catch{}}',
       'console.log("cleared "+n+" browser profile markers");',
     ].join(''),
-  ]).catch(() => {});
+  ])
+    .then((output) => console.log(output.trim()))
+    .catch((error) =>
+      console.error('Lume could not clear the browser profile markers:', error.message),
+    );
   await replaceContainer(runDocker, names.browser, image('browser'), [
     '--network',
     `nod-browser-${identity}`,

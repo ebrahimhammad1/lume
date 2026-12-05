@@ -288,20 +288,41 @@ function patchPanel() {
 function shareFolderPicker() {
   if (remote || typeof document === 'undefined' || typeof MutationObserver !== 'function') return;
   let picking = false;
+  let styled = false;
 
-  /* The panel's own text field is replaced by a line that names the folder that was chosen, so a
-     shared folder is picked rather than typed. The field stays in the page, hidden, because that
-     is where the page keeps the value it sends when Share is pressed. */
-  const chosenLine = (input) => {
-    const sibling = input.nextElementSibling;
-    if (sibling?.dataset?.lumeChosen === '1') return sibling;
-    const line = document.createElement('p');
-    line.dataset.lumeChosen = '1';
-    line.className = 'project-share-chosen';
-    line.style.cssText = 'margin:0 0 10px;color:rgba(245,245,247,0.78);word-break:break-all';
-    line.textContent = 'No folder chosen yet.';
-    input.after(line);
-    return line;
+  /* The panel's text field is turned into a quiet line of text by a stylesheet of its own, and the
+     chosen folder is written into the field the page already keeps, so nothing is ever inserted
+     into the page's own markup: the page re-renders that panel, and a foreign node inside it makes
+     it rebuild the field on every render. Clicking the line opens the picker again. */
+  const style = () => {
+    if (styled || typeof document.head === 'undefined') return;
+    styled = true;
+    const sheet = document.createElement('style');
+    sheet.dataset.lumeShare = '1';
+    sheet.textContent = `
+      .project-share-panel input.project-share-input {
+        border: none !important;
+        background: transparent !important;
+        color: rgba(245, 245, 247, 0.55) !important;
+        font-size: 12px !important;
+        padding: 0 !important;
+        margin: 0 0 10px !important;
+        caret-color: transparent;
+        cursor: pointer;
+        text-overflow: ellipsis;
+      }
+      .project-share-panel input.project-share-input::placeholder {
+        color: rgba(245, 245, 247, 0.45);
+      }
+    `;
+    document.head.append(sheet);
+  };
+
+  const shorten = (value, limit = 44) => {
+    if (value.length <= limit) return value;
+    const head = Math.ceil((limit - 1) / 2);
+    const tail = limit - 1 - head;
+    return `${value.slice(0, head)}\u2026${value.slice(-tail)}`;
   };
 
   const choose = (input) => {
@@ -315,7 +336,7 @@ function shareFolderPicker() {
         if (!setter) return;
         setter.call(input, picked);
         input.dispatchEvent(new Event('input', { bubbles: true }));
-        chosenLine(input).textContent = picked;
+        input.title = picked;
       })
       .catch(() => {})
       .finally(() => {
@@ -323,29 +344,25 @@ function shareFolderPicker() {
       });
   };
 
-  const decorate = (input) => {
-    input.style.display = 'none';
-    input.setAttribute('aria-hidden', 'true');
-    chosenLine(input);
-    const actions = input
-      .closest('.project-share-panel')
-      ?.querySelector('.instinct-approval-actions');
-    if (!actions || actions.querySelector('[data-lume-choose]')) return;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.dataset.lumeChoose = '1';
-    button.textContent = 'Choose folder';
-    button.style.cssText =
-      'background:#f5f5f7;color:#101014;border:none;border-radius:8px;padding:5px 12px;cursor:pointer;font:inherit;font-weight:600';
-    button.onclick = () => choose(input);
-    actions.prepend(button);
+  const dress = (input) => {
+    style();
+    if (!input.dataset.lumeDressed) {
+      input.dataset.lumeDressed = '1';
+      input.placeholder = 'No folder chosen yet.';
+      input.title = 'Click to choose a folder';
+      input.addEventListener('click', () => choose(input));
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') choose(input);
+      });
+    }
+    if (input.value && input.title !== input.value) input.title = input.value;
   };
 
   const seen = new WeakSet();
   const scan = () => {
     const input = document.querySelector('.project-share-panel input.project-share-input');
     if (!input) return;
-    decorate(input);
+    dress(input);
     if (seen.has(input)) return;
     seen.add(input);
     choose(input);

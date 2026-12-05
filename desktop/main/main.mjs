@@ -171,6 +171,11 @@ async function patchRequest(url) {
   throw lastError;
 }
 
+/* The folder picker is a modal system dialog. While it is open, and just after it closes, a
+   focus change must not start a patch check: the check pushes status into the window that is
+   being handed focus back, and that lands exactly as the window is repainting. */
+let folderDialogAt = 0;
+
 const patchUpdater = createPatchUpdater({
   appRoot: app.isPackaged ? resolve(process.resourcesPath, '..') : resolve(desktopRoot, '..'),
   statePath: join(profileRoot, 'patch.json'),
@@ -3450,6 +3455,7 @@ else {
         patchTimer.unref?.();
         let patchFocusedAt = 0;
         app.on('browser-window-focus', () => {
+          if (Date.now() - folderDialogAt < 5_000) return;
           if (Date.now() - patchFocusedAt < 60_000) return;
           patchFocusedAt = Date.now();
           void checkPatches();
@@ -3586,15 +3592,15 @@ else {
          folder is chosen rather than typed. Cancelling returns null and changes nothing. */
       ipcMain.handle('nod:folder:pick', async (event) => {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
-        const parent = BrowserWindow.fromWebContents(event.sender);
-        const options = {
+        const window = BrowserWindow.fromWebContents(event.sender);
+        folderDialogAt = Date.now();
+        const chosen = await dialog.showOpenDialog({
           title: 'Share a folder with Instinct',
           buttonLabel: 'Share this folder',
           properties: ['openDirectory', 'createDirectory'],
-        };
-        const chosen = parent
-          ? await dialog.showOpenDialog(parent, options)
-          : await dialog.showOpenDialog(options);
+        });
+        folderDialogAt = Date.now();
+        if (window && !window.isDestroyed()) window.webContents.invalidate();
         if (chosen.canceled || !chosen.filePaths[0] || quitting) return null;
         return chosen.filePaths[0];
       });

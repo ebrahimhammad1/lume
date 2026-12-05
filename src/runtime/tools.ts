@@ -336,7 +336,7 @@ export const toolDefinitions = {
   ),
   delegate: defineTool(
     'delegate',
-    "Run one part of the request as a subagent with its own browser, Lume's tools and the shared workspace, and get its final answer back. Call it several times in one step to run independent parts in parallel, such as checking three shops, then combine the answers. The instruction must be complete on its own: the subagent does not see this conversation. Each subagent writes new files in its own directory inside the shared workspace. A subagent cannot delegate, ask or send chat messages to the owner, connect apps, sign in, pay or open saved browser sessions. It returns questions and blockers to you; handle those yourself.",
+    "Run one part of the request as a subagent with its own browser, Lume's tools and the shared workspace, and get its final answer back. Call it several times in one step to run independent parts in parallel, such as checking three shops, then combine the answers. The instruction must be complete on its own: the subagent does not see this conversation. Each subagent writes new files in its own directory inside the shared workspace. A subagent cannot delegate, ask or send chat messages to the owner, connect apps, sign in, pay or open saved browser sessions. It returns questions and blockers to you; handle those yourself. A subagent's browser is private to it and never appears in the owner's Browser screen, so open a page the owner asked for with browser yourself.",
     Type.Object({
       title: Type.String({ minLength: 1 }),
       instruction: Type.String({ minLength: 1 }),
@@ -771,9 +771,7 @@ function bind<P extends TSchema>(
             // for fields that belong to other actions; models add that filler
             // because the flattened advertisement lists every field. Real values
             // for other actions stay, so the strict check still rejects them.
-            const allowed = new Set(
-              Object.keys((selected as ObjectSchema).properties ?? {}),
-            );
+            const allowed = new Set(Object.keys((selected as ObjectSchema).properties ?? {}));
             const memberRequired = new Set((selected as ObjectSchema).required ?? []);
             candidate = Object.fromEntries(
               Object.entries(params as Record<string, unknown>).filter(([key, value]) => {

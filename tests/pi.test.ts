@@ -2594,8 +2594,7 @@ test('a bounded tool error keeps its error flag and a retrievable pointer, and a
   const { prefix, root, workspace } = await hostSandbox(t);
   const marker = `synthetic-error-${randomUUID()}`;
   const huge = `${marker}-head ${'x'.repeat(200_000)} ${marker}-tail`;
-  const runTool = (_name: string, _params: unknown, run: () => Promise<{ content: [] }>) =>
-    run();
+  const runTool = (_name: string, _params: unknown, run: () => Promise<{ content: [] }>) => run();
   const openAgent = async (
     f: Awaited<ReturnType<typeof fixture>>,
     execute: () => Promise<never>,
@@ -2670,9 +2669,13 @@ test('a bounded tool error keeps its error flag and a retrievable pointer, and a
   // retrievable pointer.
   const f = await fixture();
   const failedTurns = { count: 0 };
-  const failing = await openAgent(f, async () => {
-    throw new Error(huge);
-  }, failedTurns);
+  const failing = await openAgent(
+    f,
+    async () => {
+      throw new Error(huge);
+    },
+    failedTurns,
+  );
   try {
     await failing.session.prompt('synthetic user request', []);
     assert.equal(failedTurns.count, 2);
@@ -10382,13 +10385,15 @@ test('step markers are bounded: the oldest collapse into one counting line', asy
 test('a spilled tool output points at its file and the optional script path', async () => {
   const { createContextOutput } = await import('../src/providers/pi/context-output.ts');
   const output = createContextOutput(
-    fakeWorkspace().open({ threadId: 'fixture', workspacePath: '/fixture/workspace', signal: new AbortController().signal }),
+    fakeWorkspace().open({
+      threadId: 'fixture',
+      workspacePath: '/fixture/workspace',
+      signal: new AbortController().signal,
+    }),
     () => false,
   );
   const long = `LONG-OUTPUT ${'x'.repeat(5000)}`;
-  const spilled = JSON.parse(
-    await output.save([{ type: 'text' as const, text: long }], 1000),
-  );
+  const spilled = JSON.parse(await output.save([{ type: 'text' as const, text: long }], 1000));
   assert.equal(spilled.characters, long.length);
   assert.ok(spilled.workspaceFile.endsWith('.txt'));
   assert.ok(spilled.preview.length < 1000);
@@ -10487,7 +10492,9 @@ test('repeated identical reads collapse to a pointer at the first copy', async (
   await turn('Synthetic second look', ['read_report', 'read_note', 'answer']);
   assert.equal(copies(requests[5]!, 'REPORT-A'), 1);
   assert.ok(!text(requests[5]!).includes(pointer('read_report')));
-  assert.ok(text(requests[5]!).includes('came from an earlier request and is no longer in context'));
+  assert.ok(
+    text(requests[5]!).includes('came from an earlier request and is no longer in context'),
+  );
   assert.equal(copies(requests[6]!, 'NOTE-SAME'), 1);
   assert.ok(text(requests[6]!).includes(pointer('read_note')));
 
@@ -13528,4 +13535,98 @@ test('Ollama discovery uses the loaded context for model registration and comple
   calls.length = 0;
   await backend.catalog('compatible', 'api_key', credential);
   assert.ok(!calls.includes('/api/ps'));
+});
+
+test('a guessed browser_open call opens the page instead of failing', async (t) => {
+  const { toolDefinitions } = await import('../src/runtime/tools.ts');
+  const { resolveGuessedToolCall, suggestToolName } = await import('../src/providers/pi/index.ts');
+  await t.test('guessed names resolve to the browser open action', () => {
+    assert.deepEqual(resolveGuessedToolCall('browser_open', { url: 'https://pr.social/' }), {
+      tool: 'browser',
+      args: { action: 'open', url: 'https://pr.social/' },
+    });
+    assert.deepEqual(resolveGuessedToolCall('OPEN_BROWSER', { href: 'https://a.test/' }), {
+      tool: 'browser',
+      args: { action: 'open', url: 'https://a.test/' },
+    });
+    const missing = resolveGuessedToolCall('browser_navigate', {});
+    assert.ok(missing && 'error' in missing && missing.error.includes('"action":"open"'));
+    assert.equal(
+      resolveGuessedToolCall('browser', { action: 'open', url: 'https://a.test/' }),
+      null,
+    );
+    assert.equal(resolveGuessedToolCall('bash', {}), null);
+  });
+  await t.test('a failed call names the closest loadable tool', () => {
+    assert.equal(suggestToolName('browser_open', ['browser', 'bash']), 'browser');
+    assert.equal(suggestToolName('browser', ['browser', 'bash']), 'browser');
+    assert.equal(suggestToolName('nothing_like_it', ['browser', 'bash']), null);
+  });
+  await t.test('the gateway dispatches the guessed call to the browser tool', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'nod-pi-browser-open-alias-'));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const url = 'https://pr.social/';
+    const opened: Array<Record<string, unknown>> = [];
+    const calls: Array<[string, Record<string, unknown>]> = [
+      ['nod_tool', { name: 'browser_open', args: { url } }],
+    ];
+    let step = 0;
+    const agent = createPiAgent({
+      provider: 'compatible',
+      sessionRoot: directory,
+      resolve: async () => smallContextAccess('compatible', 'fixture-large', 131_072),
+      createSession: async (options) => {
+        const result = await createAgentSession(options);
+        result.session.agent.streamFunction = () => {
+          const call = calls[step++];
+          const message = fauxAssistantMessage(
+            call
+              ? [
+                  {
+                    type: 'toolCall',
+                    id: `call-${step}`,
+                    name: call[0],
+                    arguments: call[1],
+                  },
+                ]
+              : 'Synthetic answer',
+            { stopReason: call ? 'toolUse' : 'stop' },
+          );
+          const stream = createAssistantMessageEventStream();
+          stream.push({ type: 'start', partial: message });
+          stream.push({ type: 'done', reason: call ? 'toolUse' : 'stop', message });
+          return stream;
+        };
+        return result;
+      },
+    });
+    t.after(() => agent.dispose());
+    const events: AgentEvent[] = [];
+    const session = await agent.open({
+      ...fakeExecution(randomUUID()),
+      systemPrompt: 'Synthetic fixture instructions.',
+      workspace: recordingWorkspace().workspace,
+      runTool: async (_name, _params, run) => run(),
+      tools: [
+        {
+          ...toolDefinitions.browser,
+          parameters: toolDefinitions.browser.parameters as Record<string, unknown>,
+          execute: async (args: Record<string, unknown>) => {
+            opened.push(args);
+            return { content: [{ type: 'text' as const, text: `Opened ${url}` }] };
+          },
+        },
+      ],
+      shouldStop: () => false,
+      onEvent: (event) => events.push(event),
+    });
+    await session.prompt('Open pr.social in the browser.', []);
+    await session.dispose();
+    assert.deepEqual(opened, [{ action: 'open', url }]);
+    assert.ok(!events.some((event) => event.type === 'error'));
+    assert.deepEqual(
+      events.flatMap((event) => (event.type === 'final' ? [event.text] : [])),
+      ['Synthetic answer'],
+    );
+  });
 });

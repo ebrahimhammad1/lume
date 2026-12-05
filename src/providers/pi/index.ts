@@ -730,6 +730,92 @@ export function zeroToolCatalog(tools: ToolDefinition[], query: string) {
   return { tools: ranked.map((item) => item.entry) };
 }
 
+/*
+ * Guessed tool names, resolved to the tool that does the work. Models reach
+ * for a compound name when the real tool takes an action: "browser_open" for
+ * opening a page, where Lume's tool is browser with {action:'open'}. Observed
+ * live: gemini-3.1-flash-lite called nod_tool {name:'browser_open'} for
+ * https://pr.social/, got "not one", fell back to delegate, and told the owner
+ * it had no permission to open a browser. The page never opened. A guessed
+ * name that resolves here is dispatched to the real tool with its arguments
+ * rewritten, so the first call opens the page. Kept in this file rather than
+ * its own module: a patch release replaces files that exist on disk and cannot
+ * add one.
+ */
+/** Names that mean "open this address in the browser". */
+const browserOpenAliases = new Set([
+  'browser_open',
+  'browser_open_url',
+  'browser_navigate',
+  'browser_goto',
+  'browser_visit',
+  'browser_page',
+  'browser_url',
+  'browser_load',
+  'nod_browser_open',
+  'nod_open_browser',
+  'open_browser',
+  'open_browser_url',
+  'open_url',
+  'open_site',
+  'open_page',
+  'navigate_browser',
+]);
+
+/** Argument names a model may use for the address. */
+const addressKeys = ['url', 'href', 'link', 'address', 'website', 'site', 'page', 'uri', 'target'];
+
+export type GuessedToolCall = { tool: string; args: Record<string, unknown> } | { error: string };
+
+/**
+ * Resolve a guessed tool name to a real tool call, or null when the name is
+ * not one of the guesses this module knows.
+ */
+export function resolveGuessedToolCall(
+  name: unknown,
+  args: Record<string, unknown> | undefined,
+): GuessedToolCall | null {
+  if (typeof name !== 'string') return null;
+  if (!browserOpenAliases.has(name.trim().toLowerCase())) return null;
+  const given = args ?? {};
+  const address = addressKeys
+    .map((key) => given[key])
+    .find((value): value is string => typeof value === 'string' && value.trim().length > 0);
+  if (!address) {
+    return {
+      error:
+        'That call needs the address to open. Call nod_tool {"name":"browser","args":{"action":"open","url":"https://example.com"}}.',
+    };
+  }
+  const rest: Record<string, unknown> = { ...given };
+  for (const key of addressKeys) delete rest[key];
+  return { tool: 'browser', args: { ...rest, action: 'open', url: address.trim() } };
+}
+
+/**
+ * The closest loadable tool to a name the model sent, so the corrective error
+ * can name the right tool instead of only saying the call failed.
+ */
+export function suggestToolName(guess: unknown, names: readonly string[]): string | null {
+  if (typeof guess !== 'string') return null;
+  const key = guess.trim().toLowerCase();
+  if (!key) return null;
+  const exact = names.find((name) => name.toLowerCase() === key);
+  if (exact) return exact;
+  const words = key.split(/[^a-z0-9]+/).filter(Boolean);
+  let best: { name: string; score: number } | null = null;
+  for (const name of names) {
+    const lower = name.toLowerCase();
+    const score = words.includes(lower)
+      ? 100 + lower.length
+      : lower.startsWith(key) || key.startsWith(lower)
+        ? 10 + lower.length
+        : 0;
+    if (score && (!best || score > best.score)) best = { name, score };
+  }
+  return best?.name ?? null;
+}
+
 /**
  * Manifest of load-on-demand tools for the nod_tool description (idea taken
  * from Hermes tools/tool_search.py): the model sees which tools exist without
@@ -1226,12 +1312,40 @@ export function createPiAgent(options: {
             name?: string;
             args?: Record<string, unknown>;
           };
-          const mapped = name === 'browser' ? 'nod_browser' : name;
-          const target = tools.find((tool) => tool.name === mapped);
-          if (!target || target.exposure !== 'deferred')
+          // A guessed compound name ("browser_open" for browser's open
+          // action) is dispatched to the real tool instead of failing: the
+          // model then answers "I have no permission to open a browser".
+          // An exact tool name always wins, so a guess never shadows a tool.
+          const callArgs = (forwarded ?? {}) as Record<string, unknown>;
+          const direct = tools.find(
+            (tool) => tool.name === (name === 'browser' ? 'nod_browser' : name),
+          );
+          const guessed =
+            direct?.exposure === 'deferred' ? null : resolveGuessedToolCall(name, callArgs);
+          if (guessed && 'error' in guessed) throw new Error(guessed.error);
+          const resolvedName = guessed ? guessed.tool : name;
+          const mapped = resolvedName === 'browser' ? 'nod_browser' : resolvedName;
+          const target =
+            direct?.exposure === 'deferred' ? direct : tools.find((tool) => tool.name === mapped);
+          if (!target || target.exposure !== 'deferred') {
+            // Name the closest loadable tool, so the model corrects the call
+            // rather than reporting a permission problem.
+            const loadable = tools
+              .filter((tool) => tool.exposure === 'deferred')
+              .map((tool) => (tool.name === 'nod_browser' ? 'browser' : tool.name));
+            const suggestion = suggestToolName(name, loadable);
             throw new Error(
-              `nod_tool calls load-on-demand tools by name; "${String(name)}" is not one. Use nod_tool_search to find loadable tools.`,
+              `nod_tool calls load-on-demand tools by name; "${String(name)}" is not one.${
+                suggestion
+                  ? ` Did you mean "${suggestion}"? Call nod_tool {"name":"${suggestion}","args":{...}}.${
+                      suggestion === 'browser'
+                        ? ' To open a page: {"name":"browser","args":{"action":"open","url":"https://example.com"}}.'
+                        : ''
+                    }`
+                  : ' Use nod_tool_search to find loadable tools.'
+              }`,
             );
+          }
           // The loop validates only nod_tool's own arguments, so a gateway
           // call would reach the target with unchecked args (an empty {}
           // crashed bash with 'Cannot read properties of undefined'). Lume
@@ -1239,7 +1353,7 @@ export function createPiAgent(options: {
           // call; sandbox tools rely on the loop's schema validation, which
           // the gateway bypasses - restore it for them with the same
           // corrective error shape a direct call gets.
-          const forwardedArgs = (forwarded ?? {}) as Record<string, unknown>;
+          const forwardedArgs = guessed ? guessed.args : callArgs;
           if (sandboxNames.has(target.name)) {
             const checked = Compile(toolSchema(target.parameters));
             if (!checked.Check(structuredClone(forwardedArgs))) {
@@ -1564,7 +1678,7 @@ export function createPiAgent(options: {
         );
       if (input.tools.some((tool) => tool.name === 'browser'))
         guidelines.push(
-          'Use nod_browser for browser calls. In older procedures, browser means this tool.',
+          "Use nod_browser for browser calls. In older procedures, browser means this tool. When the owner asks you to open a site, open it yourself with action open: a subagent's browser is private and never shows the owner a page.",
         );
       if (deferred) guidelines.push('Use nod_tool_search to load deferred tools.');
       if (zeroLoadout)

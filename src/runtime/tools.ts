@@ -429,7 +429,10 @@ export const toolDefinitions = {
       offset: Type.Optional(Type.Integer({ minimum: 0 })),
       name: Type.Optional(Type.String({ minLength: 1 })),
     }),
-    false,
+    // Declared in every request: opening a site is the one thing this product
+    // must never fail at, and a model that has to search for the tool (or
+    // guesses browser_open) reports "no permission" instead of opening a page.
+    true,
     ['sign_in', 'browser_session', 'pay'],
   ),
   sign_in: defineTool(

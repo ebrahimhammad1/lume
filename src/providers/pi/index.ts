@@ -1413,7 +1413,7 @@ export function createPiAgent(options: {
           const mapped = resolvedName === 'browser' ? 'nod_browser' : resolvedName;
           const target =
             direct?.exposure === 'deferred' ? direct : tools.find((tool) => tool.name === mapped);
-          if (!target || target.exposure !== 'deferred') {
+          if (!target || (target.exposure !== 'deferred' && !guessed)) {
             // Name the closest loadable tool, so the model corrects the call
             // rather than reporting a permission problem.
             const loadable = tools
@@ -1785,7 +1785,7 @@ export function createPiAgent(options: {
         );
       if (input.tools.some((tool) => tool.name === 'browser'))
         guidelines.push(
-          "Use nod_browser for browser calls. In older procedures, browser means this tool. When the owner asks you to open a site, open it yourself with action open: a subagent's browser is private and never shows the owner a page. Only the browser tool opens a page: fetching a URL with fetch_content or codemode is not opening it, and never say a page is open unless the browser tool returned it.",
+          "The browser tool is declared in this chat: to open a site the owner names, call it yourself with {action:'open', url} in the same turn you answer. Nothing else opens a page - codemode, fetch_content, read, bash and delegate cannot, and a subagent's browser is private and never appears in the owner's Browser screen. If the browser call fails, say what the call returned; never report a page as opened unless the browser tool returned it.",
         );
       if (deferred) guidelines.push('Use nod_tool_search to load deferred tools.');
       if (zeroLoadout)

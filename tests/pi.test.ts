@@ -13667,15 +13667,14 @@ test('a search for an exact tool name loads that tool', async (t) => {
     assert.equal(exactToolForQuery('browse the web', tools), null);
     assert.equal(exactToolForQuery('', tools), null);
   });
-  await t.test('searching "browser" declares the browser tool', async () => {
+  await t.test('the browser tool is declared without a search', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'nod-pi-browser-search-'));
     t.after(() => rm(directory, { recursive: true, force: true }));
     const url = 'https://pr.social/';
     const opened: Array<Record<string, unknown>> = [];
     const active: string[][] = [];
     const calls: Array<[string, Record<string, unknown>]> = [
-      ['nod_tool_search', { query: 'browser' }],
-      ['nod_tool', { name: 'browser', args: { action: 'open', url } }],
+      ['nod_browser', { action: 'open', url }],
     ];
     let step = 0;
     const agent = createPiAgent({
@@ -13722,8 +13721,7 @@ test('a search for an exact tool name loads that tool', async (t) => {
     });
     await session.prompt('Open pr.social in the browser.', []);
     await session.dispose();
-    assert.ok(!active[0]!.includes('nod_browser'), active[0]!.join(','));
-    assert.ok(active[1]!.includes('nod_browser'), active[1]!.join(','));
+    assert.ok(active[0]!.includes('nod_browser'), active[0]!.join(','));
     assert.deepEqual(opened, [{ action: 'open', url }]);
   });
 });

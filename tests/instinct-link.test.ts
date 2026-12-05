@@ -242,6 +242,90 @@ test('approvals notify the chat, wait for the owner and fail closed', async () =
   assert.equal(approvals.pending().length, 0);
 });
 
+test('a session allowance lets edits and commands through until it is cleared', async () => {
+  const approvals = createApprovals({ millis: 50 });
+  const messages: string[] = [];
+  approvals.setNotify(async (text) => void messages.push(text));
+  approvals.allowSession();
+  assert.equal(await approvals.approve({ kind: 'run', summary: 'Run: ls' }, signal()), true);
+  assert.equal(await approvals.approve({ kind: 'edit', summary: 'Edit: a.ts' }, signal()), true);
+  assert.equal(approvals.pending().length, 0);
+  assert.deepEqual(messages, []);
+  assert.deepEqual(approvals.session(), { edit: true, run: true, allowed: { edit: 1, run: 1 } });
+
+  /* Anything outside a shared folder still asks: the allowance is not a general yes. */
+  const settings = approvals.approve({ kind: 'settings', summary: 'theme' }, signal());
+  await tick();
+  assert.equal(approvals.pending().length, 1);
+  approvals.decide(approvals.pending()[0]!.code, true);
+  assert.equal(await settings, true);
+
+  approvals.clearSession();
+  assert.deepEqual(approvals.session(), { edit: false, run: false, allowed: { edit: 0, run: 0 } });
+  const asked = approvals.approve({ kind: 'run', summary: 'Run: ls' }, signal());
+  await tick();
+  assert.equal(approvals.pending().length, 1);
+  approvals.decide(approvals.pending()[0]!.code, false);
+  assert.equal(await asked, false);
+});
+
+test('the allowance route and the session scope on a card turn the allowance on and off', async () => {
+  const mock = mockTransport();
+  const files = await createProjectFiles({
+    root: (await project()).root,
+    approve: async () => false,
+  });
+  const link = createInstinctLink({ transport: mock.transport, files });
+  const approvals = createApprovals({ millis: 50 });
+  const route = createInstinctRoute({ link, approvals });
+  const handlers = new Map<string, (request: unknown, reply: unknown) => Promise<unknown>>();
+  const reply = { code: () => ({ send: (body: unknown) => body }) };
+  route.registerRoutes({
+    get: (path: string, handler: never) => handlers.set(`GET ${path}`, handler),
+    put: (path: string, handler: never) => handlers.set(`PUT ${path}`, handler),
+    post: (path: string, handler: never) => handlers.set(`POST ${path}`, handler),
+    delete: (path: string, handler: never) => handlers.set(`DELETE ${path}`, handler),
+  } as never);
+
+  const allowance = handlers.get('POST /api/instinct-link/allowance')!;
+  const off = (await allowance({ body: { allow: false } }, reply)) as {
+    allowance: { edit: boolean };
+  };
+  assert.equal(off.allowance.edit, false);
+  const on = (await allowance({ body: { allow: true } }, reply)) as {
+    allowance: { edit: boolean; run: boolean };
+  };
+  assert.equal(on.allowance.edit, true);
+  assert.equal(on.allowance.run, true);
+  await allowance({ body: { allow: 'yes' } }, reply);
+
+  approvals.clearSession();
+  approvals.setNotify(async () => {});
+  const waiting = approvals.approve({ kind: 'run', summary: 'Run: ls' }, signal());
+  await tick();
+  const code = approvals.pending()[0]!.code;
+  const decide = handlers.get('POST /api/instinct-link/approvals/:code')!;
+  const answer = (await decide(
+    { params: { code }, body: { decision: 'approve', scope: 'session' } },
+    reply,
+  )) as {
+    allowance: { run: boolean; allowed: { run: number } };
+  };
+  assert.equal(await waiting, true);
+  assert.equal(answer.allowance.run, true);
+  /* The card's own yes is not counted: the count is what the allowance let through by itself. */
+  assert.equal(answer.allowance.allowed.run, 0);
+  assert.equal(await approvals.approve({ kind: 'run', summary: 'Run: npm test' }, signal()), true);
+  assert.equal(approvals.pending().length, 0);
+  assert.equal(approvals.session().allowed.run, 1);
+
+  const bad = await decide(
+    { params: { code }, body: { decision: 'approve', scope: 'forever' } },
+    reply,
+  );
+  assert.deepEqual(bad, { error: 'Send scope as "once" or "session".' });
+});
+
 test('only plain owner chat turns go to Instinct; the rest use the model', async () => {
   const base = { channel: 'web', currentMessageId: 'm1', prompt: 'hi' } as never;
   assert.equal(routesToInstinct(base), true);

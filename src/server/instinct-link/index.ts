@@ -65,9 +65,18 @@ export function createApprovals(options: { millis?: number } = {}) {
     }
   >();
   let notify: ((text: string) => Promise<unknown>) | undefined;
+  /* One switch for the session: while it is on, edit and run requests are allowed without a
+     card. It is memory only, so it ends when the share ends, the bridge stops or Lume exits,
+     and the count of what it let through stays visible next to the way to turn it off. */
+  const sessionKinds = new Set<PendingApproval['kind']>();
+  const allowed = { edit: 0, run: 0 };
 
-  const approve: Approver = (request, signal) =>
-    new Promise<boolean>((resolve) => {
+  const approve: Approver = (request, signal) => {
+    if (sessionKinds.has(request.kind)) {
+      if (request.kind === 'edit' || request.kind === 'run') allowed[request.kind] += 1;
+      return Promise.resolve(true);
+    }
+    return new Promise<boolean>((resolve) => {
       const code = randomBytes(3).toString('hex');
       const settle = (allow: boolean) => {
         if (!waiting.delete(code)) return;
@@ -83,6 +92,7 @@ export function createApprovals(options: { millis?: number } = {}) {
       )?.catch(() => settle(false));
       if (!notify) settle(false);
     });
+  };
 
   return {
     approve,
@@ -97,6 +107,22 @@ export function createApprovals(options: { millis?: number } = {}) {
       entry.settle(allow);
       return true;
     },
+    /* The session allowance covers what a shared folder makes the owner answer again and again:
+       edits inside it and commands run in it. Nothing else is covered. */
+    allowSession() {
+      sessionKinds.add('edit');
+      sessionKinds.add('run');
+    },
+    clearSession() {
+      sessionKinds.clear();
+      allowed.edit = 0;
+      allowed.run = 0;
+    },
+    session: () => ({
+      edit: sessionKinds.has('edit'),
+      run: sessionKinds.has('run'),
+      allowed: { ...allowed },
+    }),
   };
 }
 
@@ -189,6 +215,9 @@ export function createInstinctRoute(options: {
     shared: options.folder?.state() ?? null,
     suggested: options.folder?.suggested() ?? null,
     approvals: options.approvals.pending(),
+    /* On while the owner has allowed edits and commands for this session from a card; the
+       count is what that allowance has let through so far. */
+    allowance: options.approvals.session(),
     link: options.link.status(),
     resend: resendable
       ? {
@@ -218,6 +247,7 @@ export function createInstinctRoute(options: {
       mode.set(next);
       if (next === 'nod') {
         options.folder?.close();
+        options.approvals.clearSession();
         for (const item of options.approvals.pending()) options.approvals.decide(item.code, false);
       }
       return status();
@@ -229,6 +259,7 @@ export function createInstinctRoute(options: {
       mode.set('nod');
       options.control?.current?.stop();
       options.folder?.close();
+      options.approvals.clearSession();
       for (const item of options.approvals.pending()) options.approvals.decide(item.code, false);
       await options.link.close().catch(() => {});
       return status();
@@ -248,11 +279,27 @@ export function createInstinctRoute(options: {
     }));
     app.post('/api/instinct-link/approvals/:code', async (request, reply) => {
       const { code } = request.params as { code: string };
-      const decision = (request.body as { decision?: unknown } | null)?.decision;
+      const body = request.body as { decision?: unknown; scope?: unknown } | null;
+      const decision = body?.decision;
       if (decision !== 'approve' && decision !== 'deny')
         return reply.code(400).send({ error: 'Send decision as "approve" or "deny".' });
+      if (body?.scope !== undefined && body.scope !== 'session' && body.scope !== 'once')
+        return reply.code(400).send({ error: 'Send scope as "once" or "session".' });
+      /* "session" approves this one and turns the allowance on, so the next edit or command in
+         this share does not ask again. "once" is the card's plain Approve. */
+      const forSession = body?.scope === 'session' && decision === 'approve';
       if (!options.approvals.decide(code, decision === 'approve'))
         return reply.code(404).send({ error: 'No pending approval has this code.' });
+      if (forSession) options.approvals.allowSession();
+      return status();
+    });
+    /* The way back: the chat shows a line while the allowance is on, and its button lands here. */
+    app.post('/api/instinct-link/allowance', async (request, reply) => {
+      const allow = (request.body as { allow?: unknown } | null)?.allow;
+      if (typeof allow !== 'boolean')
+        return reply.code(400).send({ error: 'Send allow as true or false.' });
+      if (allow) options.approvals.allowSession();
+      else options.approvals.clearSession();
       return status();
     });
     app.post('/api/instinct-link/resend', async (request, reply) => {
@@ -298,6 +345,7 @@ export function createInstinctRoute(options: {
       if (!options.folder)
         return reply.code(409).send({ error: 'This Lume build has no Instinct folder to share.' });
       options.folder.close();
+      options.approvals.clearSession();
       for (const item of options.approvals.pending()) options.approvals.decide(item.code, false);
       return status();
     });

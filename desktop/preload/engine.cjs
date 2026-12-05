@@ -376,5 +376,154 @@ function shareFolderPicker() {
   else start();
 }
 
+/* The approval card's session option.
+ *
+ * The card is the page's own, and the page is served by the engine: a patch can replace this
+ * preload and the engine sources, but not the web bundle. So the extra button is added here, on
+ * the card's own action row, and the line that turns the allowance off again is a pill outside
+ * the page's markup. A timer checks both, never a MutationObserver: a re-render can drop the
+ * button and the next tick puts it back, but nothing can feed itself.
+ */
+function sessionAllowance() {
+  if (remote || typeof document === 'undefined' || typeof fetch !== 'function') return;
+  const api = '/api/instinct-link';
+  let pill;
+  let pillText;
+  let busy = false;
+
+  const post = async (path, body) => {
+    const answer = await fetch(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!answer.ok) throw new Error(`Lume answered ${answer.status}.`);
+    return answer.json();
+  };
+
+  const stylePill = {
+    position: 'fixed',
+    left: '18px',
+    bottom: '18px',
+    zIndex: '2147483000',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    padding: '8px 12px',
+    maxWidth: '440px',
+    borderRadius: '12px',
+    background: 'rgba(20, 20, 24, 0.94)',
+    color: '#f5f5f7',
+    font: '12px/1.4 system-ui, -apple-system, Segoe UI, sans-serif',
+    border: '1px solid rgba(255, 255, 255, 0.12)',
+    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.28)',
+  };
+
+  const mountPill = () => {
+    if (pill) return;
+    pill = document.createElement('aside');
+    pill.setAttribute('role', 'status');
+    pill.setAttribute('aria-label', 'Approvals allowed for this session');
+    Object.assign(pill.style, stylePill);
+    pillText = document.createElement('span');
+    const off = document.createElement('button');
+    off.type = 'button';
+    off.textContent = 'Turn off';
+    Object.assign(off.style, {
+      border: 'none',
+      background: 'none',
+      color: '#9ecbff',
+      font: 'inherit',
+      fontWeight: '600',
+      cursor: 'pointer',
+      padding: '0',
+      flexShrink: '0',
+    });
+    off.addEventListener('click', () => {
+      if (busy) return;
+      busy = true;
+      post(`${api}/allowance`, { allow: false })
+        .then(apply)
+        .catch(() => {})
+        .finally(() => {
+          busy = false;
+        });
+    });
+    pill.append(pillText, off);
+  };
+
+  const showPill = (allowance) => {
+    mountPill();
+    const count = allowance.allowed ?? { edit: 0, run: 0 };
+    const parts = [];
+    if (count.edit) parts.push(`${count.edit} edit${count.edit === 1 ? '' : 's'}`);
+    if (count.run) parts.push(`${count.run} command${count.run === 1 ? '' : 's'}`);
+    pillText.textContent = `Instinct may edit and run in the shared folder for this session${
+      parts.length ? ` (${parts.join(', ')} so far)` : ''
+    }.`;
+    if (pill.parentNode !== document.body) document.body.append(pill);
+  };
+
+  const hidePill = () => {
+    if (pill?.parentNode) pill.remove();
+  };
+
+  const dressCards = (approvals) => {
+    const cards = document.querySelectorAll('.instinct-approval');
+    if (!cards.length || cards.length !== approvals.length) return;
+    approvals.forEach((item, index) => {
+      if (item?.kind !== 'edit' && item?.kind !== 'run') return;
+      const row = cards[index].querySelector('.instinct-approval-actions');
+      if (!row || row.querySelector('[data-lume-session]')) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.lumeSession = '1';
+      /* The page's own outline button, so it follows the theme and sits level with Approve. */
+      button.className = 'button button-outline button-sm';
+      button.textContent = 'Allow for this session';
+      button.addEventListener('click', () => {
+        if (busy) return;
+        busy = true;
+        button.disabled = true;
+        button.textContent = 'Allowing';
+        post(`${api}/approvals/${item.code}`, { decision: 'approve', scope: 'session' })
+          .then(apply)
+          .catch(() => {
+            button.disabled = false;
+            button.textContent = 'Allow for this session';
+          })
+          .finally(() => {
+            busy = false;
+          });
+      });
+      row.append(button);
+    });
+  };
+
+  const apply = (state) => {
+    if (!state || typeof state !== 'object') return;
+    const allowance = state.allowance;
+    if (allowance && (allowance.edit || allowance.run)) showPill(allowance);
+    else hidePill();
+    if (Array.isArray(state.approvals)) dressCards(state.approvals);
+  };
+
+  const poll = () => {
+    if (document.visibilityState !== 'visible') return;
+    fetch(api, { headers: { accept: 'application/json' } })
+      .then((answer) => (answer.ok ? answer.json() : undefined))
+      .then((state) => {
+        if (state?.mode === 'instinct') apply(state);
+        else hidePill();
+      })
+      .catch(() => {});
+  };
+
+  poll();
+  setInterval(poll, 1200);
+}
+
+sessionAllowance();
+
 patchPanel();
 shareFolderPicker();

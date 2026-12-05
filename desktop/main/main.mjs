@@ -145,12 +145,30 @@ async function patchRequest(url) {
   const target = new URL(url);
   if (target.protocol !== 'https:' || target.hostname !== 'github.com')
     throw new Error('Updates come from github.com only.');
-  const response = await net.fetch(target.href, { signal: AbortSignal.timeout(60_000) });
-  if (!response.ok)
-    throw Object.assign(new Error(`The update server answered ${response.status}.`), {
-      status: response.status,
-    });
-  return response;
+  /* Electron's own network stack reported net::ERR_TIMED_OUT here while the same file downloaded
+     fine outside the app, so patches go through the runtime's fetch instead: the same one the
+     rest of the app already talks to the network with. One retry covers a dropped connection, and
+     the reason is kept readable so the panel can say what actually failed. */
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch(target.href, {
+        redirect: 'follow',
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!response.ok)
+        throw Object.assign(new Error(`The update server answered ${response.status}.`), {
+          status: response.status,
+        });
+      return response;
+    } catch (error) {
+      if (error?.status) throw error;
+      const reason = error?.cause?.code || error?.cause?.message || error?.message || 'no reason';
+      lastError = new Error(`Could not reach the update server: ${reason}`);
+      if (attempt === 0) await new Promise((done) => setTimeout(done, 1500));
+    }
+  }
+  throw lastError;
 }
 
 const patchUpdater = createPatchUpdater({

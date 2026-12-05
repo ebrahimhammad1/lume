@@ -288,6 +288,22 @@ function patchPanel() {
 function shareFolderPicker() {
   if (remote || typeof document === 'undefined' || typeof MutationObserver !== 'function') return;
   let picking = false;
+
+  /* The panel's own text field is replaced by a line that names the folder that was chosen, so a
+     shared folder is picked rather than typed. The field stays in the page, hidden, because that
+     is where the page keeps the value it sends when Share is pressed. */
+  const chosenLine = (input) => {
+    const sibling = input.nextElementSibling;
+    if (sibling?.dataset?.lumeChosen === '1') return sibling;
+    const line = document.createElement('p');
+    line.dataset.lumeChosen = '1';
+    line.className = 'project-share-chosen';
+    line.style.cssText = 'margin:0 0 10px;color:rgba(245,245,247,0.78);word-break:break-all';
+    line.textContent = 'No folder chosen yet.';
+    input.after(line);
+    return line;
+  };
+
   const choose = (input) => {
     if (picking) return;
     picking = true;
@@ -299,17 +315,38 @@ function shareFolderPicker() {
         if (!setter) return;
         setter.call(input, picked);
         input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.focus();
+        chosenLine(input).textContent = picked;
       })
       .catch(() => {})
       .finally(() => {
         picking = false;
       });
   };
+
+  const decorate = (input) => {
+    input.style.display = 'none';
+    input.setAttribute('aria-hidden', 'true');
+    chosenLine(input);
+    const actions = input
+      .closest('.project-share-panel')
+      ?.querySelector('.instinct-approval-actions');
+    if (!actions || actions.querySelector('[data-lume-choose]')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.lumeChoose = '1';
+    button.textContent = 'Choose folder';
+    button.style.cssText =
+      'background:#f5f5f7;color:#101014;border:none;border-radius:8px;padding:5px 12px;cursor:pointer;font:inherit;font-weight:600';
+    button.onclick = () => choose(input);
+    actions.prepend(button);
+  };
+
   const seen = new WeakSet();
   const scan = () => {
     const input = document.querySelector('.project-share-panel input.project-share-input');
-    if (!input || seen.has(input)) return;
+    if (!input) return;
+    decorate(input);
+    if (seen.has(input)) return;
     seen.add(input);
     choose(input);
   };

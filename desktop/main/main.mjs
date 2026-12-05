@@ -3564,6 +3564,22 @@ else {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
         return patchUpdater.install();
       });
+      /* The page asks for a folder and the operating system draws its own picker, so a shared
+         folder is chosen rather than typed. Cancelling returns null and changes nothing. */
+      ipcMain.handle('nod:folder:pick', async (event) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        const parent = BrowserWindow.fromWebContents(event.sender);
+        const options = {
+          title: 'Share a folder with Instinct',
+          buttonLabel: 'Share this folder',
+          properties: ['openDirectory', 'createDirectory'],
+        };
+        const chosen = parent
+          ? await dialog.showOpenDialog(parent, options)
+          : await dialog.showOpenDialog(options);
+        if (chosen.canceled || !chosen.filePaths[0] || quitting) return null;
+        return chosen.filePaths[0];
+      });
       ipcMain.handle('nod:settings:get', (event) => {
         if (!isSetup(event) && !isEngine(event)) throw new Error('This action is unavailable.');
         return readDesktopSettings();

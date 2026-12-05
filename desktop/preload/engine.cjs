@@ -86,6 +86,7 @@ contextBridge.exposeInMainWorld('nodDesktop', {
      subscribes to progress; the install itself runs in the main process. */
   patchStatus: () => invoke('nod:patches:status'),
   installPatch: () => invoke('nod:patches:install'),
+  pickFolder: () => invoke('nod:folder:pick'),
   onPatchStatus: (listener) => {
     const receive = (_event, value) => listener(value);
     ipcRenderer.on('nod:patches:status', receive);
@@ -276,4 +277,50 @@ function patchPanel() {
   else start();
 }
 
+/*
+ * Share folder.
+ *
+ * The composer's Share folder button opens a panel whose only input is a typed path. On the
+ * desktop the operating system draws the folder picker instead: the panel asks for a folder as
+ * soon as it appears and fills in what was chosen. Cancelling leaves the panel exactly as it
+ * was, typed path and all, so nothing is lost when the picker cannot open.
+ */
+function shareFolderPicker() {
+  if (remote || typeof document === 'undefined' || typeof MutationObserver !== 'function') return;
+  let picking = false;
+  const choose = (input) => {
+    if (picking) return;
+    picking = true;
+    Promise.resolve()
+      .then(() => invoke('nod:folder:pick'))
+      .then((picked) => {
+        if (typeof picked !== 'string' || !picked) return;
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        if (!setter) return;
+        setter.call(input, picked);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+      })
+      .catch(() => {})
+      .finally(() => {
+        picking = false;
+      });
+  };
+  const seen = new WeakSet();
+  const scan = () => {
+    const input = document.querySelector('.project-share-panel input.project-share-input');
+    if (!input || seen.has(input)) return;
+    seen.add(input);
+    choose(input);
+  };
+  const start = () => {
+    scan();
+    new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+  };
+  if (document.readyState === 'loading')
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+}
+
 patchPanel();
+shareFolderPicker();

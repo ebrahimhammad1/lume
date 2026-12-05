@@ -765,23 +765,86 @@ const browserOpenAliases = new Set([
 /** Argument names a model may use for the address. */
 const addressKeys = ['url', 'href', 'link', 'address', 'website', 'site', 'page', 'uri', 'target'];
 
+/** Words that mean "put this page on screen". */
+const openWords = new Set([
+  'open',
+  'navigate',
+  'goto',
+  'visit',
+  'load',
+  'launch',
+  'go',
+  'show',
+  'display',
+]);
+
+/** Actions the real browser tool takes, so browser_<action> resolves too. */
+const browserActions = new Set([
+  'open',
+  'snapshot',
+  'click',
+  'fill',
+  'type',
+  'press',
+  'select',
+  'check',
+  'uncheck',
+  'hover',
+  'drag',
+  'upload',
+  'back',
+  'forward',
+  'reload',
+  'tab_list',
+  'tab_switch',
+  'screenshot',
+  'share_screenshot',
+  'download',
+  'evaluate',
+  'wait',
+  'accept_dialog',
+  'dismiss_dialog',
+  'scroll',
+  'handoff',
+]);
+
 export type GuessedToolCall = { tool: string; args: Record<string, unknown> } | { error: string };
+
+const words = (name: string) =>
+  name
+    .replaceAll(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
 
 /**
  * Resolve a guessed tool name to a real tool call, or null when the name is
- * not one of the guesses this module knows.
+ * not a guess this knows. A fixed list is not enough: the model has sent
+ * browser_open, browser_open_url and open_browser for the same page, so the
+ * words decide. "browser" plus an action word, or "open" plus a page word,
+ * means the browser tool with that action.
  */
 export function resolveGuessedToolCall(
   name: unknown,
   args: Record<string, unknown> | undefined,
 ): GuessedToolCall | null {
   if (typeof name !== 'string') return null;
-  if (!browserOpenAliases.has(name.trim().toLowerCase())) return null;
+  const tokens = words(name.trim());
+  if (!tokens.length) return null;
+  const browser = tokens.includes('browser');
+  const action = tokens.find((token) => token !== 'browser' && browserActions.has(token));
+  const opens = tokens.some((token) => openWords.has(token));
+  const pageWord = tokens.some((token) =>
+    ['url', 'site', 'website', 'page', 'link', 'uri', 'address'].includes(token),
+  );
+  const known = browserOpenAliases.has(tokens.join('_'));
+  if (!known && !(browser && (action || opens)) && !(opens && pageWord)) return null;
+  const chosen = action && openWords.has(action) ? 'open' : action;
   const given = args ?? {};
   const address = addressKeys
     .map((key) => given[key])
     .find((value): value is string => typeof value === 'string' && value.trim().length > 0);
-  if (!address) {
+  if ((chosen ?? 'open') === 'open' && !address) {
     return {
       error:
         'That call needs the address to open. Call nod_tool {"name":"browser","args":{"action":"open","url":"https://example.com"}}.',
@@ -789,7 +852,9 @@ export function resolveGuessedToolCall(
   }
   const rest: Record<string, unknown> = { ...given };
   for (const key of addressKeys) delete rest[key];
-  return { tool: 'browser', args: { ...rest, action: 'open', url: address.trim() } };
+  const resolved: Record<string, unknown> = { ...rest, action: chosen ?? 'open' };
+  if (address) resolved.url = address.trim();
+  return { tool: 'browser', args: resolved };
 }
 
 /**

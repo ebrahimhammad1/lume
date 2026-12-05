@@ -13551,6 +13551,28 @@ test('a guessed browser_open call opens the page instead of failing', async (t) 
     });
     const missing = resolveGuessedToolCall('browser_navigate', {});
     assert.ok(missing && 'error' in missing && missing.error.includes('"action":"open"'));
+    assert.deepEqual(resolveGuessedToolCall('browser_open_url', { url: 'https://b.test/' }), {
+      tool: 'browser',
+      args: { action: 'open', url: 'https://b.test/' },
+    });
+    assert.deepEqual(resolveGuessedToolCall('open_in_browser', { link: 'https://c.test/' }), {
+      tool: 'browser',
+      args: { action: 'open', url: 'https://c.test/' },
+    });
+    assert.deepEqual(resolveGuessedToolCall('browserNavigate', { url: 'https://d.test/' }), {
+      tool: 'browser',
+      args: { action: 'open', url: 'https://d.test/' },
+    });
+    assert.deepEqual(resolveGuessedToolCall('browser_click', { selector: '@e3' }), {
+      tool: 'browser',
+      args: { action: 'click', selector: '@e3' },
+    });
+    assert.deepEqual(resolveGuessedToolCall('open_url', { url: 'https://e.test/', waitMs: 500 }), {
+      tool: 'browser',
+      args: { action: 'open', url: 'https://e.test/', waitMs: 500 },
+    });
+    assert.equal(resolveGuessedToolCall('fetch_content', { url: 'https://a.test/' }), null);
+    assert.equal(resolveGuessedToolCall('send_message', { text: 'open the page' }), null);
     assert.equal(
       resolveGuessedToolCall('browser', { action: 'open', url: 'https://a.test/' }),
       null,

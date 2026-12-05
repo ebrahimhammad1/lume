@@ -877,8 +877,25 @@ export async function createApp(dependencies: AppDependencies = {}) {
   });
   app.get('/api/browser/view', async () => {
     const backend = await readBrowserBackend(dataRoot);
-    if (backend === 'kasm' && kasmBrowser.backend === 'kasmvnc')
-      return { url: kasmBrowser.viewerUrl, backend };
+    if (backend === 'kasm' && kasmBrowser.backend === 'kasmvnc') {
+      /* A browser Lume attaches to has a viewer only when one is running beside it: the owner's own
+         Chrome draws its own window. Ask the viewer once and fall back to screenshots rather than
+         frame an address that is not answering. */
+      try {
+        const response = await fetch(kasmBrowser.viewerUrl, {
+          signal: AbortSignal.timeout(1500),
+        });
+        if (!response.ok) throw new Error(`it answered with status ${response.status}`);
+        return { url: kasmBrowser.viewerUrl, backend };
+      } catch {
+        return {
+          url: null,
+          backend,
+          error:
+            'Lume is using a browser that has its own window, so there is no live view here. Showing screenshots; it checks again every few seconds.',
+        };
+      }
+    }
     const viewer = process.env.BROWSER_VIEW_URL?.trim() || null;
     if (!viewer) return { url: null, backend };
     /* The live view is a separate server in the browser container. Ask it once before the page

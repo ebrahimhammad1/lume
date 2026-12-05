@@ -21,6 +21,7 @@ import {
   Tray,
   utilityProcess,
 } from 'electron';
+import { spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { appendFile, mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -29,6 +30,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
+  chromeExecutable,
   createSettingsStore,
   desktopContentPolicy,
   serverOrigin,
@@ -1805,6 +1807,137 @@ async function engineRequest(path, options = {}) {
   });
 }
 
+/*
+ * Lume can drive the Chrome the owner already has instead of its own browser.
+ *
+ * Chrome 136 and later refuse a debugging port on the default profile, so this starts Chrome on a
+ * profile of its own inside the app's data folder: the owner's everyday Chrome profile is left
+ * untouched, and anything signed in or added to the Lume profile is remembered between launches.
+ * Once the debugging port answers, the app switches the browser setting and Lume uses that Chrome
+ * from the next browser session. Nothing here changes how Lume behaves when the setting is Lume's
+ * own browser.
+ */
+const realChromePort = 9222;
+const realChromeUrl = `http://127.0.0.1:${realChromePort}`;
+let realChromeBusy = false;
+
+function realChromeProfile() {
+  return join(app.getPath('userData'), 'chrome-for-lume');
+}
+
+/* A debugging port answers for any Chromium: read which one it is, so a port already held by
+   something else is not mistaken for the owner's browser. */
+async function realChromeEndpoint() {
+  try {
+    const response = await fetch(`${realChromeUrl}/json/version`, {
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!response.ok) return undefined;
+    const body = await response.json().catch(() => undefined);
+    const browser = typeof body?.Browser === 'string' ? body.Browser : '';
+    return /Chrome|Chromium|Edg\//.test(browser) ? browser : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function chooseBrowserBackend(backend) {
+  const response = await engineRequest('/api/browser/backend', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: engineOrigin },
+    body: JSON.stringify({ backend }),
+  });
+  if (!response.ok) {
+    const failure = await response.json().catch(() => undefined);
+    const reason = typeof failure?.error === 'string' ? failure.error.trim() : '';
+    throw new Error(
+      `Lume could not switch browsers (HTTP ${response.status})${reason ? `: ${reason.replace(/[.\s]+$/, '')}` : ''}.`,
+    );
+  }
+}
+
+async function useRealChrome() {
+  if (realChromeBusy) return;
+  realChromeBusy = true;
+  try {
+    let endpoint = await realChromeEndpoint();
+    let launched = false;
+    if (!endpoint) {
+      const browser = chromeExecutable({ platform: process.platform, env: process.env });
+      if (!browser) {
+        await dialog.showMessageBox({
+          message: 'Chrome is not installed on this computer.',
+          detail: 'Lume looked for Google Chrome, then Microsoft Edge. Install one of them and try again.',
+          buttons: ['OK'],
+        });
+        return;
+      }
+      const profile = realChromeProfile();
+      await mkdir(profile, { recursive: true });
+      const child = spawn(
+        browser.path,
+        [
+          `--remote-debugging-port=${realChromePort}`,
+          `--user-data-dir=${profile}`,
+          '--no-first-run',
+          '--no-default-browser-check',
+          'about:blank',
+        ],
+        { detached: true, stdio: 'ignore' },
+      );
+      child.on('error', () => {});
+      child.unref();
+      launched = true;
+      const deadline = Date.now() + 20_000;
+      while (Date.now() < deadline) {
+        endpoint = await realChromeEndpoint();
+        if (endpoint) break;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      if (!endpoint) {
+        await dialog.showMessageBox({
+          message: `${browser.name} started but Lume could not reach it.`,
+          detail: `Lume waits for ${browser.name} to answer on ${realChromeUrl}. Close any window that opened and try again.`,
+          buttons: ['OK'],
+        });
+        return;
+      }
+    }
+    await chooseBrowserBackend('kasm');
+    await dialog.showMessageBox({
+      message: 'Lume will use your own browser from the next browser session.',
+      detail: launched
+        ? `${endpoint} is open. It runs on a profile Lume keeps for this, at:\n${realChromeProfile()}\n\nSign in and add any extension you want Lume to browse with in that window once; it is remembered next time. Your everyday Chrome profile is not touched. Keep this window open while Lume browses, and choose this from the menu again after closing it.`
+        : `Lume is using the ${endpoint} already running on this computer. Keep it open while Lume browses; when it closes, Lume goes back to its own browser.`,
+      buttons: ['OK'],
+    });
+  } catch (error) {
+    await dialog.showMessageBox({
+      message: 'Lume could not switch to your browser.',
+      detail: error instanceof Error ? error.message : String(error),
+      buttons: ['OK'],
+    });
+  } finally {
+    realChromeBusy = false;
+  }
+}
+
+async function useOwnBrowser() {
+  try {
+    await chooseBrowserBackend('lume');
+    await dialog.showMessageBox({
+      message: "Lume will use its own browser from the next browser session.",
+      buttons: ['OK'],
+    });
+  } catch (error) {
+    await dialog.showMessageBox({
+      message: 'Lume could not switch browsers.',
+      detail: error instanceof Error ? error.message : String(error),
+      buttons: ['OK'],
+    });
+  }
+}
+
 function authenticationHeaders() {
   return remoteConnection
     ? { Authorization: `Bearer ${authToken}` }
@@ -2463,6 +2596,9 @@ function refreshUpdateMenu() {
         ...(process.platform === 'win32'
           ? [{ label: 'Replay onboarding…', click: replayOnboarding }]
           : []),
+        { type: 'separator' },
+        { label: 'Use My Chrome for Browsing…', click: () => void useRealChrome() },
+        { label: "Use Lume's Own Browser", click: () => void useOwnBrowser() },
         { type: 'separator' },
         { label: 'Quit Lume', click: () => app.quit() },
       ]),
@@ -3495,6 +3631,10 @@ else {
                 click: () => void checkPatches(),
               },
               { label: 'Replay onboarding…', click: replayOnboarding },
+              { type: 'separator' },
+              { label: 'Use My Chrome for Browsing…', click: () => void useRealChrome() },
+              { label: "Use Lume's Own Browser", click: () => void useOwnBrowser() },
+              { type: 'separator' },
               {
                 id: 'remove-local-data',
                 label: 'Remove all data…',

@@ -36,6 +36,7 @@ import { runInNewContext } from 'node:vm';
 import { JSDOM } from 'jsdom';
 import { build } from 'esbuild';
 import {
+  chromeExecutable,
   createSettingsStore,
   desktopContentPolicy,
   serverOrigin,
@@ -12445,4 +12446,38 @@ test('startup status masks overlapping credentials and private roots in one pass
   assert.ok(!review.content.includes('Synthetic Private Owner'));
   assert.ok(!review.content.includes('synthetic-private-cross-tail'));
   assert.ok(!review.content.includes('synthetic-private-path-tail'));
+});
+
+test('the browser Lume can start is Chrome first, then Edge, and never a relative path', () => {
+  const env = {
+    LOCALAPPDATA: 'C:\\Users\\pc1\\AppData\\Local',
+    PROGRAMFILES: 'C:\\Program Files',
+    'PROGRAMFILES(X86)': 'C:\\Program Files (x86)',
+  };
+  const chrome = 'C:\\Users\\pc1\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe';
+  const edge = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+  const win = (installed) => ({ platform: 'win32', env, exists: (path) => installed.includes(path) });
+
+  assert.deepEqual(chromeExecutable(win([chrome, edge])), { name: 'Chrome', path: chrome });
+  assert.deepEqual(chromeExecutable(win([edge])), { name: 'Microsoft Edge', path: edge });
+  assert.equal(chromeExecutable(win([])), undefined);
+  // Without the environment variables there is no path to test, and never a relative one.
+  const seen = [];
+  assert.equal(
+    chromeExecutable({
+      platform: 'win32',
+      env: {},
+      exists: (path) => {
+        seen.push(path);
+        return true;
+      },
+    }),
+    undefined,
+  );
+  assert.deepEqual(seen, []);
+  assert.equal(chromeExecutable({ platform: 'linux', env: {}, exists: () => false }), undefined);
+  assert.deepEqual(
+    chromeExecutable({ platform: 'linux', env: {}, exists: (path) => path === '/usr/bin/chromium' }),
+    { name: 'Chromium', path: '/usr/bin/chromium' },
+  );
 });

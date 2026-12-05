@@ -1,10 +1,51 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
+import { constants, existsSync } from 'node:fs';
 import { access, mkdir, open, readFile, realpath, rename, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve } from 'node:path';
 
 const preferenceFields = ['launchAtLogin', 'notifications'];
 const onboardingPreferenceSteps = ['notifications', 'launchAtLogin', 'complete'];
+
+/*
+ * Which Chromium-family browser on this computer Lume can start with a debugging port so the owner
+ * can browse in their own browser window instead of Lume's. Chrome first, then Edge: both take the
+ * same flags. Returns the name and path, or undefined when neither is installed.
+ *
+ * The absolute-path check is written out rather than taken from node:path so the answer is the same
+ * whichever platform runs the check, and so an unset environment variable cannot leave a path that
+ * is relative to whatever directory the app happens to start in.
+ */
+export function chromeExecutable({ platform, env, exists = existsSync }) {
+  const windowsPath = (base, rest) =>
+    typeof base === 'string' && /^[A-Za-z]:/.test(base) ? `${base}\\${rest}` : undefined;
+  const candidates =
+    platform === 'win32'
+      ? [
+          ['Chrome', windowsPath(env.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe')],
+          ['Chrome', windowsPath(env.PROGRAMFILES, 'Google\\Chrome\\Application\\chrome.exe')],
+          [
+            'Chrome',
+            windowsPath(env['PROGRAMFILES(X86)'], 'Google\\Chrome\\Application\\chrome.exe'),
+          ],
+          [
+            'Microsoft Edge',
+            windowsPath(env['PROGRAMFILES(X86)'], 'Microsoft\\Edge\\Application\\msedge.exe'),
+          ],
+          [
+            'Microsoft Edge',
+            windowsPath(env.PROGRAMFILES, 'Microsoft\\Edge\\Application\\msedge.exe'),
+          ],
+        ]
+      : platform === 'darwin'
+        ? [['Google Chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']]
+        : [
+            ['Google Chrome', '/usr/bin/google-chrome'],
+            ['Google Chrome', '/usr/bin/google-chrome-stable'],
+            ['Chromium', '/usr/bin/chromium'],
+          ];
+  const found = candidates.find(([, path]) => path && exists(path));
+  return found ? { name: found[0], path: found[1] } : undefined;
+}
 
 export function desktopContentPolicy(posthogHost) {
   return `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; font-src 'self' data:; connect-src 'self' ${new URL(posthogHost).origin}; media-src 'self' https: data: blob:; frame-src 'self' blob: data: https://www.openstreetmap.org http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;

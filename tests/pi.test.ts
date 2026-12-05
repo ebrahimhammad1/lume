@@ -13652,3 +13652,78 @@ test('a guessed browser_open call opens the page instead of failing', async (t) 
     );
   });
 });
+
+test('a search for an exact tool name loads that tool', async (t) => {
+  const { toolDefinitions } = await import('../src/runtime/tools.ts');
+  const { exactToolForQuery } = await import('../src/providers/pi/index.ts');
+  await t.test('the query resolves to the tool it names', () => {
+    const tools = [
+      { name: 'nod_browser', exposure: 'deferred' as const },
+      { name: 'delegate', exposure: 'deferred' as const },
+    ];
+    assert.equal(exactToolForQuery('browser', tools), 'nod_browser');
+    assert.equal(exactToolForQuery('Browser tool', tools), 'nod_browser');
+    assert.equal(exactToolForQuery('delegate', tools), 'delegate');
+    assert.equal(exactToolForQuery('browse the web', tools), null);
+    assert.equal(exactToolForQuery('', tools), null);
+  });
+  await t.test('searching "browser" declares the browser tool', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'nod-pi-browser-search-'));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const url = 'https://pr.social/';
+    const opened: Array<Record<string, unknown>> = [];
+    const active: string[][] = [];
+    const calls: Array<[string, Record<string, unknown>]> = [
+      ['nod_tool_search', { query: 'browser' }],
+      ['nod_tool', { name: 'browser', args: { action: 'open', url } }],
+    ];
+    let step = 0;
+    const agent = createPiAgent({
+      provider: 'compatible',
+      sessionRoot: directory,
+      resolve: async () => smallContextAccess('compatible', 'fixture-large', 131_072),
+      createSession: async (options) => {
+        const result = await createAgentSession(options);
+        result.session.agent.streamFunction = () => {
+          active.push(result.session.getActiveToolNames());
+          const call = calls[step++];
+          const message = fauxAssistantMessage(
+            call
+              ? [{ type: 'toolCall', id: `call-${step}`, name: call[0], arguments: call[1] }]
+              : 'Synthetic answer',
+            { stopReason: call ? 'toolUse' : 'stop' },
+          );
+          const stream = createAssistantMessageEventStream();
+          stream.push({ type: 'start', partial: message });
+          stream.push({ type: 'done', reason: call ? 'toolUse' : 'stop', message });
+          return stream;
+        };
+        return result;
+      },
+    });
+    t.after(() => agent.dispose());
+    const session = await agent.open({
+      ...fakeExecution(randomUUID()),
+      systemPrompt: 'Synthetic fixture instructions.',
+      workspace: recordingWorkspace().workspace,
+      runTool: async (_name, _params, run) => run(),
+      tools: [
+        {
+          ...toolDefinitions.browser,
+          parameters: toolDefinitions.browser.parameters as Record<string, unknown>,
+          execute: async (args: Record<string, unknown>) => {
+            opened.push(args);
+            return { content: [{ type: 'text' as const, text: `Opened ${url}` }] };
+          },
+        },
+      ],
+      shouldStop: () => false,
+      onEvent: () => {},
+    });
+    await session.prompt('Open pr.social in the browser.', []);
+    await session.dispose();
+    assert.ok(!active[0]!.includes('nod_browser'), active[0]!.join(','));
+    assert.ok(active[1]!.includes('nod_browser'), active[1]!.join(','));
+    assert.deepEqual(opened, [{ action: 'open', url }]);
+  });
+});

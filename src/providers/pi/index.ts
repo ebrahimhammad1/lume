@@ -858,6 +858,27 @@ export function resolveGuessedToolCall(
 }
 
 /**
+ * The deferred tool a search query names outright, or null. "browser" is the
+ * model's name for nod_browser; a trailing "tool" is ignored.
+ */
+export function exactToolForQuery(
+  query: unknown,
+  tools: Array<{ name: string; exposure?: string }>,
+): string | null {
+  if (typeof query !== 'string') return null;
+  const key = query
+    .trim()
+    .toLowerCase()
+    .replace(/\s+tool$/, '')
+    .replaceAll(' ', '_');
+  if (!key) return null;
+  const match = tools.find(
+    (tool) => tool.name.toLowerCase() === key || (tool.name === 'nod_browser' && key === 'browser'),
+  );
+  return match?.exposure === 'deferred' ? match.name : null;
+}
+
+/**
  * The closest loadable tool to a name the model sent, so the corrective error
  * can name the right tool instead of only saying the call failed.
  */
@@ -1491,20 +1512,41 @@ export function createPiAgent(options: {
                           .replace('Defaults to 8.', 'Defaults to 4.'),
                         execute: async (id, params, signal, update, context) => {
                           if (budget.compact) pi.setActiveTools(compactTools);
+                          // An exact tool name is not a search. Ranking a
+                          // query like "browser" put delegate and friends
+                          // first and never surfaced the browser tool, so the
+                          // model could not load the one tool that opens a
+                          // page. The query is rewritten to the tool's real
+                          // name and the framework loads it as usual, so its
+                          // own loadout bookkeeping (oversized schemas going
+                          // back to deferred) still applies.
+                          const named = exactToolForQuery(
+                            (params as { query?: unknown }).query,
+                            tools,
+                          );
+                          const searched = named
+                            ? ({ ...(params as object), query: named } as typeof params)
+                            : params;
                           const result = await tool.execute(
                             id,
                             budget.compact
-                              ? ({ ...(params as object), limit: 1 } as typeof params)
+                              ? ({ ...(searched as object), limit: 1 } as typeof params)
                               : // Keep each load small: every loaded schema is part of later
                                 // requests, and a search usually wants one or two tools. The
                                 // model can still pass a higher limit explicitly.
-                                ({ limit: 4, ...(params as object) } as typeof params),
+                                ({ limit: 4, ...(searched as object) } as typeof params),
                             signal,
                             update,
                             context,
                           );
-                          const loaded = (result.details as { loaded?: string[] } | undefined)
+                          let loaded = (result.details as { loaded?: string[] } | undefined)
                             ?.loaded;
+                          if (named && !loaded?.includes(named)) {
+                            // The ranking still missed the tool the query named.
+                            const active = pi.getActiveTools();
+                            if (!active.includes(named)) pi.setActiveTools([...active, named]);
+                            loaded = [...(loaded ?? []), named];
+                          }
                           if (budget.compact && loaded?.length)
                             return {
                               ...result,
@@ -1743,7 +1785,7 @@ export function createPiAgent(options: {
         );
       if (input.tools.some((tool) => tool.name === 'browser'))
         guidelines.push(
-          "Use nod_browser for browser calls. In older procedures, browser means this tool. When the owner asks you to open a site, open it yourself with action open: a subagent's browser is private and never shows the owner a page.",
+          "Use nod_browser for browser calls. In older procedures, browser means this tool. When the owner asks you to open a site, open it yourself with action open: a subagent's browser is private and never shows the owner a page. Only the browser tool opens a page: fetching a URL with fetch_content or codemode is not opening it, and never say a page is open unless the browser tool returned it.",
         );
       if (deferred) guidelines.push('Use nod_tool_search to load deferred tools.');
       if (zeroLoadout)

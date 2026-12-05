@@ -156,3 +156,25 @@ test('a manifest that names a file outside the app is refused', () => {
     /outside the app/,
   );
 });
+
+test('no manifest published yet is not an error', async () => {
+  const f = await fixture();
+  try {
+    const instance = createPatchUpdater({
+      appRoot: f.root,
+      statePath: f.statePath,
+      fetchText: async () => {
+        throw Object.assign(new Error('The update server answered 404.'), { status: 404 });
+      },
+      fetchBinary: async () => {
+        throw new Error('nothing to download');
+      },
+    });
+    const status = await instance.check();
+    assert.equal(status.phase, 'idle');
+    assert.equal(status.failure, undefined);
+    assert.equal((await instance.install()).phase, 'idle');
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});

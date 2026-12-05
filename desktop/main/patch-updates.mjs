@@ -22,6 +22,8 @@ export const PATCH_MANIFEST_URL =
 const ALLOWED_ROOTS = ['resources/engine/', 'resources/app/'];
 
 const sha256 = (buffer) => createHash('sha256').update(buffer).digest('hex');
+/* No manifest published yet is not a failure: it means there is nothing to install. */
+const missing = (error) => error?.status === 404;
 const failure = (phase, error) => ({
   phase,
   message: error instanceof Error ? error.message : String(error),
@@ -116,6 +118,7 @@ export function createPatchUpdater({
         done: 0,
       });
     } catch (error) {
+      if (missing(error)) return publish({ phase: 'idle', files: [], total: 0, done: 0 });
       return publish({ phase: 'failed', failure: failure('checking', error) });
     }
   }
@@ -135,6 +138,7 @@ export function createPatchUpdater({
     try {
       manifest = parseManifest(JSON.parse(await fetchText(PATCH_MANIFEST_URL)));
     } catch (error) {
+      if (missing(error)) return publish({ phase: 'idle', files: [], total: 0, done: 0 });
       return publish({ phase: 'failed', failure: failure('downloading', error) });
     }
     const installed = await readInstalledVersion();

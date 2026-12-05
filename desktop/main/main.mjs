@@ -146,7 +146,10 @@ async function patchRequest(url) {
   if (target.protocol !== 'https:' || target.hostname !== 'github.com')
     throw new Error('Updates come from github.com only.');
   const response = await net.fetch(target.href, { signal: AbortSignal.timeout(60_000) });
-  if (!response.ok) throw new Error(`The update server answered ${response.status}.`);
+  if (!response.ok)
+    throw Object.assign(new Error(`The update server answered ${response.status}.`), {
+      status: response.status,
+    });
   return response;
 }
 

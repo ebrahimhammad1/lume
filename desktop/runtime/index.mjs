@@ -1005,6 +1005,37 @@ exec "$docker" "$@"
   // left nothing listening on 6901 and the live view blank. Delete any leftover so an update alone
   // repairs those computers.
   await runGuest('rm -f /var/lib/nod/Xvfb\n').catch(() => {});
+  // Chromium keeps its profile on the persistent volume and marks it with SingletonLock,
+  // SingletonSocket and SingletonCookie. When a browser dies mid-run those files stay behind on
+  // the volume, so the next Chromium reads the profile as already in use and never starts: the
+  // container and the browser daemon both answer, but the live view has no page to show. The
+  // browser container is recreated on every start, so clearing the markers here, before the new
+  // container runs, cannot touch a browser that is still alive.
+  await runDocker([
+    'run',
+    '--rm',
+    '--read-only',
+    '--user',
+    '0',
+    '--network',
+    'none',
+    '--entrypoint',
+    'node',
+    '--volume',
+    `${volumes.browser}:/data`,
+    image('browser'),
+    '-e',
+    [
+      'const fs=require("node:fs"),p=require("node:path");',
+      'const roots=["/data/runtime/profiles"];',
+      'try{for(const d of fs.readdirSync("/data"))roots.push("/data/"+d+"/runtime/profiles")}catch{}',
+      'let n=0;',
+      'for(const r of roots){let ds=[];try{ds=fs.readdirSync(r)}catch{continue}',
+      'for(const d of ds)for(const f of ["SingletonLock","SingletonSocket","SingletonCookie"])',
+      'try{fs.rmSync(p.join(r,d,f),{force:true,recursive:true});n++}catch{}}',
+      'console.log("cleared "+n+" browser profile markers");',
+    ].join(''),
+  ]).catch(() => {});
   await replaceContainer(runDocker, names.browser, image('browser'), [
     '--network',
     `nod-browser-${identity}`,

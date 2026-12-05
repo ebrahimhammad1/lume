@@ -55,6 +55,7 @@ test(
       let cancelTurnId: string | undefined;
       let changeOrigin = false;
       let held = false;
+      let failOpen = false;
       let retainedHold = false;
       const bindings: string[] = [];
       const removed: string[] = [];
@@ -64,6 +65,7 @@ test(
           bindings.push(profileId);
         },
         async act() {
+          if (failOpen) throw new Error('Synthetic open timeout');
           return { url: location, text: 'Synthetic page with a password field' };
         },
         async currentPage() {
@@ -83,6 +85,16 @@ test(
         },
       } as unknown as Computer;
       const service = await createBrowserConnections(pool, { ownerId: 'owner-a', computer });
+      /* An open that fails keeps the profile: the saved sign-ins are the expensive thing here,
+         and a timeout must not destroy them. The connection row is still cleaned up. */
+      failOpen = true;
+      await assert.rejects(
+        service.request({ action: 'connect', url: 'https://example.test/login' }, first),
+        /Synthetic open timeout/,
+      );
+      failOpen = false;
+      assert.deepEqual(removed, []);
+      assert.deepEqual(await service.list(), []);
       const opened = await service.request(
         { action: 'connect', url: 'https://example.test/login' },
         first,
@@ -286,7 +298,8 @@ test(
         /no longer active/,
       );
       await service.disconnect(connectionId);
-      assert.deepEqual(removed, [bindings[0]]);
+      /* Disconnecting forgets the connection, not the profile behind it. */
+      assert.deepEqual(removed, []);
       await pool.query(
         "INSERT INTO browser_connections(id,owner_id,origin,start_url,label,profile_id,state) VALUES($1,'owner-a','https://example.test','https://example.test','Synthetic', $2,'disconnecting')",
         [connectionId, randomUUID()],

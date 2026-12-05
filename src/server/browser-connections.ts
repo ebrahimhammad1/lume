@@ -212,7 +212,10 @@ export async function createBrowserConnections(
           options.ownerId,
         ]);
         if (bound) await browser.close(browserOf(turn)).catch(() => {});
-        await browser.deleteProfile(profileId).catch(() => {});
+        /* The profile holds every sign-in saved in this browser. An open that failed, including
+           one that timed out, is not a reason to throw those away: keep the profile and let the
+           next attempt reuse it. Only an explicit request to remove the browser's data deletes
+           it. */
         captureConnection(
           options.analytics,
           connection(address.origin),
@@ -360,7 +363,9 @@ export async function createBrowserConnections(
         [id, options.ownerId],
       );
       if (row.browser_id) await browser.hold(row.browser_id, false);
-      await browser.deleteProfile(row.profile_id);
+      /* Disconnecting forgets the connection, not the sign-ins: the profile stays on disk so a
+         later connection to the same site can still be signed in. Removing the browser's data is
+         a separate, explicit request. */
       const removed = await pool.query(
         'DELETE FROM browser_connections WHERE id=$1 AND owner_id=$2',
         [id, options.ownerId],

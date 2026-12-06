@@ -2,7 +2,7 @@ export type LinkMode = 'instinct' | 'nod';
 
 export interface LinkApproval {
   code: string;
-  kind: 'edit' | 'run';
+  kind: 'edit' | 'run' | 'file';
   summary: string;
 }
 

@@ -76,5 +76,6 @@ export function sessionFiles(session: ProjectSession): ProjectFiles {
     read: (path) => session.files().read(path),
     edit: (path, edits, signal) => session.files().edit(path, edits, signal),
     run: (command, signal) => session.files().run(command, signal),
+    file: (path, signal) => session.files().file(path, signal),
   };
 }

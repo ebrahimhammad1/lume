@@ -6,6 +6,9 @@ class Transport:
     def send(self, text):  # -> None
         raise NotImplementedError
 
+    def send_file(self, path, caption):  # -> None
+        raise NotImplementedError
+
     def next_message(self, timeout):  # -> str or None on timeout
         raise NotImplementedError
 
@@ -21,7 +24,11 @@ class MockTransport(Transport):
         self.responder = responder
         self.delay = delay
         self.sent = []
+        self.files = []
         self._in = queue.Queue()
+
+    def send_file(self, path, caption):
+        self.files.append((path, caption))
 
     def send(self, text):
         self.sent.append(text)
@@ -94,6 +101,11 @@ class TelethonTransport(Transport):
         fut = self._asyncio.run_coroutine_threadsafe(
             self._client.send_message(self._entity, text), self._loop)
         fut.result(30)
+
+    def send_file(self, path, caption):
+        fut = self._asyncio.run_coroutine_threadsafe(
+            self._client.send_file(self._entity, path, caption=caption), self._loop)
+        fut.result(120)
 
     def next_message(self, timeout):
         try:

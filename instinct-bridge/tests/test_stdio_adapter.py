@@ -148,6 +148,44 @@ class AdapterTests(unittest.TestCase):
         self.assertIn("not set (NOD_TG_API_ID", buf.getvalue())
         self.assertTrue(buf.getvalue().startswith(f"NOD#{RID} TEXT Instinct link failed"))
 
+    def test_file_request_from_instinct_passes_through(self):
+        def responder(s):
+            rid = peek_id(s)
+            if s.startswith(f"#nod:{rid} chat"):
+                return [f"#nod:{rid} FILE scan.bin"]
+            return []
+        a, t, out = make(responder)
+        a.handle_line(f"NOD#{RID} ASK take the scan")
+        self.assertTrue(out.wait(lambda l: l == f"NOD#{RID} FILE scan.bin"))
+
+    def test_nod_file_frame_is_uploaded_as_the_result(self):
+        import json, tempfile
+        with tempfile.NamedTemporaryFile(suffix=".bin", delete=False) as f:
+            f.write(b"\x00\x01hello")
+        a, t, out = make(lambda s: [])
+        a.handle_line(f"NOD#{RID} ASK take the scan")
+        a.handle_line(f"NOD#{RID} FILE " + json.dumps({"path": f.name, "name": "scan.bin", "size": 7}))
+        time.sleep(0.1)
+        self.assertEqual(t.files, [(f.name, f"#nod:{RID} result\nscan.bin (7 bytes)")])
+        self.assertEqual([l for l in out.lines if " TEXT " in l], [])
+
+    def test_malformed_file_frame_fails_visibly(self):
+        a, t, out = make(lambda s: [])
+        a.handle_line(f"NOD#{RID} ASK x")
+        a.handle_line(f"NOD#{RID} FILE not-json")
+        self.assertTrue(out.wait(lambda l: "malformed file frame" in l))
+
+    def test_file_upload_failure_fails_visibly(self):
+        import json, tempfile
+        class NoUpload(MockTransport):
+            def send_file(self, path, caption): raise OSError("too big")
+        with tempfile.NamedTemporaryFile(suffix=".bin", delete=False) as f:
+            f.write(b"x")
+        out = Out(); a = Adapter(NoUpload(lambda s: []), out)
+        a.handle_line(f"NOD#{RID} ASK x")
+        a.handle_line(f"NOD#{RID} FILE " + json.dumps({"path": f.name, "name": "x.bin"}))
+        self.assertTrue(out.wait(lambda l: "could not send the file to Telegram: too big" in l))
+
 
 if __name__ == "__main__":
     unittest.main()

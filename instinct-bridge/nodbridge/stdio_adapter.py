@@ -9,6 +9,8 @@ The local exec code in bridge.py is reachable only from cli.py, never from here.
 Fail visibly: every ASK ends with a TEXT frame inside REPLY_TIMEOUT (< Nod's 5 minutes),
 whether Telegram is down, the login is missing, the send fails or nobody answers.
 """
+import json
+import os
 import queue
 import re
 import sys
@@ -21,7 +23,7 @@ REPLY_TIMEOUT = 180.0
 APPEND_WINDOW = 10.0
 FRAME_BYTES = 3500
 MAX_PARTS = 6
-_FRAME = re.compile(r"^NOD#([a-f0-9]{8,32}) (ASK|TEXT|READ|EDIT|RUN|RESULT|DENIED|MORE)(?: ([\s\S]*))?$")
+_FRAME = re.compile(r"^NOD#([a-f0-9]{8,32}) (ASK|TEXT|READ|EDIT|RUN|FILE|RESULT|DENIED|MORE)(?: ([\s\S]*))?$")
 _REPLY = re.compile(r"^#nod:(" + ID_RE + r")[ \t]+(\S+)[ \t]*(.*?)(?:\r?\n(.*))?\Z", re.S)
 
 
@@ -92,6 +94,28 @@ class Adapter:
                 if rid in self.active:
                     self.active[rid]["deadline"] = time.monotonic() + self.reply_timeout
             return self._to_telegram(rid, kind.lower(), payload)
+        if kind == "FILE":
+            return self._file(rid, payload)
+
+    def _file(self, rid, payload):
+        """Nod answered a file request with a staged file: upload it to the chat."""
+        if not self.t:
+            return self._fail(rid, self.startup_error or "Telegram is not available.")
+        try:
+            info = json.loads(payload)
+            path = info["path"]
+            name = info.get("name") or os.path.basename(path)
+            if not isinstance(path, str) or not path:
+                raise ValueError("no path")
+        except Exception:
+            return self._fail(rid, "Nod sent a malformed file frame.")
+        try:
+            size = os.path.getsize(path)
+            self.t.send_file(path, f"#nod:{rid} result\n{name} ({size} bytes)")
+        except Exception as e:
+            return self._fail(rid, f"could not send the file to Telegram: {e}")
+        with self.lock:
+            self.active.pop(rid, None)
 
     def _ask(self, rid, text):
         if not self.t:
@@ -147,7 +171,7 @@ class Adapter:
         status, same, rest = m.group(2), m.group(3), m.group(4) or ""
         body = "\n".join(p for p in (same, rest) if p != "").strip()
         up = status.upper()
-        if up in ("READ", "EDIT", "RUN"):      # a request for Nod to act: pass through, Nod decides
+        if up in ("READ", "EDIT", "RUN", "FILE"):  # a request for Nod to act: pass through, Nod decides
             st["deadline"] = float("inf")      # Nod owns the clock while it asks the user
             self.emit(f"NOD#{rid} {up} {body}")
             return

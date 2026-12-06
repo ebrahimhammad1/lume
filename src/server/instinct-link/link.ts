@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import nodePath from 'node:path';
 import type { InstinctTransport } from '../../ports/instinct-link.ts';
-import { chunkFrames, maxMessageBytes, parseFrame, type Frame } from './protocol.ts';
+import { chunkFrames, formatFrame, maxMessageBytes, parseFrame, type Frame } from './protocol.ts';
 import { ApprovalDenied, ProjectFileError, type ProjectFiles } from './project-files.ts';
 
 const defaultAnswerMillis = 5 * 60_000;
@@ -71,13 +74,35 @@ export function createInstinctLink(options: {
     for (const line of chunkFrames(id, kind, payload)) await options.transport.send(line);
   };
   const newId = options.newId ?? (() => randomBytes(4).toString('hex'));
+  let staging: string | undefined;
+
+  /* The bridge uploads the file from disk, so it is staged next to the link and removed
+     when the link closes. The name is kept, cleaned of anything a path cannot hold. */
+  async function stage(id: string, name: string, bytes: Uint8Array) {
+    staging ??= await mkdtemp(nodePath.join(tmpdir(), 'lume-instinct-'));
+    const safe = name.replace(/[^\w.\- ]+/g, '_').slice(0, 120) || 'file';
+    const path = nodePath.join(staging, `${id}-${safe}`);
+    await writeFile(path, bytes, { mode: 0o600 });
+    return path;
+  }
 
   async function respond(frame: Frame, signal: AbortSignal) {
     try {
       let text: string;
       if (frame.kind === 'READ') text = await options.files.read(frame.payload.trim());
       else if (frame.kind === 'RUN') text = await options.files.run(frame.payload, signal);
-      else {
+      else if (frame.kind === 'FILE') {
+        const shared = await options.files.file(frame.payload.trim(), signal);
+        const path = await stage(frame.id, shared.name, shared.bytes);
+        await options.transport.send(
+          formatFrame(
+            frame.id,
+            'FILE',
+            JSON.stringify({ path, name: shared.name, size: shared.size }),
+          ),
+        );
+        return;
+      } else {
         const input = JSON.parse(frame.payload) as { path?: unknown; edits?: unknown };
         if (typeof input.path !== 'string' || !Array.isArray(input.edits))
           throw new ProjectFileError('EDIT needs {"path": string, "edits": [{oldText, newText}]}.');
@@ -118,7 +143,9 @@ export function createInstinctLink(options: {
     const frame = { ...first, payload: [...(more.get(first.id) ?? []), first.payload].join('') };
     more.delete(first.id);
     if (frame.kind === 'TEXT') entry.answer(frame.payload);
-    else if (frame.kind === 'READ' || frame.kind === 'EDIT' || frame.kind === 'RUN')
+    else if (
+      frame.kind === 'READ' || frame.kind === 'EDIT' || frame.kind === 'RUN' || frame.kind === 'FILE'
+    )
       void respond(frame, entry.signal);
   });
 
@@ -202,6 +229,7 @@ export function createInstinctLink(options: {
     async close() {
       stop();
       pending.clear();
+      if (staging) await rm(staging, { recursive: true, force: true }).catch(() => undefined);
       await options.transport.close();
     },
   };

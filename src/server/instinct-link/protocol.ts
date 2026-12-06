@@ -4,6 +4,7 @@ export const requestKinds = [
   'READ',
   'EDIT',
   'RUN',
+  'FILE',
   'RESULT',
   'DENIED',
   'MORE',
@@ -16,7 +17,7 @@ export interface Frame {
   payload: string;
 }
 
-const frame = /^NOD#([a-f0-9]{8,32}) (ASK|TEXT|READ|EDIT|RUN|RESULT|DENIED|MORE)(?: ([\s\S]*))?$/;
+const frame = /^NOD#([a-f0-9]{8,32}) (ASK|TEXT|READ|EDIT|RUN|FILE|RESULT|DENIED|MORE)(?: ([\s\S]*))?$/;
 export const maxFrameBytes = 3500;
 export const maxMessageBytes = 1024 * 1024;
 

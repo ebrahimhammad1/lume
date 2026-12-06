@@ -24,10 +24,18 @@ export interface Edit {
   newText: string;
 }
 
+export interface SharedFile {
+  name: string;
+  path: string;
+  size: number;
+  bytes: Uint8Array;
+}
+
 export interface ProjectFiles {
   read(path: string): Promise<string>;
   edit(path: string, edits: Edit[], signal: AbortSignal): Promise<string>;
   run(command: string, signal: AbortSignal): Promise<string>;
+  file(path: string, signal: AbortSignal): Promise<SharedFile>;
 }
 
 export class ProjectFileError extends Error {}
@@ -148,6 +156,30 @@ export async function createProjectFiles(options: {
     return `Edited ${nodePath.relative(root, target)}.`;
   }
 
+  async function file(raw: string, signal: AbortSignal): Promise<SharedFile> {
+    const target = await resolveTarget(raw, true);
+    const info = await lstat(target);
+    if (info.isDirectory()) return refuse('Name a file, not a folder.');
+    if (!info.isFile()) return refuse('Only regular files can be sent.');
+    const summary = `Send ${nodePath.relative(root, target)} (${info.size} bytes) to Instinct`;
+    if (!(await options.approve({ kind: 'file', summary }, signal)))
+      throw new ApprovalDenied('The owner did not approve sending this file.');
+    const again = await resolveTarget(raw, true);
+    if (again !== target)
+      return refuse(`${raw} changed while waiting for approval; nothing was sent.`);
+    const handle = await open(again, constants.O_RDONLY | noFollow | (constants.O_NONBLOCK ?? 0));
+    try {
+      const opened = await handle.stat();
+      if (!opened.isFile()) return refuse('Only regular files can be sent.');
+      if (opened.dev !== info.dev || opened.ino !== info.ino || opened.size !== info.size)
+        return refuse(`${raw} changed while Lume was opening it; nothing was sent.`);
+      const bytes = await handle.readFile();
+      return { name: nodePath.basename(again), path: again, size: bytes.byteLength, bytes };
+    } finally {
+      await handle.close();
+    }
+  }
+
   async function run(command: string, signal: AbortSignal) {
     if (!command.trim() || command.length > 2000 || command.includes('\0'))
       refuse('Send one command of up to 2000 characters.');
@@ -185,5 +217,5 @@ export async function createProjectFiles(options: {
     });
   }
 
-  return { read, edit, run };
+  return { read, edit, run, file };
 }

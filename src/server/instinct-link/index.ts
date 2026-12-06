@@ -51,7 +51,7 @@ export function createModeStore(
 
 export interface PendingApproval {
   code: string;
-  kind: 'edit' | 'run';
+  kind: 'edit' | 'run' | 'file';
   summary: string;
 }
 
@@ -76,7 +76,12 @@ export function createApprovals(options: { millis?: number } = {}) {
       const timer = setTimeout(() => settle(false), options.millis ?? approvalMillis);
       signal.addEventListener('abort', () => settle(false), { once: true });
       waiting.set(code, { code, ...request, settle });
-      const label = request.kind === 'edit' ? 'edit a file' : 'run a command';
+      const label =
+        request.kind === 'edit'
+          ? 'edit a file'
+          : request.kind === 'file'
+            ? 'send a file'
+            : 'run a command';
       void notify?.(
         `Instinct asks to ${label}. Nothing happens unless you approve.\n\n${request.summary}\n\nApproval code: ${code}`,
       )?.catch(() => settle(false));

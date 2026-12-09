@@ -81,6 +81,7 @@ import { createChatSdkSetupVerifier } from '../providers/chat-sdk/settings.ts';
 import { createContainerBrowserComputer } from '../providers/container-browser/index.ts';
 import { createAgentBrowserComputer } from '../providers/agent-browser/index.ts';
 import { readBrowserBackend } from './browser-backend.ts';
+import { createChromeBridge } from '../providers/agent-browser/network.ts';
 import {
   createSelectableBrowserComputer,
   probeKasmvncBrowser,
@@ -500,30 +501,65 @@ export function createDefaultAdapters(
         return { provider: 'openrouter', key: routerKey, model: 'openai/gpt-6-luna-decisions' };
     },
   });
+  /* The owner's own Chrome is reached through the Lume Bridge extension: the extension dials
+     this bridge on loopback with a token the app shows once, and the bridge answers the browser
+     stack as a CDP browser, so snapshots, refs and real input events are the same code path. */
+  const chromeBridge = createChromeBridge({ dataRoot, env });
+  void chromeBridge.start().catch((error: unknown) =>
+    console.warn(
+      JSON.stringify({
+        event: 'chrome_bridge_failed',
+        reason: error instanceof Error ? error.message : String(error),
+      }),
+    ),
+  );
   const selectBrowserComputer = () => {
     const nodBrowser = createContainerBrowserComputer({
       dataRoot,
       container: env.BROWSER_CONTAINER,
     });
+    /* A Chrome the owner already has open: one tab is opened there per session and Lume works in
+       it while they watch. The extension must be connected, because there is no other way in. */
+    const chromeBrowser = createAgentBrowserComputer({
+      dataRoot: join(dataRoot, 'chrome-bridge'),
+      cdpUrl: chromeBridge.url,
+      headless: false,
+    });
     /* The separate Kasm browser is the KasmVNC session already running on this computer. Its
        address comes from the environment when it is set and from the default loopback ports
        otherwise, and the user's switch decides per session which of the two is used. */
     const kasm = resolveBrowserBackend({ ...env, NOD_BROWSER_BACKEND: 'kasmvnc' });
-    if (kasm.backend !== 'kasmvnc') {
-      if (kasm.fallbackReason)
-        console.warn(JSON.stringify({ event: 'browser_backend_fallback', reason: kasm.fallbackReason }));
-      return nodBrowser;
-    }
+    if (kasm.backend !== 'kasmvnc' && kasm.fallbackReason)
+      console.warn(JSON.stringify({ event: 'browser_backend_fallback', reason: kasm.fallbackReason }));
+    const kasmvnc =
+      kasm.backend === 'kasmvnc'
+        ? createAgentBrowserComputer({
+            dataRoot: join(dataRoot, 'kasmvnc-browser'),
+            cdpUrl: kasm.cdpUrl,
+            headless: false,
+          })
+        : undefined;
     return createSelectableBrowserComputer({
       nod: nodBrowser,
-      kasmvnc: createAgentBrowserComputer({
-        dataRoot: join(dataRoot, 'kasmvnc-browser'),
-        cdpUrl: kasm.cdpUrl,
-        headless: false,
-      }),
-      probe: () => probeKasmvncBrowser(kasm.cdpUrl),
-      preferred: async () =>
-        (await readBrowserBackend(dataRoot)) === 'kasm' ? 'kasmvnc' : 'nod',
+      kasmvnc: kasmvnc ?? nodBrowser,
+      chrome: chromeBrowser,
+      probe: () =>
+        kasmvnc
+          ? probeKasmvncBrowser(kasm.cdpUrl)
+          : Promise.resolve({ ok: false as const, reason: '' }),
+      chromeReady: async () =>
+        chromeBridge.status().connected
+          ? { ok: true as const }
+          : {
+              ok: false as const,
+              reason:
+                'The Lume Bridge extension is not connected to Chrome, so Lume went back to its own browser.',
+            },
+      preferred: async () => {
+        const stored = await readBrowserBackend(dataRoot);
+        if (stored === 'chrome') return 'chrome';
+        return stored === 'kasm' && kasmvnc ? 'kasmvnc' : 'nod';
+      },
       onFallback: (reason) =>
         console.warn(JSON.stringify({ event: 'browser_backend_fallback', reason })),
     });
@@ -3374,6 +3410,7 @@ async function initializeApplication(
     }
   };
   const app = await createApp({
+    chromeBridge,
     failureLog: diagnostics.failure,
     controlTransport: instinctControl,
     rateLimit: options.rateLimit,

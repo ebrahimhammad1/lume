@@ -74,26 +74,39 @@ export async function probeKasmvncBrowser(
 export function createSelectableBrowserComputer(options: {
   nod: Computer;
   kasmvnc: Computer;
+  /* The owner's own Chrome, reached through the Lume Bridge extension. It is a third choice
+     beside Lume's browser and the Kasm browser, and it is only used while the extension is
+     connected, so a closed Chrome falls back to Lume's own browser instead of failing. */
+  chrome?: Computer;
   probe: () => Promise<{ ok: true } | { ok: false; reason: string }>;
+  chromeReady?: () => Promise<{ ok: true } | { ok: false; reason: string }>;
   /* Which browser the user asked for. Read when a session starts, so the switch applies to
      the next session instead of pulling a session out from under someone. */
-  preferred?: () => Promise<'nod' | 'kasmvnc'>;
+  preferred?: () => Promise<'nod' | 'kasmvnc' | 'chrome'>;
   onFallback?: (reason: string) => void;
 }): Computer {
-  const { nod, kasmvnc } = options;
+  const { nod, kasmvnc, chrome } = options;
   const chosen = new Map<string, Promise<Computer>>();
   const resolved = new Map<string, Computer>();
   const choose = (threadId: string) => {
     let pick = chosen.get(threadId);
     if (!pick) {
       pick = (options.preferred ? options.preferred() : Promise.resolve('nod'))
-        .then((wanted) => (wanted === 'kasmvnc' ? options.probe() : Promise.resolve({ ok: false as const, reason: '' })))
-        .then((result) => {
-          if (!result.ok) {
-            if (result.reason) options.onFallback?.(result.reason);
-            return nod;
+        .then(async (wanted): Promise<{ computer: Computer } | { reason: string }> => {
+          if (wanted === 'chrome' && options.chrome && options.chromeReady) {
+            const ready = await options.chromeReady();
+            return ready.ok ? { computer: options.chrome } : { reason: ready.reason };
           }
-          return kasmvnc;
+          if (wanted === 'kasmvnc') {
+            const ready = await options.probe();
+            return ready.ok ? { computer: kasmvnc } : { reason: ready.reason };
+          }
+          return { computer: nod };
+        })
+        .then((result) => {
+          if ('computer' in result) return result.computer;
+          if (result.reason) options.onFallback?.(result.reason);
+          return nod;
         })
         .catch((error: unknown) => {
           options.onFallback?.(
@@ -123,7 +136,8 @@ export function createSelectableBrowserComputer(options: {
     nod.signInMethods &&
     kasmvnc.signInMethods &&
     nod.selectSignInMethod &&
-    kasmvnc.selectSignInMethod
+    kasmvnc.selectSignInMethod &&
+    (!chrome || (chrome.signInMethods && chrome.selectSignInMethod))
       ? {
           signInMethods: async (...args: Parameters<NonNullable<Computer['signInMethods']>>) =>
             (await current(args[0])).signInMethods!(...args),
@@ -136,10 +150,12 @@ export function createSelectableBrowserComputer(options: {
     bindProfile: async (threadId, profileId) => {
       await nod.bindProfile(threadId, profileId);
       await kasmvnc.bindProfile(threadId, profileId);
+      await chrome?.bindProfile(threadId, profileId);
     },
     deleteProfile: async (profileId) => {
       await nod.deleteProfile(profileId);
       await kasmvnc.deleteProfile(profileId);
+      await chrome?.deleteProfile(profileId);
     },
     act: async (threadId, input, signal) => (await choose(threadId)).act(threadId, input, signal),
     download: async (threadId, input, signal) =>

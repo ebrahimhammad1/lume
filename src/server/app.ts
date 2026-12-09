@@ -234,6 +234,20 @@ export interface AppDependencies {
   /* The Instinct control channel asks Lume for a settings or model change through Lume's own
      API, so every verb keeps the same validation, audit and guards as the screen it mirrors. */
   controlTransport?: { inject?: ControlRequest };
+  /* The loopback bridge the owner's own Chrome connects to through the Lume Bridge extension.
+     Its token is a secret for that socket only: it never leaves this machine. */
+  chromeBridge?: {
+    status(): {
+      running: boolean;
+      port: number;
+      token: string;
+      extensionPath: string;
+      connected: boolean;
+      url: string;
+      tabs: number;
+    };
+    install(): Promise<string>;
+  };
 }
 
 export async function createApp(dependencies: AppDependencies = {}) {
@@ -861,11 +875,17 @@ export async function createApp(dependencies: AppDependencies = {}) {
         kasmBrowser.backend === 'kasmvnc'
           ? (await probeKasmvncBrowser(kasmBrowser.cdpUrl)).ok
           : false,
+      chrome: dependencies.chromeBridge?.status().connected ?? false,
     },
   }));
   app.post('/api/browser/backend', async (request, reply) => {
     const body = z.object({ backend: browserBackend }).strict().safeParse(request.body);
-    if (!body.success) return reply.code(400).send({ error: 'Choose Lume or the Kasm browser.' });
+    if (!body.success)
+      return reply.code(400).send({ error: 'Choose Lume, the Kasm browser or your own Chrome.' });
+    if (body.data.backend === 'chrome' && !dependencies.chromeBridge?.status().connected)
+      return reply
+        .code(409)
+        .send({ error: 'Load the Lume Bridge extension in Chrome and connect it first.' });
     if (body.data.backend === 'kasm') {
       if (kasmBrowser.backend !== 'kasmvnc')
         return reply.code(409).send({ error: 'The Kasm browser is not set up on this computer.' });
@@ -874,6 +894,27 @@ export async function createApp(dependencies: AppDependencies = {}) {
         return reply.code(409).send({ error: 'Start the Kasm browser first, then switch to it.' });
     }
     return { backend: await writeBrowserBackend(dataRoot, body.data.backend) };
+  });
+  /* The owner's own Chrome: where the extension folder is, what token it needs, and whether it
+     is talking to Lume right now. The window shows this once so the extension is loaded and
+     connected by hand, which is the only step this feature needs from the owner. */
+  app.get('/api/chrome-bridge', async () => {
+    const bridge = dependencies.chromeBridge;
+    if (!bridge) return { available: false };
+    const current = bridge.status();
+    return {
+      available: current.running,
+      connected: current.connected,
+      port: current.port,
+      token: current.token,
+      extensionPath: current.extensionPath,
+      tabs: current.tabs,
+    };
+  });
+  app.post('/api/chrome-bridge/extension', async () => {
+    const bridge = dependencies.chromeBridge;
+    if (!bridge) return { available: false };
+    return { extensionPath: await bridge.install() };
   });
   app.get('/api/browser/view', async () => {
     const backend = await readBrowserBackend(dataRoot);

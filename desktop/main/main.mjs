@@ -1922,6 +1922,58 @@ async function useRealChrome() {
   }
 }
 
+/*
+ * The owner's own Chrome, the way Chrome 136 and later allow it: a small extension loaded once
+ * dials a loopback bridge inside Lume and carries each command to chrome.debugger for the tab it
+ * belongs to. Lume opens a tab in that Chrome and works in it while the owner watches. Nothing is
+ * installed for them and no debugging port is opened on their profile.
+ */
+async function useExtensionChrome() {
+  try {
+    const response = await engineRequest('/api/chrome-bridge', {
+      headers: { Origin: engineOrigin },
+    });
+    const state = await response.json().catch(() => undefined);
+    if (!state || state.available !== true) {
+      await dialog.showMessageBox({
+        message: 'Lume is not ready to reach Chrome yet.',
+        detail: 'The bridge that Chrome connects to did not start. Restart Lume and choose this again.',
+        buttons: ['OK'],
+      });
+      return;
+    }
+    if (!state.connected) {
+      await dialog.showMessageBox({
+        message: 'Load the Lume Bridge extension in Chrome first.',
+        detail: [
+          'Once only:',
+          '1. Open Chrome and go to chrome://extensions',
+          '2. Turn on Developer mode (top right)',
+          `3. Choose Load unpacked and pick this folder:\n${state.extensionPath}`,
+          `4. Open the Lume Bridge extension, paste this token, and press Save and connect:\n${state.token}`,
+          '5. Then choose this menu item again.',
+          '',
+          'Leave Chrome open while Lume works; Lume opens a tab there and works in it while you watch.',
+        ].join('\n'),
+        buttons: ['OK'],
+      });
+      return;
+    }
+    await chooseBrowserBackend('chrome');
+    await dialog.showMessageBox({
+      message: 'Lume will work in your own Chrome from the next browser session.',
+      detail: `Chrome is connected through the Lume Bridge extension on port ${state.port}. Lume opens a tab in this Chrome and works in it while you watch. If Chrome closes or the extension disconnects, Lume goes back to its own browser.`,
+      buttons: ['OK'],
+    });
+  } catch (error) {
+    await dialog.showMessageBox({
+      message: 'Lume could not switch to your Chrome.',
+      detail: error instanceof Error ? error.message : String(error),
+      buttons: ['OK'],
+    });
+  }
+}
+
 async function useOwnBrowser() {
   try {
     await chooseBrowserBackend('lume');
@@ -2598,6 +2650,7 @@ function refreshUpdateMenu() {
           : []),
         { type: 'separator' },
         { label: 'Use My Chrome for Browsing…', click: () => void useRealChrome() },
+        { label: 'Use My Chrome with the Lume Extension…', click: () => void useExtensionChrome() },
         { label: "Use Lume's Own Browser", click: () => void useOwnBrowser() },
         { type: 'separator' },
         { label: 'Quit Lume', click: () => app.quit() },
@@ -3633,6 +3686,7 @@ else {
               { label: 'Replay onboarding…', click: replayOnboarding },
               { type: 'separator' },
               { label: 'Use My Chrome for Browsing…', click: () => void useRealChrome() },
+              { label: 'Use My Chrome with the Lume Extension…', click: () => void useExtensionChrome() },
               { label: "Use Lume's Own Browser", click: () => void useOwnBrowser() },
               { type: 'separator' },
               {

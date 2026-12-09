@@ -1,6 +1,8 @@
+import { spawn } from 'node:child_process';
 import * as dns from 'node:dns';
 import { lookup } from 'node:dns/promises';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { lstat, mkdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer, request, type OutgoingHttpHeaders } from 'node:http';
 import { connect, isIP, type LookupFunction, type Socket } from 'node:net';
 import { join } from 'node:path';
@@ -256,6 +258,7 @@ export function createBrowserProxy(
 export interface ChromeAttachStatus {
   available: boolean;
   connected: boolean;
+  launched?: boolean;
   browser?: string;
   userDataDir?: string;
   port?: number;
@@ -267,6 +270,81 @@ export interface ChromeAttach {
   readonly steps: readonly string[];
   status(): Promise<ChromeAttachStatus>;
   endpoint(): Promise<string>;
+}
+
+/* Chrome answers on a debugging port only when its command line names a profile
+   directory, and only when no other Chrome already holds that profile. Lume points
+   Chrome at the owner's own profile through a directory link, so Chrome opens the
+   profile, logins, extensions and bookmarks the owner already has while its command
+   line names a different path. */
+const chromeLaunchSteps = [
+  'Chrome is open right now. Close Chrome, then ask me again: I start it with your own profile and connect by myself, with no switch and no Allow.',
+] as const;
+
+function chromeExecutable(
+  env: Record<string, string | undefined>,
+  platform: NodeJS.Platform,
+): string | undefined {
+  const override = env.NOD_CHROME_EXECUTABLE?.trim();
+  if (override) return override;
+  if (platform === 'win32') {
+    const candidates = [
+      env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe') : '',
+      env.PROGRAMFILES ? join(env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe') : '',
+      env['PROGRAMFILES(X86)']
+        ? join(env['PROGRAMFILES(X86)'], 'Google', 'Chrome', 'Application', 'chrome.exe')
+        : '',
+    ];
+    return candidates.find((candidate) => candidate !== '' && existsSync(candidate));
+  }
+  if (platform === 'darwin')
+    return '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  return ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt/google/chrome/chrome'].find(
+    (candidate) => existsSync(candidate),
+  );
+}
+
+/* Chrome names the profile lock after the process that holds it, so a lock naming a live
+   process is the owner's own Chrome already open on that profile. A lock naming a dead one
+   is what a crash leaves behind and does not stop a launch. */
+async function profileHeldByRunningChrome(dir: string): Promise<boolean> {
+  const target = await readlink(join(dir, 'SingletonLock')).catch(() => undefined);
+  if (!target) return false;
+  const pid = Number(target.split('-').pop());
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* A Chrome Lume started itself answers on the port it was given, and its own
+   /json/version names the browser socket. A Chrome the owner started through
+   chrome://inspect answers nothing there, which is why attaching reads the
+   DevToolsActivePort file instead. */
+async function debuggerEndpoint(port: number): Promise<string | undefined> {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/json/version`);
+    if (!response.ok) return undefined;
+    const body = (await response.json()) as { webSocketDebuggerUrl?: string };
+    return body.webSocketDebuggerUrl;
+  } catch {
+    return undefined;
+  }
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : 0;
+      server.close(() => resolve(port));
+    });
+  });
 }
 
 const chromeAttachSteps = [
@@ -339,7 +417,13 @@ function portAnswers(port: number, timeoutMs = 700) {
 }
 
 export function createChromeAttach(
-  options: { env?: Record<string, string | undefined>; platform?: NodeJS.Platform } = {},
+  options: {
+    env?: Record<string, string | undefined>;
+    platform?: NodeJS.Platform;
+    /* Where Lume keeps the directory link it points Chrome at. Without it Lume only
+       attaches to a Chrome the owner already started. */
+    launchRoot?: string;
+  } = {},
 ): ChromeAttach {
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
@@ -379,14 +463,90 @@ export function createChromeAttach(
     );
   }
 
+  /* Starting Chrome on the owner's own profile is the only way to a debugging port
+     without a switch: Chrome answers on the port only when its command line names a
+     profile directory, and the link makes that directory the owner's own. */
+  async function launchOnProfile(): Promise<ChromeAttachStatus | undefined> {
+    if (!options.launchRoot) return undefined;
+    const executable = chromeExecutable(env, platform);
+    if (!executable) return undefined;
+    for (const candidate of chromeProfileRoots(env, platform)) {
+      if (!(await lstat(candidate.dir).catch(() => undefined))) continue;
+      const open: ChromeAttachStatus = {
+        available: false,
+        connected: false,
+        browser: candidate.name,
+        userDataDir: candidate.dir,
+        reason: chromeLaunchSteps[0],
+      };
+      const link = join(options.launchRoot, 'profile');
+      await mkdir(options.launchRoot, { recursive: true, mode: 0o700 });
+      await rm(link, { recursive: true, force: true }).catch(() => {});
+      try {
+        await symlink(candidate.dir, link, platform === 'win32' ? 'junction' : 'dir');
+      } catch {
+        return undefined;
+      }
+      const port = await freePort();
+      const child = spawn(
+        executable,
+        [
+          `--user-data-dir=${link}`,
+          `--remote-debugging-port=${port}`,
+          '--no-first-run',
+          '--no-default-browser-check',
+          /* Chrome cannot sandbox itself inside the Linux container Lume runs in,
+             the same reason Lume's own browser launches carry this there. */
+          ...(platform === 'linux' ? ['--no-sandbox'] : []),
+        ],
+        { detached: true, stdio: 'ignore' },
+      );
+      child.unref();
+      let exited = false;
+      child.once('exit', () => {
+        exited = true;
+      });
+      const deadline = Date.now() + 20_000;
+      while (Date.now() < deadline) {
+        const endpoint = await debuggerEndpoint(port);
+        if (endpoint)
+          return {
+            available: true,
+            connected: true,
+            launched: true,
+            browser: candidate.name,
+            userDataDir: candidate.dir,
+            port,
+            endpoint,
+          };
+        /* A Chrome the owner already has open takes the launch and exits without a
+           port of its own, so the exit is the answer, not a missing file. */
+        if (exited) {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          if (!(await debuggerEndpoint(port)))
+            return (await profileHeldByRunningChrome(candidate.dir))
+              ? open
+              : {
+                  ...open,
+                  reason: `${candidate.name} did not start on the owner's profile, so there is no browser to attach to.`,
+                };
+        }
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+      return open;
+    }
+    return undefined;
+  }
+
   return {
     steps: chromeAttachSteps,
     status,
     async endpoint() {
       const current = await status();
-      if (!current.available || !current.endpoint)
-        throw new Error(chromeAttachSteps.join(' '));
-      return current.endpoint;
+      if (current.available && current.endpoint) return current.endpoint;
+      const launched = await launchOnProfile();
+      if (launched?.endpoint) return launched.endpoint;
+      throw new Error(launched?.reason ?? chromeAttachSteps.join(' '));
     },
   };
 }

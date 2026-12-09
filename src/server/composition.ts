@@ -356,8 +356,16 @@ export function modelEnvironment(
    debugging endpoint is. Nothing is cached inside it, because Chrome rewrites that answer
    every time it starts. */
 let chromeAttachInstance: ChromeAttach | undefined;
-function chromeAttachFor(env: Record<string, string | undefined> = process.env) {
-  chromeAttachInstance ??= createChromeAttach({ env });
+let chromeLaunchRoot: string | undefined;
+function chromeAttachFor(
+  env: Record<string, string | undefined> = process.env,
+  launchRoot?: string,
+) {
+  if (launchRoot) chromeLaunchRoot ??= launchRoot;
+  chromeAttachInstance ??= createChromeAttach({
+    env,
+    ...(chromeLaunchRoot ? { launchRoot: chromeLaunchRoot } : {}),
+  });
   return chromeAttachInstance;
 }
 
@@ -510,7 +518,7 @@ export function createDefaultAdapters(
         return { provider: 'openrouter', key: routerKey, model: 'openai/gpt-6-luna-decisions' };
     },
   });
-  const chromeAttach = chromeAttachFor(env);
+  const chromeAttach = chromeAttachFor(env, join(dataRoot, 'chrome-launch'));
   const selectBrowserComputer = () => {
     const nodBrowser = createContainerBrowserComputer({
       dataRoot,

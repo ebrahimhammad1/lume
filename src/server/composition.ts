@@ -545,15 +545,11 @@ export function createDefaultAdapters(
           ? probeKasmvncBrowser(kasm.cdpUrl)
           : Promise.resolve({ ok: false as const, reason: '' }),
       chrome: chromeBrowser,
-      chromeReady: async () => {
-        const attach = await chromeAttach.status();
-        return attach.available
-          ? { ok: true as const }
-          : {
-              ok: false as const,
-              reason: `${attach.reason ?? 'Chrome is not reachable.'} Lume went back to its own browser.`,
-            };
-      },
+      /* The owner's Chrome is the browser, so the switch stays on it whether or not it is
+         listening this second: an action taken while Chrome is closed says how to turn it on,
+         and the next action connects by itself. Falling back to Lume's own browser here would
+         quietly lose the logins the owner asked for. */
+      chromeReady: async () => ({ ok: true as const }),
       preferred: () => readBrowserBackend(dataRoot),
       onFallback: (reason) =>
         console.warn(JSON.stringify({ event: 'browser_backend_fallback', reason })),

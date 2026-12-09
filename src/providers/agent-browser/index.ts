@@ -1020,6 +1020,19 @@ export function createAgentBrowserComputer(options: {
           await command(state, { action: 'navigate', url: url.href }, { signal });
           state.saved.navigationFailed = false;
         } catch (error) {
+          /* Chrome not listening yet is not a broken session: it is a browser that is not open,
+             and the next attempt connects by itself once the owner turns remote debugging on.
+             Marking the session failed here would make that retry impossible. */
+          if (
+            error instanceof Error &&
+            !(error instanceof DaemonCommandError) &&
+            !(error instanceof BrowserActionError)
+          ) {
+            state.started = false;
+            state.saved.navigationFailed = false;
+            state.socket = undefined;
+            throw error;
+          }
           if (
             (error instanceof DaemonCommandError ||
               (error instanceof BrowserActionError &&

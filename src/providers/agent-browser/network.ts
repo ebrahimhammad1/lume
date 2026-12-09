@@ -270,9 +270,8 @@ export interface ChromeAttach {
 }
 
 const chromeAttachSteps = [
-  'Open Google Chrome 144 or later.',
-  'Go to chrome://inspect/#remote-debugging and turn on “Allow remote debugging for this browser instance”.',
-  'Choose this menu item again, and click Allow in the Chrome dialog within 60 seconds.',
+  'Open Google Chrome 144 or later, go to chrome://inspect/#remote-debugging, and turn on “Allow remote debugging for this browser instance”.',
+  'Then ask me to use the browser again: I connect on my own, and Chrome asks you to Allow within 60 seconds.',
 ] as const;
 
 /* Chrome keeps one profile root per channel, and only the one that is running
@@ -386,7 +385,7 @@ export function createChromeAttach(
     async endpoint() {
       const current = await status();
       if (!current.available || !current.endpoint)
-        throw new Error(current.reason ?? 'Chrome is not reachable from Lume.');
+        throw new Error(chromeAttachSteps.join(' '));
       return current.endpoint;
     },
   };

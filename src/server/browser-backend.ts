@@ -19,9 +19,9 @@ export async function readBrowserBackend(dataRoot: string): Promise<BrowserBacke
   try {
     const stored = JSON.parse(await readFile(file(dataRoot), 'utf8')) as { backend?: unknown };
     const parsed = browserBackend.safeParse(stored.backend);
-    return parsed.success ? parsed.data : 'lume';
+    return parsed.success ? parsed.data : 'chrome';
   } catch {
-    return 'lume';
+    return 'chrome';
   }
 }
 

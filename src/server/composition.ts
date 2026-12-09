@@ -81,7 +81,7 @@ import { createChatSdkSetupVerifier } from '../providers/chat-sdk/settings.ts';
 import { createContainerBrowserComputer } from '../providers/container-browser/index.ts';
 import { createAgentBrowserComputer } from '../providers/agent-browser/index.ts';
 import { chooseBrowserComputer, readBrowserBackend } from './browser-backend.ts';
-import { createChromeBridge } from '../providers/agent-browser/network.ts';
+import { createChromeAttach, type ChromeAttach } from '../providers/agent-browser/network.ts';
 import {
   createSelectableBrowserComputer,
   probeKasmvncBrowser,
@@ -352,12 +352,13 @@ export function modelEnvironment(
   };
 }
 
-/* One bridge per process: the extension dials a single port, and both the adapter set and the
-   app need the same instance. */
-let chromeBridgeInstance: ReturnType<typeof createChromeBridge> | undefined;
-function chromeBridgeFor(env: Record<string, string | undefined> = process.env) {
-  chromeBridgeInstance ??= createChromeBridge({ dataRoot, env });
-  return chromeBridgeInstance;
+/* One reader per process: the adapter set and the app ask the same object where Chrome's
+   debugging endpoint is. Nothing is cached inside it, because Chrome rewrites that answer
+   every time it starts. */
+let chromeAttachInstance: ChromeAttach | undefined;
+function chromeAttachFor(env: Record<string, string | undefined> = process.env) {
+  chromeAttachInstance ??= createChromeAttach({ env });
+  return chromeAttachInstance;
 }
 
 export function createDefaultAdapters(
@@ -509,25 +510,18 @@ export function createDefaultAdapters(
         return { provider: 'openrouter', key: routerKey, model: 'openai/gpt-6-luna-decisions' };
     },
   });
-  const chromeBridge = chromeBridgeFor(env);
-  void chromeBridge.start().catch((error: unknown) =>
-    console.warn(
-      JSON.stringify({
-        event: 'chrome_bridge_failed',
-        reason: error instanceof Error ? error.message : String(error),
-      }),
-    ),
-  );
+  const chromeAttach = chromeAttachFor(env);
   const selectBrowserComputer = () => {
     const nodBrowser = createContainerBrowserComputer({
       dataRoot,
       container: env.BROWSER_CONTAINER,
     });
-    /* A Chrome the owner already has open: one tab is opened there per session and Lume works in
-       it while they watch. The extension must be connected, because there is no other way in. */
+    /* A Chrome the owner already has open: Lume attaches to it through Chrome's own remote
+       debugging endpoint and works in a tab there while they watch. The endpoint is read when a
+       session starts, never cached, so a Chrome that was closed and opened again is found again. */
     const chromeBrowser = createAgentBrowserComputer({
-      dataRoot: join(dataRoot, 'chrome-bridge'),
-      cdpUrl: chromeBridge.url,
+      dataRoot: join(dataRoot, 'chrome-attach'),
+      cdpUrl: () => chromeAttach.endpoint(),
       headless: false,
     });
     /* The separate Kasm browser is the KasmVNC session already running on this computer. Its
@@ -551,14 +545,15 @@ export function createDefaultAdapters(
           ? probeKasmvncBrowser(kasm.cdpUrl)
           : Promise.resolve({ ok: false as const, reason: '' }),
       chrome: chromeBrowser,
-      chromeReady: async () =>
-        chromeBridge.status().connected
+      chromeReady: async () => {
+        const attach = await chromeAttach.status();
+        return attach.available
           ? { ok: true as const }
           : {
               ok: false as const,
-              reason:
-                'The Lume Bridge extension is not connected to Chrome, so Lume went back to its own browser.',
-            },
+              reason: `${attach.reason ?? 'Chrome is not reachable.'} Lume went back to its own browser.`,
+            };
+      },
       preferred: () => readBrowserBackend(dataRoot),
       onFallback: (reason) =>
         console.warn(JSON.stringify({ event: 'browser_backend_fallback', reason })),
@@ -3410,7 +3405,7 @@ async function initializeApplication(
     }
   };
   const app = await createApp({
-    chromeBridge: chromeBridgeFor(),
+    chromeAttach: chromeAttachFor(),
     failureLog: diagnostics.failure,
     controlTransport: instinctControl,
     rateLimit: options.rateLimit,

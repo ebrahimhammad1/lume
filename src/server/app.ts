@@ -14,6 +14,7 @@ import type { PoolClient } from 'pg';
 import type { SpeechService } from './speech.ts';
 import { browserBackend, readBrowserBackend, writeBrowserBackend } from './browser-backend.ts';
 import { probeKasmvncBrowser, resolveBrowserBackend } from '../providers/kasmvnc-browser/index.ts';
+import type { ChromeAttach } from '../providers/agent-browser/network.ts';
 import { messageInput, registerAudioMessages } from './audio-messages.ts';
 import { messageTooLongError } from '../shared/message-limits.ts';
 import type { ServerResponse } from 'node:http';
@@ -234,20 +235,10 @@ export interface AppDependencies {
   /* The Instinct control channel asks Lume for a settings or model change through Lume's own
      API, so every verb keeps the same validation, audit and guards as the screen it mirrors. */
   controlTransport?: { inject?: ControlRequest };
-  /* The loopback bridge the owner's own Chrome connects to through the Lume Bridge extension.
-     Its token is a secret for that socket only: it never leaves this machine. */
-  chromeBridge?: {
-    status(): {
-      running: boolean;
-      port: number;
-      token: string;
-      extensionPath: string;
-      connected: boolean;
-      url: string;
-      tabs: number;
-    };
-    install(): Promise<string>;
-  };
+  /* The owner's own Chrome, reached through Chrome's own remote debugging endpoint. Nothing
+     secret crosses this boundary: the endpoint is loopback, and Chrome asks the owner to allow
+     the connection itself. */
+  chromeAttach?: ChromeAttach;
 }
 
 export async function createApp(dependencies: AppDependencies = {}) {
@@ -875,17 +866,20 @@ export async function createApp(dependencies: AppDependencies = {}) {
         kasmBrowser.backend === 'kasmvnc'
           ? (await probeKasmvncBrowser(kasmBrowser.cdpUrl)).ok
           : false,
-      chrome: dependencies.chromeBridge?.status().connected ?? false,
+      chrome: (await dependencies.chromeAttach?.status())?.available ?? false,
     },
   }));
   app.post('/api/browser/backend', async (request, reply) => {
     const body = z.object({ backend: browserBackend }).strict().safeParse(request.body);
     if (!body.success)
       return reply.code(400).send({ error: 'Choose Lume, the Kasm browser or your own Chrome.' });
-    if (body.data.backend === 'chrome' && !dependencies.chromeBridge?.status().connected)
-      return reply
-        .code(409)
-        .send({ error: 'Load the Lume Bridge extension in Chrome and connect it first.' });
+    if (body.data.backend === 'chrome') {
+      const attach = await dependencies.chromeAttach?.status();
+      if (!attach?.available)
+        return reply.code(409).send({
+          error: attach?.reason ?? 'Chrome is not reachable from Lume yet.',
+        });
+    }
     if (body.data.backend === 'kasm') {
       if (kasmBrowser.backend !== 'kasmvnc')
         return reply.code(409).send({ error: 'The Kasm browser is not set up on this computer.' });
@@ -895,26 +889,14 @@ export async function createApp(dependencies: AppDependencies = {}) {
     }
     return { backend: await writeBrowserBackend(dataRoot, body.data.backend) };
   });
-  /* The owner's own Chrome: where the extension folder is, what token it needs, and whether it
-     is talking to Lume right now. The window shows this once so the extension is loaded and
-     connected by hand, which is the only step this feature needs from the owner. */
+  /* The owner's own Chrome: whether Chrome's debugging endpoint is there right now, and the
+     steps that turn it on. The switch in Chrome and the Allow dialog are the only things the
+     owner has to do, so the window shows them rather than a folder and a token. */
   app.get('/api/chrome-bridge', async () => {
-    const bridge = dependencies.chromeBridge;
-    if (!bridge) return { available: false };
-    const current = bridge.status();
-    return {
-      available: current.running,
-      connected: current.connected,
-      port: current.port,
-      token: current.token,
-      extensionPath: current.extensionPath,
-      tabs: current.tabs,
-    };
-  });
-  app.post('/api/chrome-bridge/extension', async () => {
-    const bridge = dependencies.chromeBridge;
-    if (!bridge) return { available: false };
-    return { extensionPath: await bridge.install() };
+    const attach = dependencies.chromeAttach;
+    if (!attach) return { available: false, connected: false, steps: [] };
+    const current = await attach.status();
+    return { ...current, steps: [...attach.steps] };
   });
   app.get('/api/browser/view', async () => {
     const backend = await readBrowserBackend(dataRoot);

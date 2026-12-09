@@ -244,7 +244,9 @@ export function createAgentBrowserComputer(options: {
   dataRoot: string;
   executable?: string;
   browserExecutable?: string;
-  cdpUrl?: string;
+  /* A fixed endpoint, or one read when the session starts: Chrome rewrites its debugging
+     endpoint every time it starts, so the owner's own Chrome is the second kind. */
+  cdpUrl?: string | (() => Promise<string>);
   sandbox?: boolean;
   platform?: NodeJS.Platform;
   headless?: boolean;
@@ -279,6 +281,8 @@ export function createAgentBrowserComputer(options: {
     options.executable ?? resolve(process.cwd(), 'node_modules/agent-browser/bin', nativeBinary());
   const run = options.run ?? runProcess;
   const privateNetwork = options.privateNetwork;
+  /* Captured here because command()'s own `options` argument shadows the factory's. */
+  const attachCdpUrl = options.cdpUrl;
   const requestDaemon = (...args: Parameters<typeof existingDaemonCommand>) =>
     diagnose(
       args[1].action === 'url' || args[1].action === 'screenshot' || args[1].action === 'snapshot'
@@ -559,7 +563,9 @@ export function createAgentBrowserComputer(options: {
     await writeFile(config, '{}', { mode: 0o600 });
     const initScript = resolve(runtimeRoot, 'browser-init.js');
     await writeFile(initScript, withoutPasskeys, { mode: 0o600 });
-    const attached = options.cdpUrl !== undefined;
+    const attachedUrl =
+      typeof attachCdpUrl === 'function' ? await attachCdpUrl() : attachCdpUrl;
+    const attached = attachedUrl !== undefined;
     if (!attached) state.proxy ??= createBrowserProxy({ privateNetwork });
     const proxyUrl = attached ? undefined : await state.proxy!.url();
     const profile = profilePath(state);
@@ -589,7 +595,7 @@ export function createAgentBrowserComputer(options: {
           '--session',
           browserSessionId(state.id),
           ...(attached
-            ? ['--cdp', options.cdpUrl!, '--no-webmcp', '--init-script', initScript, '--json']
+            ? ['--cdp', attachedUrl!, '--no-webmcp', '--init-script', initScript, '--json']
             : [
                 '--profile',
                 profile,

@@ -80,7 +80,7 @@ import { combineMessagingTransports } from '../providers/chat-sdk/combined.ts';
 import { createChatSdkSetupVerifier } from '../providers/chat-sdk/settings.ts';
 import { createContainerBrowserComputer } from '../providers/container-browser/index.ts';
 import { createAgentBrowserComputer } from '../providers/agent-browser/index.ts';
-import { readBrowserBackend } from './browser-backend.ts';
+import { chooseBrowserComputer, readBrowserBackend } from './browser-backend.ts';
 import { createChromeBridge } from '../providers/agent-browser/network.ts';
 import {
   createSelectableBrowserComputer,
@@ -531,22 +531,21 @@ export function createDefaultAdapters(
     const kasm = resolveBrowserBackend({ ...env, NOD_BROWSER_BACKEND: 'kasmvnc' });
     if (kasm.backend !== 'kasmvnc' && kasm.fallbackReason)
       console.warn(JSON.stringify({ event: 'browser_backend_fallback', reason: kasm.fallbackReason }));
-    const kasmvnc =
-      kasm.backend === 'kasmvnc'
-        ? createAgentBrowserComputer({
-            dataRoot: join(dataRoot, 'kasmvnc-browser'),
-            cdpUrl: kasm.cdpUrl,
-            headless: false,
-          })
-        : undefined;
-    return createSelectableBrowserComputer({
-      nod: nodBrowser,
-      kasmvnc: kasmvnc ?? nodBrowser,
-      chrome: chromeBrowser,
-      probe: () =>
-        kasmvnc
+    return chooseBrowserComputer({
+      lume: nodBrowser,
+      kasm:
+        kasm.backend === 'kasmvnc'
+          ? createAgentBrowserComputer({
+              dataRoot: join(dataRoot, 'kasmvnc-browser'),
+              cdpUrl: kasm.cdpUrl,
+              headless: false,
+            })
+          : nodBrowser,
+      kasmProbe: () =>
+        kasm.backend === 'kasmvnc'
           ? probeKasmvncBrowser(kasm.cdpUrl)
           : Promise.resolve({ ok: false as const, reason: '' }),
+      chrome: chromeBrowser,
       chromeReady: async () =>
         chromeBridge.status().connected
           ? { ok: true as const }
@@ -555,11 +554,7 @@ export function createDefaultAdapters(
               reason:
                 'The Lume Bridge extension is not connected to Chrome, so Lume went back to its own browser.',
             },
-      preferred: async () => {
-        const stored = await readBrowserBackend(dataRoot);
-        if (stored === 'chrome') return 'chrome';
-        return stored === 'kasm' && kasmvnc ? 'kasmvnc' : 'nod';
-      },
+      preferred: () => readBrowserBackend(dataRoot),
       onFallback: (reason) =>
         console.warn(JSON.stringify({ event: 'browser_backend_fallback', reason })),
     });

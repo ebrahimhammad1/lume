@@ -1,6 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
+import type { Computer } from '../ports/computer.ts';
+import { createSelectableBrowserComputer } from '../providers/kasmvnc-browser/index.ts';
 
 /* Which browser the user asked for. Lume's own browser runs inside Lume; the separate Kasm
    browser is the KasmVNC session that already runs on this computer (the browser-share
@@ -30,4 +32,36 @@ export async function writeBrowserBackend(
   const choice = browserBackend.parse(backend);
   await writeFile(file(dataRoot), JSON.stringify({ backend: choice }), { mode: 0o600 });
   return choice;
+}
+
+/* One place where the three browsers meet. Lume's own browser and the Kasm browser keep the
+   switch they already had, and the owner's own Chrome sits above it: when they picked it and the
+   Lume Bridge extension is connected, every session goes there, and when it is not connected the
+   switch underneath decides. The choice is read when a session starts, never mid-session. */
+export function chooseBrowserComputer(options: {
+  lume: Computer;
+  kasm: Computer;
+  kasmProbe: () => Promise<{ ok: true } | { ok: false; reason: string }>;
+  chrome: Computer;
+  chromeReady: () => Promise<{ ok: true } | { ok: false; reason: string }>;
+  preferred: () => Promise<BrowserBackend>;
+  onFallback: (reason: string) => void;
+}): Computer {
+  const inner = createSelectableBrowserComputer({
+    nod: options.lume,
+    kasmvnc: options.kasm,
+    probe: options.kasmProbe,
+    preferred: async () => ((await options.preferred()) === 'kasm' ? 'kasmvnc' : 'nod'),
+    onFallback: options.onFallback,
+  });
+  /* The switch itself is the same one Lume already had: two slots and a probe. The owner's Chrome
+     takes the probed slot when they picked it, so a Chrome that is not connected falls back to
+     whatever the switch underneath decides instead of failing the action. */
+  return createSelectableBrowserComputer({
+    nod: inner,
+    kasmvnc: options.chrome,
+    probe: options.chromeReady,
+    preferred: async () => ((await options.preferred()) === 'chrome' ? 'kasmvnc' : 'nod'),
+    onFallback: options.onFallback,
+  });
 }

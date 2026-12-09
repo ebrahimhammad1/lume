@@ -352,6 +352,14 @@ export function modelEnvironment(
   };
 }
 
+/* One bridge per process: the extension dials a single port, and both the adapter set and the
+   app need the same instance. */
+let chromeBridgeInstance: ReturnType<typeof createChromeBridge> | undefined;
+function chromeBridgeFor(env: Record<string, string | undefined>) {
+  chromeBridgeInstance ??= createChromeBridge({ dataRoot, env });
+  return chromeBridgeInstance;
+}
+
 export function createDefaultAdapters(
   env: Record<string, string | undefined> = process.env,
 ): ApplicationAdapters {
@@ -501,10 +509,7 @@ export function createDefaultAdapters(
         return { provider: 'openrouter', key: routerKey, model: 'openai/gpt-6-luna-decisions' };
     },
   });
-  /* The owner's own Chrome is reached through the Lume Bridge extension: the extension dials
-     this bridge on loopback with a token the app shows once, and the bridge answers the browser
-     stack as a CDP browser, so snapshots, refs and real input events are the same code path. */
-  const chromeBridge = createChromeBridge({ dataRoot, env });
+  const chromeBridge = chromeBridgeFor(env);
   void chromeBridge.start().catch((error: unknown) =>
     console.warn(
       JSON.stringify({
@@ -3405,7 +3410,7 @@ async function initializeApplication(
     }
   };
   const app = await createApp({
-    chromeBridge,
+    chromeBridge: chromeBridgeFor(env),
     failureLog: diagnostics.failure,
     controlTransport: instinctControl,
     rateLimit: options.rateLimit,

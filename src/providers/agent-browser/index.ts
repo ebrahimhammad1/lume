@@ -283,6 +283,9 @@ export function createAgentBrowserComputer(options: {
   const privateNetwork = options.privateNetwork;
   /* Captured here because command()'s own `options` argument shadows the factory's. */
   const attachCdpUrl = options.cdpUrl;
+  /* Chrome's remote-debugging endpoint serves one client at a time, and the daemon holds
+     it, so a second inspector connection is impossible: attached sessions use the daemon. */
+  const attached = Boolean(attachCdpUrl);
   const requestDaemon = (...args: Parameters<typeof existingDaemonCommand>) =>
     diagnose(
       args[1].action === 'url' || args[1].action === 'screenshot' || args[1].action === 'snapshot'
@@ -870,7 +873,8 @@ export function createAgentBrowserComputer(options: {
     if (!Number.isInteger(offset) || offset < 0)
       throw new Error('Choose a non-negative page offset.');
     const snapshot = async () => {
-      const devtools = state.secrets.size ? await inspector(state) : undefined;
+      const devtools =
+        state.secrets.size ? await inspector(state).catch(() => undefined) : undefined;
       try {
         await devtools?.mask(true, [], false, true);
         return await observationCommand(
@@ -1230,25 +1234,25 @@ export function createAgentBrowserComputer(options: {
           const script = input.script ?? '';
           if (!script.trim()) throw new Error('Provide a script.');
           const url = await currentUrl(state, signal);
-          const devtools = await inspector(state);
+          const devtools = attached ? undefined : await inspector(state);
           let read;
           try {
-            if (state.sealedDocument) {
+            if (devtools && state.sealedDocument) {
               const current = await devtools.document().catch(() => undefined);
               if (!current || current === state.sealedDocument)
                 throw new BrowserActionError('browser_script_paused');
               delete state.sealedDocument;
             }
-            if (state.secrets.size && (await devtools.holding()))
+            if (devtools && state.secrets.size && (await devtools.holding()))
               throw new BrowserActionError('browser_script_paused');
-            read = await devtools.readOnly(script);
-            if (!read) {
+            read = await devtools?.readOnly(script);
+            if (devtools && !read) {
               if (input.readOnly) throw new BrowserActionError('browser_script_writes');
               await devtools.scripted(true);
               await saveState(state);
             }
           } finally {
-            devtools.close();
+            devtools?.close();
           }
           const value = read ? read.value : await evaluate(state, script, signal);
           if (!read) {
@@ -2143,7 +2147,8 @@ export function createAgentBrowserComputer(options: {
     await currentUrl(state, signal);
     if (await privateDocumentOpen(state, signal)) throw new BrowserLockedError();
     const path = resolve(runtimeRoot, `screen-${state.id}.capture.png`);
-    const devtools = state.secrets.size ? await inspector(state) : undefined;
+    const devtools =
+      state.secrets.size && !attached ? await inspector(state).catch(() => undefined) : undefined;
     try {
       await devtools?.mask(true, [...state.secrets], false);
       await observationCommand(

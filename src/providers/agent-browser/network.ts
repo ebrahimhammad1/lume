@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
 import * as dns from 'node:dns';
 import { lookup } from 'node:dns/promises';
-import { existsSync } from 'node:fs';
-import { lstat, mkdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
+import { existsSync, openSync } from 'node:fs';
+import { copyFile, cp, lstat, mkdir, readFile, readlink, rm } from 'node:fs/promises';
 import { createServer, request, type OutgoingHttpHeaders } from 'node:http';
 import { connect, isIP, type LookupFunction, type Socket } from 'node:net';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { isPublicIpv4Address } from '../../shared/public-address.ts';
 
 export type AddressResolver = (host: string) => Promise<Array<{ address: string; family: number }>>;
@@ -244,21 +244,31 @@ export function createBrowserProxy(
 }
 
 /* ------------------------------------------------------------------------- *
- * The owner's own Chrome, through Chrome's own remote debugging endpoint.
+ * The owner's own Chrome.
  *
- * Chrome 144 added a switch at chrome://inspect/#remote-debugging. With it on,
- * Chrome listens on a loopback debugging port and writes the port and the
- * browser's WebSocket path into DevToolsActivePort inside the profile folder.
- * The first connection after that shows the owner an Allow dialog, and Chrome
- * answers the upgrade only once they accept it. No extension, no token and no
- * command-line flag is involved, and the daemon below talks to it exactly as it
- * talks to any other Chrome over CDP.
+ * Two ways in, and both end at the same place: a Chrome Lume can drive over CDP while the
+ * owner watches the tab it works in.
+ *
+ * 1. A copy. Lume copies the owner's profile to its own folder, removes the Singleton files
+ *    that name the process holding the real one, and starts a second Chrome on the copy with
+ *    a debugging port. The Chrome the owner has open keeps running and is never touched, and
+ *    the copy carries their cookies, saved logins and site storage, so the sites they are
+ *    signed in to are signed in there too. This is the route Lume takes by itself.
+ *
+ * 2. Chrome's own switch. Chrome 144 added one at chrome://inspect/#remote-debugging, stored
+ *    as devtools.remote_debugging.user-enabled in the profile root's Local State. With it on,
+ *    Chrome listens on a loopback port when it starts and writes the port and the browser's
+ *    WebSocket path into DevToolsActivePort beside that file. Chrome asks the owner to Allow
+ *    each new connection. Lume attaches to that listener when it is there, and never turns
+ *    the switch on itself: a running Chrome rewrites Local State from memory and drops the
+ *    edit, so it only means anything written while Chrome is closed.
  * ------------------------------------------------------------------------- */
 
 export interface ChromeAttachStatus {
   available: boolean;
   connected: boolean;
   launched?: boolean;
+  copied?: boolean;
   browser?: string;
   userDataDir?: string;
   port?: number;
@@ -272,13 +282,10 @@ export interface ChromeAttach {
   endpoint(): Promise<string>;
 }
 
-/* Chrome answers on a debugging port only when its command line names a profile
-   directory, and only when no other Chrome already holds that profile. Lume points
-   Chrome at the owner's own profile through a directory link, so Chrome opens the
-   profile, logins, extensions and bookmarks the owner already has while its command
-   line names a different path. */
-const chromeLaunchSteps = [
-  'Chrome is open right now. Close Chrome, then ask me again: I start it with your own profile and connect by myself, with no switch and no Allow.',
+/* The owner does nothing: Lume opens its own Chrome on a copy of their profile, and their own
+   Chrome stays open beside it. */
+const chromeAttachSteps = [
+  'Lume opens a second Chrome on a copy of your profile, with your logins, and works in a tab there. Your own Chrome stays open and untouched.',
 ] as const;
 
 function chromeExecutable(
@@ -305,8 +312,8 @@ function chromeExecutable(
 }
 
 /* Chrome names the profile lock after the process that holds it, so a lock naming a live
-   process is the owner's own Chrome already open on that profile. A lock naming a dead one
-   is what a crash leaves behind and does not stop a launch. */
+   process is a Chrome already open on that folder. A lock naming a dead one is what a crash
+   leaves behind and does not stop a launch. */
 async function profileHeldByRunningChrome(dir: string): Promise<boolean> {
   const target = await readlink(join(dir, 'SingletonLock')).catch(() => undefined);
   if (!target) return false;
@@ -320,41 +327,9 @@ async function profileHeldByRunningChrome(dir: string): Promise<boolean> {
   }
 }
 
-/* A Chrome Lume started itself answers on the port it was given, and its own
-   /json/version names the browser socket. A Chrome the owner started through
-   chrome://inspect answers nothing there, which is why attaching reads the
-   DevToolsActivePort file instead. */
-async function debuggerEndpoint(port: number): Promise<string | undefined> {
-  try {
-    const response = await fetch(`http://127.0.0.1:${port}/json/version`);
-    if (!response.ok) return undefined;
-    const body = (await response.json()) as { webSocketDebuggerUrl?: string };
-    return body.webSocketDebuggerUrl;
-  } catch {
-    return undefined;
-  }
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      const port = typeof address === 'object' && address ? address.port : 0;
-      server.close(() => resolve(port));
-    });
-  });
-}
-
-const chromeAttachSteps = [
-  'Open Google Chrome 144 or later, go to chrome://inspect/#remote-debugging, and turn on “Allow remote debugging for this browser instance”.',
-  'Then ask me to use the browser again: I connect on my own, and Chrome asks you to Allow within 60 seconds.',
-] as const;
-
-/* Chrome keeps one profile root per channel, and only the one that is running
-   carries a DevToolsActivePort file. The environment can point at a single root
-   instead, which is what a test or an unusual install needs. */
+/* Chrome keeps one profile root per channel, and only the root it is running on carries a
+   DevToolsActivePort file. The environment can point at a single root instead, which is what
+   a test or an unusual install needs. */
 function chromeProfileRoots(
   env: Record<string, string | undefined>,
   platform: NodeJS.Platform,
@@ -385,9 +360,9 @@ function chromeProfileRoots(
   ];
 }
 
-/* Two lines: the port, then the browser's WebSocket path. Chrome rewrites the
-   file when the switch goes on and leaves it behind when it closes, so a file
-   on its own proves nothing; the port has to answer as well. */
+/* Two lines: the port, then the browser's WebSocket path. Chrome rewrites the file when the
+   listener comes up and leaves it behind when it closes, so a file on its own proves nothing;
+   the port has to answer as well. */
 async function readDevToolsActivePort(dir: string) {
   try {
     const [rawPort, rawPath] = (await readFile(join(dir, 'DevToolsActivePort'), 'utf8'))
@@ -416,126 +391,253 @@ function portAnswers(port: number, timeoutMs = 700) {
   });
 }
 
+/* A Chrome started with a port on its command line answers /json/version with its own browser
+   socket. A Chrome the owner switched on through chrome://inspect answers nothing there, which
+   is why that one is read from DevToolsActivePort instead. */
+async function debuggerEndpoint(port: number): Promise<string | undefined> {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/json/version`);
+    if (!response.ok) return undefined;
+    const body = (await response.json()) as { webSocketDebuggerUrl?: string };
+    return body.webSocketDebuggerUrl;
+  } catch {
+    return undefined;
+  }
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : 0;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+/* What a copy needs to keep the owner signed in: the cookies (Chrome 96 and later keep them in
+   Network/Cookies), the saved logins, and the site storage that holds session state. Caches,
+   history and code caches are left behind: they are most of the size and none of the sign-in. */
+const copiedProfileFiles = [
+  'Preferences',
+  'Secure Preferences',
+  'Bookmarks',
+  'Web Data',
+  'Login Data',
+  'Login Data For Account',
+  'Cookies',
+  'Network/Cookies',
+] as const;
+const copiedProfileDirs = ['Local Storage'] as const;
+const cookieSidecars = ['', '-journal', '-wal', '-shm'] as const;
+
+/* A file Chrome has open on Windows is briefly unreadable, and a file that is not there is not
+   a failure. Everything else is retried a few times and then given up on. */
+async function copyOneFile(from: string, to: string): Promise<boolean> {
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      await mkdir(dirname(to), { recursive: true });
+      await copyFile(from, to);
+      return true;
+    } catch (error) {
+      if ((error as { code?: string }).code === 'ENOENT') return false;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+  return false;
+}
+
+async function profileNameOf(root: string): Promise<string> {
+  try {
+    const state = JSON.parse(await readFile(join(root, 'Local State'), 'utf8')) as {
+      profile?: { last_used?: unknown };
+    };
+    const name = state.profile?.last_used;
+    if (typeof name === 'string' && name !== '' && !name.includes('/') && !name.includes('\\'))
+      return name;
+  } catch {
+    /* A profile root without a readable Local State still has a Default folder. */
+  }
+  return 'Default';
+}
+
 export function createChromeAttach(
   options: {
     env?: Record<string, string | undefined>;
     platform?: NodeJS.Platform;
-    /* Where Lume keeps the directory link it points Chrome at. Without it Lume only
-       attaches to a Chrome the owner already started. */
+    /* Where Lume keeps the copy of the owner's profile. Without it Lume only attaches to a
+       Chrome that is already listening. */
     launchRoot?: string;
   } = {},
 ): ChromeAttach {
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
 
+  /* The copy Lume started answers on the port it was given, and that port is what the next
+     call reuses so a session does not pay for a second copy. */
+  let copyPort: number | undefined;
+  let copyEndpoint: string | undefined;
+
+  function answered(
+    name: string,
+    dir: string,
+    active: { port: number; path: string },
+    extra: { launched?: boolean; copied?: boolean } = {},
+  ): ChromeAttachStatus {
+    return {
+      available: true,
+      connected: true,
+      ...extra,
+      browser: name,
+      userDataDir: dir,
+      port: active.port,
+      endpoint: `ws://127.0.0.1:${active.port}${active.path}`,
+    };
+  }
+
   async function status(): Promise<ChromeAttachStatus> {
+    if (copyPort !== undefined && copyEndpoint !== undefined && (await portAnswers(copyPort)))
+      return {
+        available: true,
+        connected: true,
+        launched: true,
+        copied: true,
+        browser: 'Chrome copy',
+        port: copyPort,
+        endpoint: copyEndpoint,
+      };
     let stale: ChromeAttachStatus | undefined;
     for (const candidate of chromeProfileRoots(env, platform)) {
+      if (!(await lstat(candidate.dir).catch(() => undefined))) continue;
       const active = await readDevToolsActivePort(candidate.dir);
-      if (!active) continue;
-      const endpoint = `ws://127.0.0.1:${active.port}${active.path}`;
-      if (await portAnswers(active.port))
-        return {
-          available: true,
-          connected: true,
+      if (active && (await portAnswers(active.port))) return answered(candidate.name, candidate.dir, active);
+      if (active)
+        stale ??= {
+          available: false,
+          connected: false,
           browser: candidate.name,
           userDataDir: candidate.dir,
           port: active.port,
-          endpoint,
+          reason: `${candidate.name} left a debugging file behind but nothing answers on 127.0.0.1:${active.port}.`,
         };
-      stale ??= {
-        available: false,
-        connected: false,
-        browser: candidate.name,
-        userDataDir: candidate.dir,
-        port: active.port,
-        endpoint,
-        reason: `${candidate.name} left a debugging file behind but nothing answers on 127.0.0.1:${active.port}. Open Chrome and turn the switch on again in chrome://inspect/#remote-debugging.`,
-      };
     }
     return (
       stale ?? {
         available: false,
         connected: false,
-        reason:
-          'Chrome remote debugging is off. In Chrome 144 or later, open chrome://inspect/#remote-debugging and turn on “Allow remote debugging for this browser instance”.',
+        reason: 'Chrome is not listening. Lume opens its own Chrome on a copy of your profile when you ask for the browser.',
       }
     );
   }
 
-  /* Starting Chrome on the owner's own profile is the only way to a debugging port
-     without a switch: Chrome answers on the port only when its command line names a
-     profile directory, and the link makes that directory the owner's own. */
-  async function launchOnProfile(): Promise<ChromeAttachStatus | undefined> {
+  /* The copy carries the owner's cookies, so the sites they are signed in to are signed in
+     here. Copying is cheap next to the browser it starts, and it runs again on every start so
+     a login the owner made in their own Chrome since the last session comes with it. */
+  async function startCopy(): Promise<ChromeAttachStatus | undefined> {
     if (!options.launchRoot) return undefined;
     const executable = chromeExecutable(env, platform);
     if (!executable) return undefined;
+    let source: { name: string; dir: string } | undefined;
     for (const candidate of chromeProfileRoots(env, platform)) {
-      if (!(await lstat(candidate.dir).catch(() => undefined))) continue;
-      const open: ChromeAttachStatus = {
+      if (await lstat(join(candidate.dir, 'Local State')).catch(() => undefined)) {
+        source = candidate;
+        break;
+      }
+    }
+    if (!source)
+      return {
         available: false,
         connected: false,
-        browser: candidate.name,
-        userDataDir: candidate.dir,
-        reason: chromeLaunchSteps[0],
+        reason: 'Lume could not find a Chrome profile on this computer.',
       };
-      const link = join(options.launchRoot, 'profile');
-      await mkdir(options.launchRoot, { recursive: true, mode: 0o700 });
-      await rm(link, { recursive: true, force: true }).catch(() => {});
-      try {
-        await symlink(candidate.dir, link, platform === 'win32' ? 'junction' : 'dir');
-      } catch {
-        return undefined;
+    const target = join(options.launchRoot, 'profile-copy');
+    const name = `${source.name} copy`;
+    if (await profileHeldByRunningChrome(target)) {
+      const active = await readDevToolsActivePort(target);
+      if (active && (await portAnswers(active.port))) {
+        copyPort = active.port;
+        copyEndpoint = `ws://127.0.0.1:${active.port}${active.path}`;
+        return answered(name, target, active, { launched: true, copied: true });
       }
-      const port = await freePort();
-      const child = spawn(
-        executable,
-        [
-          `--user-data-dir=${link}`,
-          `--remote-debugging-port=${port}`,
-          '--no-first-run',
-          '--no-default-browser-check',
-          /* Chrome cannot sandbox itself inside the Linux container Lume runs in,
-             the same reason Lume's own browser launches carry this there. */
-          ...(platform === 'linux' ? ['--no-sandbox'] : []),
-        ],
-        { detached: true, stdio: 'ignore' },
-      );
-      child.unref();
-      let exited = false;
-      child.once('exit', () => {
-        exited = true;
-      });
-      const deadline = Date.now() + 20_000;
-      while (Date.now() < deadline) {
-        const endpoint = await debuggerEndpoint(port);
-        if (endpoint)
-          return {
-            available: true,
-            connected: true,
-            launched: true,
-            browser: candidate.name,
-            userDataDir: candidate.dir,
-            port,
-            endpoint,
-          };
-        /* A Chrome the owner already has open takes the launch and exits without a
-           port of its own, so the exit is the answer, not a missing file. */
-        if (exited) {
-          await new Promise((resolve) => setTimeout(resolve, 1500));
-          if (!(await debuggerEndpoint(port)))
-            return (await profileHeldByRunningChrome(candidate.dir))
-              ? open
-              : {
-                  ...open,
-                  reason: `${candidate.name} did not start on the owner's profile, so there is no browser to attach to.`,
-                };
-        }
-        await new Promise((resolve) => setTimeout(resolve, 400));
-      }
-      return open;
+      return {
+        available: false,
+        connected: false,
+        browser: name,
+        userDataDir: target,
+        reason: 'The Chrome Lume opened earlier is still running without a debugging port. Close that Chrome window and ask me again.',
+      };
     }
-    return undefined;
+    const profile = await profileNameOf(source.dir);
+    const from = join(source.dir, profile);
+    if (!(await lstat(from).catch(() => undefined)))
+      return {
+        available: false,
+        connected: false,
+        browser: name,
+        userDataDir: target,
+        reason: `Lume found ${source.name} but not the profile folder ${profile} inside it.`,
+      };
+    await mkdir(target, { recursive: true, mode: 0o700 });
+    await copyOneFile(join(source.dir, 'Local State'), join(target, 'Local State'));
+    for (const file of copiedProfileFiles)
+      for (const suffix of cookieSidecars)
+        await copyOneFile(join(from, `${file}${suffix}`), join(target, profile, `${file}${suffix}`));
+    for (const dir of copiedProfileDirs)
+      await cp(join(from, dir), join(target, profile, dir), { recursive: true, force: true }).catch(
+        () => {},
+      );
+    /* The Singleton files name the process that holds the real profile. A copy that inherits
+       them is a copy Chrome refuses to start on. */
+    for (const file of ['SingletonLock', 'SingletonCookie', 'SingletonSocket'])
+      await rm(join(target, file), { force: true }).catch(() => {});
+
+    const port = await freePort();
+    /* Chrome's own words about a launch that did not come up, kept where a person can read
+       them instead of thrown away. */
+    const launchLog = openSync(join(options.launchRoot, 'chrome-launch.log'), 'a');
+    const child = spawn(
+      executable,
+      [
+        `--user-data-dir=${target}`,
+        `--profile-directory=${profile}`,
+        `--remote-debugging-port=${port}`,
+        '--no-first-run',
+        '--no-default-browser-check',
+        /* Chrome cannot sandbox itself inside the Linux container Lume runs in, the same
+           reason Lume's own browser launches carry this there. */
+        ...(platform === 'linux' ? ['--no-sandbox'] : []),
+      ],
+      { detached: true, stdio: ['ignore', launchLog, launchLog] },
+    );
+    child.unref();
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline) {
+      const endpoint = await debuggerEndpoint(port);
+      if (endpoint) {
+        copyPort = port;
+        copyEndpoint = endpoint;
+        return {
+          available: true,
+          connected: true,
+          launched: true,
+          copied: true,
+          browser: name,
+          userDataDir: target,
+          port,
+          endpoint,
+        };
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+    return {
+      available: false,
+      connected: false,
+      browser: name,
+      userDataDir: target,
+      reason: `${source.name} started on a copy of your profile but did not answer on its debugging port.`,
+    };
   }
 
   return {
@@ -544,9 +646,9 @@ export function createChromeAttach(
     async endpoint() {
       const current = await status();
       if (current.available && current.endpoint) return current.endpoint;
-      const launched = await launchOnProfile();
-      if (launched?.endpoint) return launched.endpoint;
-      throw new Error(launched?.reason ?? chromeAttachSteps.join(' '));
+      const started = await startCopy();
+      if (started?.endpoint) return started.endpoint;
+      throw new Error(started?.reason ?? current.reason ?? chromeAttachSteps.join(' '));
     },
   };
 }

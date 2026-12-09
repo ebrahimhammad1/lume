@@ -267,6 +267,9 @@ let pendingFeedback = false;
 let startupFeedbackOpen = false;
 let engine;
 let engineFailure;
+/* The arguments the running engine was started with, kept so a patch can start it again on the
+   same runtime instead of waiting for the person to restart the app. */
+let lastEngineLaunch;
 let welcomePassed = false;
 let welcomeNavigation = false;
 let transferringWelcome;
@@ -2556,10 +2559,44 @@ function publishUpdateStatus() {
     if (!window.isDestroyed()) window.webContents.send('nod:updates:status', value);
 }
 
+let patchReloaded = false;
+let patchReload;
+
 function publishPatchStatus() {
   const value = patchUpdater.status();
+  /* The panel must never say an update is live while the old code is still running: the reload
+     below is the only thing that makes that true, so it is what clears the restart flag. */
+  const shown = patchReloaded ? { ...value, restart: false, reloaded: true } : value;
   for (const window of engineWindows)
-    if (!window.isDestroyed()) window.webContents.send('nod:patches:status', value);
+    if (!window.isDestroyed()) window.webContents.send('nod:patches:status', shown);
+}
+
+/* The engine reads its code once when it starts, so new files on disk only reach it through a
+   start on the runtime it was launched with. confirmRestart() refuses while a turn or a
+   scheduled task is running, and that refusal is respected: nothing is interrupted to make an
+   update look live. */
+async function reloadEngineAfterPatch() {
+  if (patchReload) return patchReload;
+  patchReload = (async () => {
+    if (!engine || !lastEngineLaunch?.runtime || quitting) return false;
+    if (!(await confirmRestart().catch(() => false))) return false;
+    if (quitting) return false;
+    const signal = lastEngineLaunch.signal ?? new AbortController().signal;
+    await stopEngine();
+    await startEngine({ runtime: lastEngineLaunch.runtime, signal });
+    return true;
+  })()
+    .catch((error) => {
+      void writeDiagnostic(
+        `The update installed but the service did not start again. ${diagnosticFields({ code: error.code, message: error.message })}`,
+        { event: 'patch_reload_failed', error },
+      ).catch(() => {});
+      return false;
+    })
+    .finally(() => {
+      patchReload = undefined;
+    });
+  return patchReload;
 }
 
 /* An available patch installs by itself: the window shows what changed while it happens. A
@@ -2567,7 +2604,17 @@ function publishPatchStatus() {
    which patchUpdater.install() enforces. */
 async function checkPatches() {
   const status = await patchUpdater.check();
-  if (status.phase === 'available') return patchUpdater.install();
+  if (status.phase === 'available') {
+    const installed = await patchUpdater.install();
+    /* New files on disk do nothing for the engine that is already running, so the patch takes
+       effect by starting the engine again on the runtime it was launched with. A turn or a
+       scheduled task in progress holds it back, and the restart is left for the person then. */
+    if (installed.phase === 'installed' && installed.restart) {
+      patchReloaded = await reloadEngineAfterPatch();
+      publishPatchStatus();
+    }
+    return installed;
+  }
   return status;
 }
 
@@ -3080,6 +3127,7 @@ async function validateStart() {
 }
 
 async function startEngine({ runtime, signal, pending = false }) {
+  lastEngineLaunch = { runtime, signal };
   void writeDiagnostic('Starting the background service.', { event: 'engine_start' }).catch(
     () => {},
   );

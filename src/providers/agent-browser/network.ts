@@ -394,12 +394,31 @@ function portAnswers(port: number, timeoutMs = 700) {
 /* A Chrome started with a port on its command line answers /json/version with its own browser
    socket. A Chrome the owner switched on through chrome://inspect answers nothing there, which
    is why that one is read from DevToolsActivePort instead. */
+/* Chrome answers with the host the request used, but a browser that names "localhost" sends the
+   daemon to ::1 on Windows while Chrome listens on 127.0.0.1, and that attempt times out instead
+   of being refused. The daemon only ever gets the loopback address that answered. */
+function loopback(endpoint: string | undefined) {
+  if (!endpoint) return undefined;
+  try {
+    const url = new URL(endpoint);
+    if (url.port === '' || url.port === '0') return undefined;
+    if (url.hostname === 'localhost' || url.hostname === '::1' || url.hostname === '[::1]')
+      url.hostname = '127.0.0.1';
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
 async function debuggerEndpoint(port: number): Promise<string | undefined> {
+  /* A zero or absent port is not a port: asking for one would hand the daemon an address that
+     can only time out. */
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) return undefined;
   try {
     const response = await fetch(`http://127.0.0.1:${port}/json/version`);
     if (!response.ok) return undefined;
     const body = (await response.json()) as { webSocketDebuggerUrl?: string };
-    return body.webSocketDebuggerUrl;
+    return loopback(body.webSocketDebuggerUrl);
   } catch {
     return undefined;
   }
@@ -614,20 +633,31 @@ export function createChromeAttach(
     child.unref();
     const deadline = Date.now() + 60_000;
     while (Date.now() < deadline) {
-      const endpoint = await debuggerEndpoint(port);
-      if (endpoint) {
-        copyPort = port;
-        copyEndpoint = endpoint;
-        return {
-          available: true,
-          connected: true,
-          launched: true,
-          copied: true,
-          browser: name,
-          userDataDir: target,
-          port,
-          endpoint,
-        };
+      /* Chrome can ignore the port on its command line and choose one itself, in which case that
+         line reads 0 and the port that is really listening is the first line of
+         DevToolsActivePort inside the profile Chrome was given. Both are tried, the file first,
+         because that one cannot be stale about its own browser. */
+      const active = await readDevToolsActivePort(target);
+      const candidates = [active?.port, port].filter(
+        (value): value is number =>
+          typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 65535,
+      );
+      for (const candidate of candidates) {
+        const endpoint = await debuggerEndpoint(candidate);
+        if (endpoint) {
+          copyPort = candidate;
+          copyEndpoint = endpoint;
+          return {
+            available: true,
+            connected: true,
+            launched: true,
+            copied: true,
+            browser: name,
+            userDataDir: target,
+            port: candidate,
+            endpoint,
+          };
+        }
       }
       await new Promise((resolve) => setTimeout(resolve, 400));
     }

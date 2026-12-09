@@ -67,6 +67,19 @@ await mkdir(engine, { recursive: true });
 await mkdir(output, { recursive: true });
 await copyEngineSource({ root, target: engine, platform: 'win32' });
 await copyEngineDependencies({ root, target: engine, platform: 'win32', arch: 'x64' });
+/* The engine spawns agent-browser's native binary for every browser session, and that file
+   comes from a platform optional dependency rather than from this repository. A build that
+   misses it ships a browser that answers "The required runtime executable is unavailable."
+   the first time someone opens a page, so the build stops here instead. */
+const browserBinary = join(engine, 'node_modules/agent-browser/bin/agent-browser-win32-x64.exe');
+const browserBytes = await stat(browserBinary).catch(() => null);
+if (!browserBytes || browserBytes.size < 1_000_000)
+  throw new Error(
+    `The Windows engine is missing agent-browser's native binary at ${browserBinary}. Install with the win32-x64 optional dependency present before building.`,
+  );
+console.log(
+  `agent-browser binary: ${browserBytes.size} bytes sha256 ${await assetHash(browserBinary)}`,
+);
 await bundleInstinctBridge({ root, engine });
 console.log('Windows engine files prepared.');
 for (const path of ['main', 'preload', 'runtime'])

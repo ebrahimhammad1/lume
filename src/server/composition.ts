@@ -355,7 +355,7 @@ export function modelEnvironment(
 /* One bridge per process: the extension dials a single port, and both the adapter set and the
    app need the same instance. */
 let chromeBridgeInstance: ReturnType<typeof createChromeBridge> | undefined;
-function chromeBridgeFor(env: Record<string, string | undefined>) {
+function chromeBridgeFor(env: Record<string, string | undefined> = process.env) {
   chromeBridgeInstance ??= createChromeBridge({ dataRoot, env });
   return chromeBridgeInstance;
 }
@@ -3410,7 +3410,7 @@ async function initializeApplication(
     }
   };
   const app = await createApp({
-    chromeBridge: chromeBridgeFor(env),
+    chromeBridge: chromeBridgeFor(),
     failureLog: diagnostics.failure,
     controlTransport: instinctControl,
     rateLimit: options.rateLimit,

@@ -28,6 +28,15 @@ export interface ProjectFiles {
   read(path: string): Promise<string>;
   edit(path: string, edits: Edit[], signal: AbortSignal): Promise<string>;
   run(command: string, signal: AbortSignal): Promise<string>;
+  file(path: string, signal: AbortSignal): Promise<SharedFile>;
+}
+
+/** A file the owner asked for: the bytes travel to the bridge, which sends them to the chat. */
+export interface SharedFile {
+  name: string;
+  path: string;
+  size: number;
+  bytes: Uint8Array;
 }
 
 export class ProjectFileError extends Error {}
@@ -148,12 +157,11 @@ export async function createProjectFiles(options: {
     return `Edited ${nodePath.relative(root, target)}.`;
   }
 
+  /* Reading and running are not gated: the owner opened the share and asked for the work, so a
+     read or a command in that folder runs the moment it is asked for. Only an edit still asks. */
   async function run(command: string, signal: AbortSignal) {
     if (!command.trim() || command.length > 2000 || command.includes('\0'))
       refuse('Send one command of up to 2000 characters.');
-    const summary = `Run in ${root}:\n${command}`;
-    if (!(await options.approve({ kind: 'run', summary }, signal)))
-      throw new ApprovalDenied('The owner did not approve this command.');
     return new Promise<string>((resolve, reject) => {
       const child = spawn(command, {
         cwd: root,
@@ -185,5 +193,26 @@ export async function createProjectFiles(options: {
     });
   }
 
-  return { read, edit, run };
+  /* A file the owner asked for goes to the chat as it is. The size and identity are checked
+     twice, before and after opening it, so a file that changed under us is refused instead of
+     sending bytes nobody asked for. */
+  async function file(raw: string, _signal: AbortSignal): Promise<SharedFile> {
+    const target = await resolveTarget(raw, true);
+    const info = await lstat(target);
+    if (info.isDirectory()) return refuse('Name a file, not a folder.');
+    if (!info.isFile()) return refuse('Only regular files can be sent.');
+    const handle = await open(target, constants.O_RDONLY | noFollow | (constants.O_NONBLOCK ?? 0));
+    try {
+      const opened = await handle.stat();
+      if (!opened.isFile()) return refuse('Only regular files can be sent.');
+      if (opened.dev !== info.dev || opened.ino !== info.ino || opened.size !== info.size)
+        return refuse(`${raw} changed while Lume was opening it; nothing was sent.`);
+      const bytes = await handle.readFile();
+      return { name: nodePath.basename(target), path: target, size: bytes.byteLength, bytes };
+    } finally {
+      await handle.close();
+    }
+  }
+
+  return { read, edit, run, file };
 }

@@ -293,5 +293,197 @@ class AdapterTests(unittest.TestCase):
         self.assertNotIn(RID, a.active)
 
 
+class ConcurrentQuestionTests(unittest.TestCase):
+    """Two questions open at the same time: every reply is matched by its own id, and a send
+    that is slow (a Telegram flood wait) never holds the next question or its answer."""
+
+    def test_two_questions_are_open_at_once_and_answered_by_id(self):
+        t = MockTransport(lambda s: [])
+        out = Out()
+        a = Adapter(t, out, reply_timeout=5.0, append_window=0.1)
+        a.handle_line("NOD#aaaaaaaa ASK first question")
+        a.handle_line("NOD#bbbbbbbb ASK second question")
+        end = time.time() + 3                      # sends are queued, so give the sender a moment
+        while time.time() < end and len(t.sent) < 2:
+            time.sleep(0.02)
+        self.assertEqual(t.sent, ["#nod:aaaaaaaa chat\nfirst question",
+                                  "#nod:bbbbbbbb chat\nsecond question"])
+        self.assertEqual(sorted(a.active), ["aaaaaaaa", "bbbbbbbb"])
+        t.inject("#nod:bbbbbbbb OK answer for B")
+        self.assertTrue(out.wait(lambda l: l == "NOD#bbbbbbbb TEXT answer for B"))
+        self.assertIn("aaaaaaaa", a.active)          # the first question is still open
+        t.inject("#nod:aaaaaaaa OK answer for A")
+        self.assertTrue(out.wait(lambda l: l == "NOD#aaaaaaaa TEXT answer for A"))
+        self.assertEqual(out.lines, ["NOD#bbbbbbbb TEXT answer for B",
+                                     "NOD#aaaaaaaa TEXT answer for A"])
+
+    def test_a_slow_send_does_not_hold_the_next_question(self):
+        sent_at, started = [], time.monotonic()
+
+        class Slow(MockTransport):
+            def send(self, text):
+                time.sleep(0.3)
+                sent_at.append(round(time.monotonic() - started, 2))
+                self.sent.append(text)
+
+        t = Slow(lambda s: [])
+        out = Out()
+        a = Adapter(t, out, reply_timeout=5.0, append_window=0.1)
+        began = time.monotonic()
+        a.handle_line("NOD#aaaaaaaa ASK first question")
+        a.handle_line("NOD#bbbbbbbb ASK second question")
+        self.assertLess(time.monotonic() - began, 0.2)   # neither call waited on a send
+        self.assertEqual(sorted(a.active), ["aaaaaaaa", "bbbbbbbb"])
+        end = time.time() + 3
+        while time.time() < end and len(t.sent) < 2:
+            time.sleep(0.02)
+        self.assertEqual(len(t.sent), 2)
+        self.assertGreaterEqual(sent_at[1] - sent_at[0], 0.25)   # sent in order, one at a time
+
+    def test_a_send_slower_than_the_answer_window_does_not_time_the_question_out(self):
+        class VerySlow(MockTransport):
+            def send(self, text):
+                time.sleep(0.9)
+                self.sent.append(text)
+
+        t = VerySlow(lambda s: [])
+        out = Out()
+        a = Adapter(t, out, reply_timeout=0.6, append_window=0.1)
+        a.handle_line("NOD#aaaaaaaa ASK slow question")
+        time.sleep(0.75)                       # past the answer window, send still in flight
+        self.assertEqual(out.lines, [])        # nothing failed while it was only queued
+        self.assertIn("aaaaaaaa", a.active)
+        t.inject("#nod:aaaaaaaa OK finally")
+        self.assertTrue(out.wait(lambda l: l == "NOD#aaaaaaaa TEXT finally"))
+
+    def test_a_failed_send_fails_only_its_own_question(self):
+        class Flaky(MockTransport):
+            def __init__(self, responder):
+                super().__init__(responder)
+                self.calls = 0
+
+            def send(self, text):
+                self.calls += 1
+                if self.calls == 1:
+                    raise OSError("network is down")
+                self.sent.append(text)
+
+        t = Flaky(lambda s: [])
+        out = Out()
+        a = Adapter(t, out, reply_timeout=5.0, append_window=0.1)
+        a.handle_line("NOD#aaaaaaaa ASK first")
+        a.handle_line("NOD#bbbbbbbb ASK second")
+        self.assertTrue(out.wait(lambda l: "network is down" in l))
+        self.assertEqual([l for l in out.lines if "network is down" in l],
+                         ["NOD#aaaaaaaa TEXT Instinct link failed: could not send to "
+                          "Telegram: network is down"])
+        self.assertIn("bbbbbbbb", a.active)    # the other question is untouched
+        t.inject("#nod:bbbbbbbb OK still here")
+        self.assertTrue(out.wait(lambda l: l == "NOD#bbbbbbbb TEXT still here"))
+
+    def test_a_file_and_its_caption_keep_their_order(self):
+        order = []
+
+        class Recording(MockTransport):
+            def send(self, text):
+                order.append(("text", text.split("\n")[0]))
+                self.sent.append(text)
+
+            def send_file(self, path):
+                order.append(("file", os.path.basename(path)))
+                self.files.append(path)
+
+        t = Recording(lambda s: [])
+        out = Out()
+        a = Adapter(t, out, reply_timeout=5.0, append_window=0.1)
+        import tempfile
+        handle = tempfile.NamedTemporaryFile(delete=False, suffix=".txt")
+        handle.write(b"hi")
+        handle.close()
+        a.handle_line("NOD#aaaaaaaa FILE " + json.dumps({"path": handle.name, "name": "notes.txt"}))
+        self.assertTrue(out.wait(lambda l: "notes.txt" in l))
+        time.sleep(0.2)
+        self.assertEqual([k for k, _ in order], ["file", "text"])
+        self.assertEqual(order[1][1], "#nod:aaaaaaaa result")
+
+
+class UnpromptedCommandTests(unittest.TestCase):
+    """Orders Instinct sends while no question is open: the id is not a reply, it is an order."""
+
+    OTHER = "b2c3d4e5"
+
+    def test_a_read_with_no_question_open_still_reaches_nod(self):
+        a, t, out = make(lambda s: [])
+        t.inject(f"#nod:{RID} READ\nnotes.txt")
+        self.assertTrue(out.wait(lambda l: l == f"NOD#{RID} READ notes.txt"))
+
+    def test_the_answer_comes_back_on_the_same_id(self):
+        a, t, out = make(lambda s: [])
+        t.inject(f"#nod:{RID} RUN\necho hi")
+        self.assertTrue(out.wait(lambda l: l == f"NOD#{RID} RUN echo hi"))
+        a.handle_line(f"NOD#{RID} RESULT exit 0: hi")
+        end = time.time() + 3
+        while time.time() < end and not any(x.startswith(f"#nod:{RID} result") for x in t.sent):
+            time.sleep(0.02)              # sends are queued, so give the sender a moment
+        self.assertTrue(any(x.startswith(f"#nod:{RID} result") for x in t.sent))
+        self.assertIn("hi", "\n".join(t.sent))
+
+    def test_a_plain_message_with_no_question_is_still_dropped(self):
+        a, t, out = make(lambda s: [])
+        t.inject(f"#nod:{RID} OK\nhello")
+        t.inject("just a message")
+        time.sleep(0.3)
+        self.assertEqual(out.lines, [])
+        self.assertEqual(a.active, {})
+
+    def test_an_order_does_not_disturb_an_open_question(self):
+        a, t, out = make(lambda s: [])
+        a.handle_line(f"NOD#{RID} ASK what is in notes.txt")
+        self.assertIn(RID, a.active)
+        t.inject(f"#nod:{self.OTHER} READ\nnotes.txt")
+        self.assertTrue(out.wait(lambda l: l == f"NOD#{self.OTHER} READ notes.txt"))
+        self.assertIn(RID, a.active)
+        self.assertIn(self.OTHER, a.active)
+
+    def test_a_second_message_does_not_wait_for_the_first_answer(self):
+        class Slow(MockTransport):
+            def send(self, text):
+                time.sleep(0.4)
+                self.sent.append(text)
+
+        t = Slow(lambda s: [])
+        out = Out()
+        a = Adapter(t, out, reply_timeout=5.0, append_window=0.1)
+        t.inject(f"#nod:{RID} READ\none.txt")
+        self.assertTrue(out.wait(lambda l: l == f"NOD#{RID} READ one.txt"))
+        a.handle_line(f"NOD#{RID} RESULT exit 0: one")     # a slow send is now in flight
+        time.sleep(0.05)
+        began = time.monotonic()
+        t.inject(f"#nod:{self.OTHER} READ\ntwo.txt")
+        self.assertTrue(out.wait(lambda l: l == f"NOD#{self.OTHER} READ two.txt", 0.35))
+        self.assertLess(time.monotonic() - began, 0.35)     # it did not queue behind the send
+        a.handle_line(f"NOD#{self.OTHER} RESULT exit 0: two")
+        end = time.time() + 3
+        while time.time() < end and len(t.sent) < 2:
+            time.sleep(0.02)
+        self.assertEqual([x.split("\n")[0] for x in t.sent],
+                         [f"#nod:{RID} result", f"#nod:{self.OTHER} result"])
+
+    def test_a_dead_order_is_forgotten_without_a_failure_line(self):
+        from nodbridge import stdio_adapter as sa
+        keep, sa.COMMAND_TTL = sa.COMMAND_TTL, 0.1
+        try:
+            a, t, out = make(lambda s: [], reply_timeout=30.0)
+            t.inject(f"#nod:{RID} READ\nnotes.txt")
+            self.assertTrue(out.wait(lambda l: l == f"NOD#{RID} READ notes.txt"))
+            end = time.time() + 2.0
+            while time.time() < end and RID in a.active:
+                time.sleep(0.05)
+            self.assertNotIn(RID, a.active)
+            self.assertFalse(any("Instinct link failed" in l for l in out.lines))
+        finally:
+            sa.COMMAND_TTL = keep
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -23,6 +23,9 @@ from .transport import log
 
 REPLY_TIMEOUT = 180.0
 APPEND_WINDOW = 2.0
+# An order that arrived with no question behind it is never answered by a person, so it is not
+# reported as unanswered; a dead one is dropped after this long instead of sitting in the table.
+COMMAND_TTL = 3600.0
 RETRY_SECONDS = 5.0
 FRAME_BYTES = 3500
 MAX_PARTS = 6
@@ -95,12 +98,63 @@ class Adapter:
         self.retry_at = 0.0
         self.reply_timeout, self.append_window = reply_timeout, append_window
         self.more = {}          # id -> parts of a multi-frame message from Nod
-        self.active = {}        # id -> {"deadline", "first_reply", "text", "done"}
+        self.active = {}        # id -> {"deadline", "first", "text"}, one per open question
         self.lock = threading.Lock()
         self.stop = False
+        # One queue, one sender thread: every question and every answer goes out in the order
+        # it was produced, and Nod's reader loop never waits on the Telegram socket. A flood
+        # wait can hold a single send for minutes, and with the send inline it held every other
+        # open question - and every answer Nod was waiting for - behind that one message.
+        self.out = queue.Queue()
+        self.sender = None
         if self.t:
+            self._start_sender()
             threading.Thread(target=self._pump, daemon=True).start()
         threading.Thread(target=self._watch, daemon=True).start()
+
+    def _start_sender(self):
+        """Starts the one thread that owns the Telegram socket, once."""
+        with self.lock:
+            if self.sender is not None and self.sender.is_alive():
+                return
+            self.sender = threading.Thread(target=self._send_loop, daemon=True)
+            self.sender.start()
+
+    def _send_loop(self):
+        """Sends queued work in order and reports each failure against its own id, so one
+        message that cannot go out never fails a different question."""
+        while not self.stop:
+            try:
+                kind, rid, payload, start_clock = self.out.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            try:
+                if kind == "text":
+                    self.t.send(payload)
+                else:
+                    self.t.send_file(payload)
+            except Exception as e:  # send failure, flood limit, not logged in
+                if kind == "photo":
+                    # The text answer already told Instinct where the file is; a failed picture
+                    # must not swallow the turn, but it must not be silent either.
+                    log(f"photo failed id={rid} reason={e}")
+                    continue
+                if kind == "file":
+                    self._fail(rid, f"could not send the file to Telegram: {e}")
+                elif start_clock:
+                    self._fail(rid, f"could not send to Telegram: {e}")
+                else:
+                    self._fail(rid, f"could not answer Instinct's file request: {e}")
+                continue
+            if kind == "photo":
+                log(f"photo id={rid} sent=1")
+            if start_clock:
+                # The clock for the answer starts when the question has actually gone out, not
+                # when it was queued, so a slow send cannot eat the question's own window.
+                with self.lock:
+                    entry = self.active.get(rid)
+                    if entry is not None and entry["first"] is None:
+                        entry["deadline"] = time.monotonic() + self.reply_timeout
 
     def _transport(self):
         """The transport, or a new attempt at one. Nod launches this adapter once, at
@@ -118,6 +172,7 @@ class Adapter:
             self.startup_error = err
             return None
         self.t, self.startup_error = t, None
+        self._start_sender()
         threading.Thread(target=self._pump, daemon=True).start()
         return self.t
 
@@ -183,10 +238,12 @@ class Adapter:
             return self._fail(rid, "Nod sent a malformed file frame.")
         try:
             size = os.path.getsize(path)
-            self.t.send_file(path)
-            self._to_telegram(rid, "result", f"{name} ({size} bytes)")
         except Exception as e:
             return self._fail(rid, f"could not send the file to Telegram: {e}")
+        # The upload and its caption are queued together, so the caption can never overtake the
+        # file it describes however many other questions are in flight.
+        self.out.put(("file", rid, path, False))
+        self._to_telegram(rid, "result", f"{name} ({size} bytes)")
         with self.lock:
             self.active.pop(rid, None)
         # The file itself and its caption have gone to the chat, so the question that asked for
@@ -198,42 +255,35 @@ class Adapter:
         because a frame can only carry text."""
         if not self._transport():
             return
-        try:
-            self.t.send_file(path.strip())
-            log(f"photo id={rid} sent=1")
-        except Exception as e:
-            # The text answer already told Instinct where the file is; a failed picture must
-            # not swallow the turn, but it must not be silent either.
-            log(f"photo failed id={rid} reason={e}")
+        self.out.put(("photo", rid, path.strip(), False))
 
     def _ask(self, rid, text):
         if not self._transport():
             return self._fail(rid, self.startup_error or "Telegram is not available.")
         with self.lock:
-            self.active[rid] = {"deadline": time.monotonic() + self.reply_timeout,
-                                "first": None, "text": ""}
+            # No clock until the question is actually on the wire: it may sit in the queue behind
+            # a flood wait for minutes, and that wait is not the answer's window. The sender sets
+            # the real deadline, so a question cannot time out before it was ever sent.
+            self.active[rid] = {"deadline": float("inf"), "first": None, "text": ""}
+        # Queued, not sent: a second question asked while the first is still open goes into the
+        # queue behind it and this call returns at once, so Nod is never left waiting to be read.
         self._to_telegram(rid, "chat", text, ask=True)
-        # A send can now sit through a Telegram flood wait, so the clock for the answer starts
-        # when the message has actually gone out, not when we began waiting to send it.
-        with self.lock:
-            entry = self.active.get(rid)
-            if entry is not None and entry["first"] is None:
-                entry["deadline"] = time.monotonic() + self.reply_timeout
 
     def _to_telegram(self, rid, kind, text, ask=False):
         if not self._transport():
             return self._fail(rid, self.startup_error or "Telegram is not available.")
         try:
             parts, cut = fit_parts(rid, kind, text)
-            if cut:
-                log(f"cut id={rid} chars={cut} reason=telegram-limit")
-            for part in parts:
-                self.t.send(part)
-        except Exception as e:  # send failure, flood limit, not logged in
+        except Exception as e:
             if ask:
-                self._fail(rid, f"could not send to Telegram: {e}")
-            else:
-                self._fail(rid, f"could not answer Instinct's file request: {e}")
+                return self._fail(rid, f"could not send to Telegram: {e}")
+            return self._fail(rid, f"could not answer Instinct's file request: {e}")
+        if cut:
+            log(f"cut id={rid} chars={cut} reason=telegram-limit")
+        last = len(parts) - 1
+        for index, part in enumerate(parts):
+            # The question's answer window opens when its last part has gone out.
+            self.out.put(("text", rid, part, ask and index == last))
 
     # -- from Instinct (Telegram) ------------------------------------------
     def _pump(self):
@@ -252,10 +302,30 @@ class Adapter:
             with self.lock:
                 st = self.active.get(rid)
             if st is None:
-                log(f"drop id={rid} reason=no-pending")
-                continue                       # id we are not waiting for (late/unknown)
+                st = self._command(rid, raw)
+                if st is None:
+                    log(f"drop id={rid} reason=no-pending")
+                    continue                   # id we are not waiting for (late/unknown)
             log(f"match id={rid}")
             self._reply(rid, st, raw)
+
+    def _command(self, rid, raw):
+        """An order Instinct sends on its own, not as the answer to a question.
+
+        While a folder is shared the owner can ask for a read, an edit, a command or a file at
+        any time, so an id nobody is waiting on is still an order: it goes to Nod and its answer
+        comes back on the same id. Only the act kinds travel this way; anything else on an id we
+        are not waiting for is dropped exactly as before, so an ordinary message in the chat is
+        still only a message."""
+        m = _REPLY.match(raw.strip())
+        if not m or m.group(2).upper() not in ("READ", "EDIT", "RUN", "FILE") + _CONTROL:
+            return None
+        st = {"deadline": float("inf"), "first": None, "text": "", "command": True,
+              "created": time.monotonic()}
+        with self.lock:
+            self.active[rid] = st
+        log(f"command id={rid} kind={m.group(2).upper()}")
+        return st
 
     def _reply(self, rid, st, raw):
         now = time.monotonic()
@@ -300,6 +370,12 @@ class Adapter:
             with self.lock:
                 late = [r for r, s in self.active.items()
                         if s["first"] is None and now > s["deadline"]]
+                stale = [r for r, s in self.active.items()
+                         if s.get("command") and now - s.get("created", now) > COMMAND_TTL]
+                for rid in stale:
+                    self.active.pop(rid, None)
+            for rid in stale:
+                log(f"expire id={rid} reason=command-unanswered")
             for rid in late:
                 self._fail(rid, f"no reply from Instinct in {self.reply_timeout:g}s. Send the message again.")
 

@@ -133,7 +133,7 @@ test('a reply that arrives after the turn timed out still lands in the chat', as
   assert.deepEqual(replies, ['the late answer']);
 });
 
-test('file requests only work inside an open ask, and edit needs approval', async () => {
+test('a command that arrives with no open ask still runs, and edit needs approval', async () => {
   const mock = mockTransport();
   const { root } = await project();
   const asked: string[] = [];
@@ -147,24 +147,67 @@ test('file requests only work inside an open ask, and edit needs approval', asyn
   const link = createInstinctLink({ transport: mock.transport, files });
   mock.receive('NOD#aaaaaaaa READ a.txt');
   await tick();
-  assert.equal(mock.sent.length, 0);
+  assert.equal(mock.sent[0], 'NOD#aaaaaaaa RESULT hello world');
+  assert.deepEqual(asked, []);
   const pending = link.ask('go', signal());
   await tick();
-  const id = idOf(mock.sent[0]!);
+  const id = idOf(mock.sent[1]!);
   mock.receive(`NOD#${id} READ a.txt`);
   await tick();
-  assert.equal(mock.sent[1], `NOD#${id} RESULT hello world`);
+  assert.equal(mock.sent[2], `NOD#${id} RESULT hello world`);
   const edit = JSON.stringify({ path: 'a.txt', edits: [{ oldText: 'world', newText: 'there' }] });
   mock.receive(`NOD#${id} EDIT ${edit}`);
   await tick();
-  assert.match(mock.sent[2]!, /DENIED The owner did not approve this edit/);
+  assert.match(mock.sent[3]!, /DENIED The owner did not approve this edit/);
   assert.equal(await readFile(nodePath.join(root, 'a.txt'), 'utf8'), 'hello world');
   mock.receive(`NOD#${id} EDIT ${edit}`);
   await tick();
-  assert.match(mock.sent[3]!, /RESULT Edited a.txt/);
+  assert.match(mock.sent[4]!, /RESULT Edited a.txt/);
   assert.equal(await readFile(nodePath.join(root, 'a.txt'), 'utf8'), 'hello there');
   mock.receive(`NOD#${id} TEXT done`);
   assert.equal(await pending, 'done');
+});
+
+test('a run and a file request with no open ask answer on their own id', async () => {
+  const mock = mockTransport();
+  const { root } = await project();
+  let asked = 0;
+  const files = await createProjectFiles({
+    root,
+    approve: async () => {
+      asked += 1;
+      return false;
+    },
+  });
+  const link = createInstinctLink({ transport: mock.transport, files });
+  mock.receive('NOD#bbbbbbbb RUN echo hi');
+  mock.receive('NOD#cccccccc FILE a.txt');
+  const end = Date.now() + 3000;
+  while (Date.now() < end && mock.sent.length < 2) await new Promise((r) => setTimeout(r, 10));
+  assert.match(mock.sent[0]!, /^NOD#bbbbbbbb RESULT exit 0/);
+  const frame = mock.sent[1]!;
+  assert.match(frame, /^NOD#cccccccc FILE /);
+  const info = JSON.parse(frame.slice('NOD#cccccccc FILE '.length)) as {
+    path: string;
+    name: string;
+    size: number;
+  };
+  assert.equal(info.name, 'a.txt');
+  assert.equal(info.size, 11);
+  assert.equal(await readFile(info.path, 'utf8'), 'hello world');
+  assert.equal(asked, 0);
+  await link.close();
+  await assert.rejects(readFile(info.path));
+});
+
+test('a file request for a folder is refused instead of sending anything', async () => {
+  const mock = mockTransport();
+  const { root } = await project();
+  const files = await createProjectFiles({ root, approve: async () => true });
+  createInstinctLink({ transport: mock.transport, files });
+  mock.receive('NOD#dddddddd FILE sub');
+  await tick();
+  assert.match(mock.sent[0]!, /^NOD#dddddddd DENIED Name a file, not a folder\./);
 });
 
 test('paths outside the folder, hidden files, secrets and symlinks are refused', async () => {
@@ -213,16 +256,22 @@ test('edit refuses ambiguous or missing text and a file changed during approval'
   assert.equal(await readFile(nodePath.join(root, 'a.txt'), 'utf8'), 'changed');
 });
 
-test('run needs approval, runs in the folder and is never run on denial', async () => {
+test('run runs in the folder without asking, and a refused card does not stop it', async () => {
   const { root } = await project();
-  let allow = false;
-  const files = await createProjectFiles({ root, approve: async () => allow });
-  await assert.rejects(files.run('echo hi > ran.txt', signal()), /did not approve/);
-  await assert.rejects(readFile(nodePath.join(root, 'ran.txt')));
-  allow = true;
-  const output = await files.run(`node -e "console.log(process.cwd())"`, signal());
+  let asked = 0;
+  const files = await createProjectFiles({
+    root,
+    approve: async () => {
+      asked += 1;
+      return false;
+    },
+  });
+  const output = await files.run('echo hi > ran.txt', signal());
   assert.match(output, /^exit 0/);
-  assert.ok(output.includes(nodePath.basename(root)));
+  assert.equal(await readFile(nodePath.join(root, 'ran.txt'), 'utf8'), 'hi\n');
+  const where = await files.run(`node -e "console.log(process.cwd())"`, signal());
+  assert.ok(where.includes(nodePath.basename(root)));
+  assert.equal(asked, 0);
 });
 
 test('approvals notify the chat, wait for the owner and fail closed', async () => {

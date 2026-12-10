@@ -1,10 +1,24 @@
 import { randomBytes } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import nodePath from 'node:path';
 import type { InstinctTransport } from '../../ports/instinct-link.ts';
-import { chunkFrames, maxMessageBytes, parseFrame, type Frame } from './protocol.ts';
+import {
+  chunkFrames,
+  formatFrame,
+  maxMessageBytes,
+  parseFrame,
+  type Frame,
+  type FrameKind,
+} from './protocol.ts';
 import { isControlKind, type Control } from './control.ts';
 import { ApprovalDenied, ProjectFileError, type ProjectFiles } from './project-files.ts';
 
 const defaultAnswerMillis = 5 * 60_000;
+/* The kinds that make the folder work. They are the same whether a chat turn asked for them or
+   the owner did: the bridge sends both, and only the answer's id says which is which. */
+const actKinds = new Set<FrameKind>(['READ', 'EDIT', 'RUN', 'FILE']);
+const isActKind = (kind: FrameKind) => actKinds.has(kind);
 /* The bridge carries an answer to Telegram in at most 6 messages of 4000 characters, so an
    answer bigger than that failed the whole turn ("message too long for Telegram, 11 parts,
    max 6") and left the link looking dead. Cut it here, where the marker can say so. */
@@ -85,12 +99,35 @@ export function createInstinctLink(options: {
   };
   const newId = options.newId ?? (() => randomBytes(4).toString('hex'));
 
+  let staging: string | undefined;
+
+  /* The bridge uploads the file from disk, so it is staged next to the link and removed when the
+     link closes. The name is kept, cleaned of anything a path cannot hold. */
+  async function stage(id: string, name: string, bytes: Uint8Array) {
+    staging ??= await mkdtemp(nodePath.join(tmpdir(), 'lume-instinct-'));
+    const safe = name.replace(/[^\w.\- ]+/g, '_').slice(0, 120) || 'file';
+    const path = nodePath.join(staging, `${id}-${safe}`);
+    await writeFile(path, bytes, { mode: 0o600 });
+    return path;
+  }
+
   async function respond(frame: Frame, signal: AbortSignal) {
     try {
       let text: string;
       if (frame.kind === 'READ') text = await options.files.read(frame.payload.trim());
       else if (frame.kind === 'RUN') text = await options.files.run(frame.payload, signal);
-      else {
+      else if (frame.kind === 'FILE') {
+        const shared = await options.files.file(frame.payload.trim(), signal);
+        const path = await stage(frame.id, shared.name, shared.bytes);
+        await options.transport.send(
+          formatFrame(
+            frame.id,
+            'FILE',
+            JSON.stringify({ path, name: shared.name, size: shared.size }),
+          ),
+        );
+        return;
+      } else {
         const input = JSON.parse(frame.payload) as { path?: unknown; edits?: unknown };
         if (typeof input.path !== 'string' || !Array.isArray(input.edits))
           throw new ProjectFileError('EDIT needs {"path": string, "edits": [{oldText, newText}]}.');
@@ -114,23 +151,15 @@ export function createInstinctLink(options: {
     }
   }
 
+  /* An order that arrives with no chat turn behind it: nothing is waiting on its id, but the
+     owner asked for it, so it runs and its answer goes back on the same id. It ends when the link
+     closes, not when a turn does. */
+  const unattached = new AbortController();
+
   const stop = options.transport.onLine((line) => {
     const first = parseFrame(line);
     if (!first) {
       console.error('nodbridge: drop reason=unparsed');
-      return;
-    }
-    const entry = pending.get(first.id);
-    if (!entry) {
-      if (first.kind === 'TEXT') {
-        late.set(first.id, { text: first.payload, at: now() });
-        for (const key of late.keys()) {
-          if (late.size <= recentLimit) break;
-          late.delete(key);
-        }
-      }
-      console.error(`nodbridge: drop id=${first.id} kind=${first.kind} reason=no-pending`);
-      if (first.kind === 'TEXT' && first.payload.trim()) options.onLateReply?.(first.payload);
       return;
     }
     if (first.kind === 'MORE') {
@@ -145,9 +174,26 @@ export function createInstinctLink(options: {
     }
     const frame = { ...first, payload: [...(more.get(first.id) ?? []), first.payload].join('') };
     more.delete(first.id);
+    const entry = pending.get(frame.id);
+    if (!entry) {
+      if (isActKind(frame.kind)) {
+        console.error(`nodbridge: command id=${frame.id} kind=${frame.kind}`);
+        void respond(frame, unattached.signal);
+        return;
+      }
+      if (frame.kind === 'TEXT') {
+        late.set(frame.id, { text: frame.payload, at: now() });
+        for (const key of late.keys()) {
+          if (late.size <= recentLimit) break;
+          late.delete(key);
+        }
+      }
+      console.error(`nodbridge: drop id=${frame.id} kind=${frame.kind} reason=no-pending`);
+      if (frame.kind === 'TEXT' && frame.payload.trim()) options.onLateReply?.(frame.payload);
+      return;
+    }
     if (frame.kind === 'TEXT') entry.answer(frame.payload);
-    else if (frame.kind === 'READ' || frame.kind === 'EDIT' || frame.kind === 'RUN')
-      void respond(frame, entry.signal);
+    else if (isActKind(frame.kind)) void respond(frame, entry.signal);
     else if (isControlKind(frame.kind)) void respondControl(frame, entry.signal);
   });
 
@@ -268,7 +314,9 @@ export function createInstinctLink(options: {
     async close() {
       stop();
       pending.clear();
+      unattached.abort();
       await options.transport.close();
+      if (staging) await rm(staging, { recursive: true, force: true }).catch(() => undefined);
     },
   };
 }

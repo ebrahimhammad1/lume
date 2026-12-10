@@ -424,6 +424,34 @@ async function debuggerEndpoint(port: number): Promise<string | undefined> {
   }
 }
 
+/* The daemon is handed the endpoint the browser answers on right now, never a remembered one.
+   A browser that closed, crashed, or is still coming up answers nothing, and a remembered port
+   handed to the daemon can only time out. The same reading Chrome's own switch needs (the port
+   and the WebSocket path the browser wrote down) is done here for a browser Lume was given by
+   address: ask it, wait a moment if it is coming up, and answer with the loopback address that
+   actually answered. */
+export async function liveDebuggerEndpoint(
+  endpoint: string,
+  options: { attempts?: number; delayMs?: number } = {},
+): Promise<string | undefined> {
+  let port: number;
+  try {
+    const url = new URL(endpoint);
+    port = Number(url.port);
+  } catch {
+    return undefined;
+  }
+  if (!Number.isSafeInteger(port) || port <= 0 || port > 65535) return undefined;
+  const attempts = Math.max(1, options.attempts ?? 8);
+  const delayMs = Math.max(0, options.delayMs ?? 250);
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const found = await debuggerEndpoint(port);
+    if (found) return found;
+    if (attempt < attempts - 1) await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+  return undefined;
+}
+
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();

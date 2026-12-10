@@ -24,7 +24,7 @@ import { isEnterKey } from '../../shared/browser-keys.ts';
 import type { BrowserHandoffInput } from '../../shared/browser-handoff.ts';
 import { threadIdentity } from '../../ports/thread-identity.ts';
 import { runProcess, serviceEnvironment } from '../process.ts';
-import { createBrowserProxy, browserUrl } from './network.ts';
+import { createBrowserProxy, browserUrl, liveDebuggerEndpoint } from './network.ts';
 import { credentialFields } from './credentials.ts';
 import { openDevtools, type BoundSignInControl } from './devtools.ts';
 import {
@@ -230,23 +230,11 @@ function nativeBinary() {
   return `agent-browser-${process.platform}-${musl ? 'musl-' : ''}${process.arch}`;
 }
 
-async function ownsProcess(pid: number, file: string, marker: string) {
-  return (
-    Number.isInteger(pid) &&
-    pid > 1 &&
-    pid !== process.pid &&
-    (process.platform !== 'linux' ||
-      (await readFile(`/proc/${pid}/${file}`, 'utf8').catch(() => '')).includes(marker))
-  );
-}
-
 export function createAgentBrowserComputer(options: {
   dataRoot: string;
   executable?: string;
   browserExecutable?: string;
-  /* A fixed endpoint, or one read when the session starts: Chrome rewrites its debugging
-     endpoint every time it starts, so the owner's own Chrome is the second kind. */
-  cdpUrl?: string | (() => Promise<string>);
+  cdpUrl?: string;
   sandbox?: boolean;
   platform?: NodeJS.Platform;
   headless?: boolean;
@@ -281,11 +269,9 @@ export function createAgentBrowserComputer(options: {
     options.executable ?? resolve(process.cwd(), 'node_modules/agent-browser/bin', nativeBinary());
   const run = options.run ?? runProcess;
   const privateNetwork = options.privateNetwork;
-  /* Captured here because command()'s own `options` argument shadows the factory's. */
+  /* A browser Lume was told to attach to is read here, once, so every command sees it: the
+     address a browser answers on is not something a caller passes down per action. */
   const attachCdpUrl = options.cdpUrl;
-  /* Chrome's remote-debugging endpoint serves one client at a time, and the daemon holds
-     it, so a second inspector connection is impossible: attached sessions use the daemon. */
-  const attached = Boolean(attachCdpUrl);
   const requestDaemon = (...args: Parameters<typeof existingDaemonCommand>) =>
     diagnose(
       args[1].action === 'url' || args[1].action === 'screenshot' || args[1].action === 'snapshot'
@@ -482,15 +468,17 @@ export function createAgentBrowserComputer(options: {
     const host = `${hostname()}-`;
     const profile = profilePath(state);
     const lock = await readlink(resolve(profile, 'SingletonLock')).catch(() => '');
+    const owned = async (pid: number, file: string, marker: string) =>
+      Number.isInteger(pid) &&
+      pid > 1 &&
+      pid !== process.pid &&
+      (process.platform !== 'linux' ||
+        (await readFile(`/proc/${pid}/${file}`, 'utf8').catch(() => '')).includes(marker));
     const chrome = lock.startsWith(host) ? Number(lock.slice(host.length)) : 0;
     const daemon = Number(pidFile ? await readFile(pidFile, 'utf8').catch(() => '') : '');
     const targets = [
-      ...((await ownsProcess(chrome, 'cmdline', `--user-data-dir=${profile}\0`)) ? [chrome] : []),
-      ...((await ownsProcess(
-        daemon,
-        'environ',
-        `AGENT_BROWSER_SESSION=${browserSessionId(state.id)}\0`,
-      ))
+      ...((await owned(chrome, 'cmdline', `--user-data-dir=${profile}\0`)) ? [chrome] : []),
+      ...((await owned(daemon, 'environ', `AGENT_BROWSER_SESSION=${browserSessionId(state.id)}\0`))
         ? [daemon]
         : []),
     ];
@@ -516,7 +504,14 @@ export function createAgentBrowserComputer(options: {
     state.closing = true;
     await shutDown(state);
     state.started = false;
-    state.closed = true;
+    /* The daemon that answered this session is gone, and the socket it left behind is a file
+       nothing listens on: a command written into it reads back as an empty line. The socket is
+       dropped and the session is left open for a new daemon, so opening the page again works
+       instead of every later action answering "expired" until Lume restarts. */
+    state.socket = undefined;
+    state.recovered = false;
+    state.closed = false;
+    state.closing = false;
     await saveState(state);
   }
 
@@ -547,17 +542,27 @@ export function createAgentBrowserComputer(options: {
     options.signal?.throwIfAborted();
     const action = String(request.action);
     if (state.socket) {
-      const result = await drainInterruptedCommand(state, action, () =>
-        requestDaemon(state.socket!, request, options.signal, options.timeoutMs, options.maxBytes),
-      );
-      if (action === 'close') {
-        const started = Date.now();
-        while (await stat(state.socket!).catch(() => null)) {
-          if (Date.now() - started > 5000) throw new Error('The previous browser did not stop.');
-          await delay(50);
+      /* A socket file a daemon left behind still takes a write and answers nothing, so the
+         address Lume remembers is only used while something is on the other end: a command that
+         gets no answer at all drops the dead socket, and a page that is being opened is started
+         again on a new daemon in this same call instead of failing. */
+      const socket = state.socket;
+      try {
+        const result = await drainInterruptedCommand(state, action, () =>
+          requestDaemon(socket, request, options.signal, options.timeoutMs, options.maxBytes),
+        );
+        if (action === 'close') {
+          const started = Date.now();
+          while (await stat(socket).catch(() => null)) {
+            if (Date.now() - started > 5000) throw new Error('The previous browser did not stop.');
+            await delay(50);
+          }
         }
+        return result;
+      } catch (error) {
+        if (!(error instanceof DaemonTransportError) || action !== 'navigate') throw error;
+        state.socket = undefined;
       }
-      return result;
     }
     if (action !== 'navigate' && action !== 'close')
       throw new Error('Reopen this page before continuing browser actions.');
@@ -566,25 +571,30 @@ export function createAgentBrowserComputer(options: {
     await writeFile(config, '{}', { mode: 0o600 });
     const initScript = resolve(runtimeRoot, 'browser-init.js');
     await writeFile(initScript, withoutPasskeys, { mode: 0o600 });
-    const attachedUrl =
-      typeof attachCdpUrl === 'function' ? await attachCdpUrl() : attachCdpUrl;
+    /* A browser Lume was given by address is asked for the endpoint it is on now: a Chrome that
+       closed and came back, or one that is still starting, answers nothing on a remembered port,
+       and handing that port to the daemon only produces a connection failure. An endpoint that
+       is already a WebSocket address was read from the browser a moment ago and is used as it
+       is. */
+    let attachedUrl = attachCdpUrl;
+    if (attachedUrl !== undefined && !/^wss?:/i.test(attachedUrl)) {
+      const live = await liveDebuggerEndpoint(attachedUrl);
+      if (!live)
+        throw new BrowserActionError(
+          'browser_start_failed',
+          `The browser is not answering at ${attachedUrl}, so no page opened.`,
+        );
+      attachedUrl = live;
+    }
     const attached = attachedUrl !== undefined;
     if (!attached) state.proxy ??= createBrowserProxy({ privateNetwork });
     const proxyUrl = attached ? undefined : await state.proxy!.url();
     const profile = profilePath(state);
-    const lockMatch = /^(.+)-(\d+)$/.exec(
+    const lockHost = /^(.+)-\d+$/.exec(
       await readlink(resolve(profile, 'SingletonLock')).catch(() => ''),
-    );
-    if (
-      lockMatch &&
-      (lockMatch[1] !== hostname() ||
-        !(await ownsProcess(Number(lockMatch[2]), 'cmdline', `--user-data-dir=${profile}\0`)))
-    )
-      await Promise.all(
-        ['SingletonLock', 'SingletonSocket', 'SingletonCookie'].map((name) =>
-          rm(resolve(profile, name), { force: true }),
-        ),
-      );
+    )?.[1];
+    if (lockHost !== undefined && lockHost !== hostname())
+      await rm(resolve(profile, 'SingletonLock'), { force: true });
     const timeZone = browserTimeZone(state.saved.timeZone);
     const locale = browserLocale(state.saved.locale);
     const result = await drainInterruptedCommand(state, action, () =>
@@ -649,6 +659,18 @@ export function createAgentBrowserComputer(options: {
     try {
       response = JSON.parse(result.stdout.trim());
     } catch {
+      /* The daemon's stderr is the only thing that says why it stopped: without it a failure is
+         just an empty line, and nothing in the app can be diagnosed afterwards. */
+      console.warn(
+        JSON.stringify({
+          event: 'browser_daemon_no_response',
+          action,
+          exitCode: result.exitCode,
+          stderr: redactBrowserText(result.stderr ?? '', state.secrets)
+            .replace(internalPaths, '[browser data]')
+            .slice(0, 2000),
+        }),
+      );
       throw new Error(
         'The workspace browser could not respond. Restart its container and try again.',
       );
@@ -873,8 +895,7 @@ export function createAgentBrowserComputer(options: {
     if (!Number.isInteger(offset) || offset < 0)
       throw new Error('Choose a non-negative page offset.');
     const snapshot = async () => {
-      const devtools =
-        state.secrets.size ? await inspector(state).catch(() => undefined) : undefined;
+      const devtools = state.secrets.size ? await inspector(state) : undefined;
       try {
         await devtools?.mask(true, [], false, true);
         return await observationCommand(
@@ -1020,19 +1041,6 @@ export function createAgentBrowserComputer(options: {
           await command(state, { action: 'navigate', url: url.href }, { signal });
           state.saved.navigationFailed = false;
         } catch (error) {
-          /* Chrome not listening yet is not a broken session: it is a browser that is not open,
-             and the next attempt connects by itself once the owner turns remote debugging on.
-             Marking the session failed here would make that retry impossible. */
-          if (
-            error instanceof Error &&
-            !(error instanceof DaemonCommandError) &&
-            !(error instanceof BrowserActionError)
-          ) {
-            state.started = false;
-            state.saved.navigationFailed = false;
-            state.socket = undefined;
-            throw error;
-          }
           if (
             (error instanceof DaemonCommandError ||
               (error instanceof BrowserActionError &&
@@ -1247,25 +1255,25 @@ export function createAgentBrowserComputer(options: {
           const script = input.script ?? '';
           if (!script.trim()) throw new Error('Provide a script.');
           const url = await currentUrl(state, signal);
-          const devtools = attached ? undefined : await inspector(state);
+          const devtools = await inspector(state);
           let read;
           try {
-            if (devtools && state.sealedDocument) {
+            if (state.sealedDocument) {
               const current = await devtools.document().catch(() => undefined);
               if (!current || current === state.sealedDocument)
                 throw new BrowserActionError('browser_script_paused');
               delete state.sealedDocument;
             }
-            if (devtools && state.secrets.size && (await devtools.holding()))
+            if (state.secrets.size && (await devtools.holding()))
               throw new BrowserActionError('browser_script_paused');
-            read = await devtools?.readOnly(script);
-            if (devtools && !read) {
+            read = await devtools.readOnly(script);
+            if (!read) {
               if (input.readOnly) throw new BrowserActionError('browser_script_writes');
               await devtools.scripted(true);
               await saveState(state);
             }
           } finally {
-            devtools?.close();
+            devtools.close();
           }
           const value = read ? read.value : await evaluate(state, script, signal);
           if (!read) {
@@ -2160,8 +2168,7 @@ export function createAgentBrowserComputer(options: {
     await currentUrl(state, signal);
     if (await privateDocumentOpen(state, signal)) throw new BrowserLockedError();
     const path = resolve(runtimeRoot, `screen-${state.id}.capture.png`);
-    const devtools =
-      state.secrets.size && !attached ? await inspector(state).catch(() => undefined) : undefined;
+    const devtools = state.secrets.size ? await inspector(state) : undefined;
     try {
       await devtools?.mask(true, [...state.secrets], false);
       await observationCommand(

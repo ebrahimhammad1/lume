@@ -9,6 +9,8 @@ The local exec code in bridge.py is reachable only from cli.py, never from here.
 Fail visibly: every ASK ends with a TEXT frame inside REPLY_TIMEOUT (< Nod's 5 minutes),
 whether Telegram is down, the login is missing, the send fails or nobody answers.
 """
+import json
+import os
 import queue
 import re
 import sys
@@ -30,7 +32,7 @@ CUT_MARK = "\n\n[... cut: the answer was longer than Telegram carries]"
 PART_CHARS = 4000
 _FRAME = re.compile(
     r"^NOD#([a-f0-9]{8,32}) "
-    r"(ASK|TEXT|READ|EDIT|RUN|SETTINGS|MODELS|BROWSER|TOOLS|RESULT|DENIED|PHOTO|MORE)"
+    r"(ASK|TEXT|READ|EDIT|RUN|FILE|SETTINGS|MODELS|BROWSER|TOOLS|RESULT|DENIED|PHOTO|MORE)"
     r"(?: ([\s\S]*))?$"
 )
 # Requests Nod passes to its own control channel; the adapter never acts on them itself.
@@ -146,6 +148,8 @@ class Adapter:
         payload = "".join(self.more.pop(rid, [])) + payload
         if kind == "ASK":
             return self._ask(rid, payload)
+        if kind == "FILE":
+            return self._file(rid, payload)
         if kind == "PHOTO":
             return self._photo(rid, payload)
         if kind in ("RESULT", "DENIED"):
@@ -153,6 +157,38 @@ class Adapter:
                 if rid in self.active:
                     self.active[rid]["deadline"] = time.monotonic() + self.reply_timeout
             return self._to_telegram(rid, kind.lower(), payload)
+        if kind == "TEXT":
+            return self._close(rid, payload)
+
+    def _close(self, rid, payload):
+        """Nod's own line closes the question it came from. The answer to the command has
+        already gone to the chat, so the question is answered and Nod stops waiting on it:
+        the frame goes back on the same id and the entry is dropped."""
+        with self.lock:
+            self.active.pop(rid, None)
+        self._say(rid, "TEXT", payload or "Done.")
+
+    def _file(self, rid, payload):
+        """Nod answered a file request with a staged file: upload it to the chat, then send
+        the caption that ties the upload to the request Instinct is waiting on."""
+        if not self._transport():
+            return self._fail(rid, self.startup_error or "Telegram is not available.")
+        try:
+            info = json.loads(payload)
+            path = info["path"]
+            name = info.get("name") or os.path.basename(path)
+            if not isinstance(path, str) or not path:
+                raise ValueError("no path")
+        except Exception:
+            return self._fail(rid, "Nod sent a malformed file frame.")
+        try:
+            size = os.path.getsize(path)
+            self.t.send_file(path)
+            self._to_telegram(rid, "result", f"{name} ({size} bytes)")
+        except Exception as e:
+            return self._fail(rid, f"could not send the file to Telegram: {e}")
+        with self.lock:
+            self.active.pop(rid, None)
 
     def _photo(self, rid, path):
         """Nod took a screenshot and left it at `path`; the picture goes to the chat itself,
@@ -230,10 +266,12 @@ class Adapter:
         status, same, rest = m.group(2), m.group(3), m.group(4) or ""
         body = "\n".join(p for p in (same, rest) if p != "").strip()
         up = status.upper()
-        if up in ("READ", "EDIT", "RUN") + _CONTROL:  # a request for Nod to act: pass through, Nod decides
+        if up in ("READ", "EDIT", "RUN", "FILE") + _CONTROL:  # a request for Nod to act: pass through, Nod decides
             st["deadline"] = float("inf")      # Nod owns the clock while it asks the user
             self.emit(f"NOD#{rid} {up} {body}")
             return
+        if up == "TEXT":                       # Instinct answered in plain words: the same as OK
+            up = "OK"
         if up not in ("OK", "ERR"):
             return self._fail(rid, f"Instinct sent an unknown status '{status}'.")
         st["first"] = now

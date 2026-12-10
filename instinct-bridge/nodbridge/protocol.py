@@ -7,7 +7,7 @@ Inbound token = status: OK or ERR; answer text follows (ERR: short reason on the
 import re
 import secrets
 
-KINDS = ("chat", "ask", "memory", "tasks", "gmail", "read", "edit", "run",
+KINDS = ("chat", "ask", "memory", "tasks", "gmail", "read", "edit", "run", "file",
          "settings", "models", "browser", "tools")
 # Only the stdio adapter sends these: Nod's answer to a file request Instinct made.
 REPLY_KINDS = ("result", "denied")
@@ -79,3 +79,4 @@ def strip_continuation(raw):
     """Body of a later message with the same id (tag removed, rest kept as is)."""
     body = re.sub(r"^\s*#nod:" + ID_RE + r"[ \t]*", "", raw, count=1)
     return re.sub(r"^cont(?:[ \t]*\r?\n|[ \t]+|$)", "", body).strip()
+

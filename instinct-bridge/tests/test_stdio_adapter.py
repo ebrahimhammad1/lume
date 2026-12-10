@@ -267,6 +267,20 @@ class AdapterTests(unittest.TestCase):
         self.assertIn("not set (NOD_TG_API_ID", buf.getvalue())
         self.assertTrue(buf.getvalue().startswith(f"NOD#{RID} TEXT Instinct link failed"))
 
+    def test_nods_own_text_frame_closes_the_question_it_came_from(self):
+        a, t, out = make(lambda s: [])          # Instinct never answers
+        a.handle_line(f"NOD#{RID} ASK open example.com")
+        a.handle_line(f"NOD#{RID} TEXT Opened example.com.")
+        self.assertTrue(out.wait(lambda l: l == f"NOD#{RID} TEXT Opened example.com."))
+        self.assertNotIn(RID, a.active)
+
+    def test_instinct_text_is_an_answer_not_an_unknown_status(self):
+        a, t, out = make(lambda s: [f"#nod:{peek_id(s)} TEXT\nOpened example.com."])
+        a.handle_line(f"NOD#{RID} ASK open example.com")
+        self.assertTrue(out.wait(lambda l: l.startswith(f"NOD#{RID} TEXT ")))
+        self.assertIn(f"NOD#{RID} TEXT Opened example.com.", out.lines)
+        self.assertFalse(any("unknown status" in l for l in out.lines))
+
 
 if __name__ == "__main__":
     unittest.main()

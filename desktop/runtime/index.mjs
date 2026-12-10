@@ -108,6 +108,11 @@ function commandText(chunks) {
   return bytes.toString(bytes.includes(0) ? 'utf16le' : 'utf8').replaceAll('\uFEFF', '');
 }
 
+/* The failures that mean the database rejected Lume's password, as opposed to not being there at
+   all. Kept on its own so it can be tested without a database. */
+export const databasePasswordRejected = (error) =>
+  /28P01|password authentication failed/i.test(`${error?.code ?? ''} ${error?.message ?? ''}`);
+
 export function execute(command, args, { env, signal, timeout = 120_000, input } = {}) {
   signal?.throwIfAborted();
   return new Promise((resolveRun, reject) => {
@@ -823,22 +828,37 @@ export async function finishRuntime({
       { signal },
     );
     const { default: pg } = await import('pg');
-    await waitFor(
-      async () => {
-        const client = new pg.Client({
-          connectionString: databaseUrl,
-          connectionTimeoutMillis: 5000,
-          query_timeout: 5000,
-        });
-        try {
-          await client.connect();
-          await client.query('SELECT 1');
-        } finally {
-          await client.end().catch(() => {});
-        }
-      },
-      { signal, attempts: 12, interval: 1000 },
-    );
+    const databaseAnswers = async () => {
+      const client = new pg.Client({
+        connectionString: databaseUrl,
+        connectionTimeoutMillis: 5000,
+        query_timeout: 5000,
+      });
+      try {
+        await client.connect();
+        await client.query('SELECT 1');
+      } finally {
+        await client.end().catch(() => {});
+      }
+    };
+    /* PostgreSQL uses POSTGRES_PASSWORD once, when it fills an empty data directory. A container
+       recreated on a volume that already has one keeps the old password, so Lume's stored one can
+       stop matching what the database holds and every query then fails with an authentication
+       error. Inside that container local connections are trusted, so the role can be set back to
+       Lume's password without knowing the old one and without touching the owner's data. */
+    const repairDatabasePassword = async (error) => {
+      if (!databasePasswordRejected(error)) return false;
+      await runDocker(['exec', '-i', names.postgres, 'psql', '-U', 'nod', '-d', 'nod'], {
+        input: `ALTER USER nod WITH PASSWORD '${saved.password}';\n`,
+      });
+      return true;
+    };
+    try {
+      await waitFor(databaseAnswers, { signal, attempts: 12, interval: 1000 });
+    } catch (error) {
+      if (!(await repairDatabasePassword(error).catch(() => false))) throw error;
+      await waitFor(databaseAnswers, { signal, attempts: 6, interval: 1000 });
+    }
   } catch (error) {
     if (storage) storage.postgres = undefined;
     signal?.throwIfAborted();

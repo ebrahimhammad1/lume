@@ -124,6 +124,39 @@ export function daemonDeadline(command: Record<string, unknown>) {
   return Math.max(60_000, (Number.isFinite(operation) ? operation : 0) + 30_000);
 }
 
+/* A daemon listens on a Unix domain socket on Unix, and on TCP loopback on Windows, where it
+   writes its port to <session>.port instead of creating a socket file (agent-browser
+   cli/src/native/daemon.rs: "On Unix the daemon listens on a Unix domain socket; on Windows it
+   uses TCP, so there is no .sock file - only a .port file written by the server"). An address is
+   therefore either a socket path or tcp://host:port. */
+export function daemonFiles(dir: string, session: string, platform = process.platform) {
+  return {
+    address: resolve(dir, `${session}.${platform === 'win32' ? 'port' : 'sock'}`),
+    pid: resolve(dir, `${session}.pid`),
+  };
+}
+
+/* The address a daemon answers on right now: its socket path on Unix, and on Windows the TCP port
+   it wrote when it started, read at the moment of the call because a daemon that was replaced
+   listens on a new port and rewrites the file. */
+export async function daemonAddressFor(
+  dir: string,
+  session: string,
+  platform = process.platform,
+): Promise<string> {
+  if (platform !== 'win32') return resolve(dir, `${session}.sock`);
+  const written = await readFile(resolve(dir, `${session}.port`), 'utf8').catch(() => '');
+  const port = Number(written.trim());
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw new DaemonTransportError('socket_error');
+  return `tcp://127.0.0.1:${port}`;
+}
+
+function connectTo(address: string) {
+  const tcp = /^tcp:\/\/([^:/]+):(\d{1,5})$/.exec(address);
+  return tcp ? connect({ host: tcp[1], port: Number(tcp[2]) }) : connect(address);
+}
+
 export function existingDaemonCommand(
   path: string,
   command: Record<string, unknown>,
@@ -133,7 +166,7 @@ export function existingDaemonCommand(
 ): Promise<Record<string, unknown>> {
   signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
-    const socket = connect(path);
+    const socket = connectTo(path);
     socket.setEncoding('utf8');
     let received = '';
     let settled = false;

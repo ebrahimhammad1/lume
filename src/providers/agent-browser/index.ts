@@ -30,6 +30,8 @@ import { openDevtools, type BoundSignInControl } from './devtools.ts';
 import {
   createScreenStore,
   daemonDeadline,
+  daemonAddressFor,
+  daemonFiles,
   existingDaemonCommand,
   DaemonCommandError,
   DaemonTransportError,
@@ -465,8 +467,9 @@ export function createAgentBrowserComputer(options: {
   }
 
   async function kill(state: BrowserState) {
-    const socket = state.socket ?? (await daemonSocket(state).catch(() => undefined));
-    const pidFile = socket?.replace(/\.sock$/, '.pid');
+    const dir = state.socket ?? (await daemonDir(state).catch(() => undefined));
+    const files = dir ? daemonFiles(dir, browserSessionId(state.id), platform) : undefined;
+    const pidFile = files?.pid;
     const host = `${hostname()}-`;
     const profile = profilePath(state);
     const lock = await readlink(resolve(profile, 'SingletonLock')).catch(() => '');
@@ -498,7 +501,9 @@ export function createAgentBrowserComputer(options: {
     }
     for (let waited = 0; waited < 5000 && targets.some((pid) => signal(pid, 0)); waited += 50)
       await delay(50);
-    await Promise.all([socket, pidFile].map((path) => path && rm(path, { force: true })));
+    await Promise.all(
+      [files?.address, files?.pid].map((path) => path && rm(path, { force: true })),
+    );
     delete state.socket;
   }
 
@@ -563,7 +568,7 @@ export function createAgentBrowserComputer(options: {
     state.saved.navigationFailed = false;
     try {
       return await requestDaemon(
-        fresh,
+        await daemonAddressFor(fresh, browserSessionId(state.id), platform),
         request,
         options.signal,
         options.timeoutMs,
@@ -583,18 +588,21 @@ export function createAgentBrowserComputer(options: {
     options.signal?.throwIfAborted();
     const action = String(request.action);
     if (state.socket) {
-      /* A socket file a daemon left behind still takes a write and answers nothing, so the
-         address Lume remembers is only used while something is on the other end: a command that
-         gets no answer at all drops the dead socket, and a page that is being opened is started
-         again on a new daemon in this same call instead of failing. */
-      const socket = state.socket;
+      /* A daemon address that is stale still takes a write and answers nothing, so the directory
+         Lume remembers is only used while something is on the other end: a command that gets no
+         answer at all drops it, and a page that is being opened is started again on a new daemon
+         in this same call instead of failing. The address itself is read for every command, because
+         a Windows daemon that was replaced listens on a new port. */
+      const dir = state.socket;
       try {
+        const address = await daemonAddressFor(dir, browserSessionId(state.id), platform);
         const result = await drainInterruptedCommand(state, action, () =>
-          requestDaemon(socket, request, options.signal, options.timeoutMs, options.maxBytes),
+          requestDaemon(address, request, options.signal, options.timeoutMs, options.maxBytes),
         );
         if (action === 'close') {
           const started = Date.now();
-          while (await stat(socket).catch(() => null)) {
+          const { address: left } = daemonFiles(dir, browserSessionId(state.id), platform);
+          while (await stat(left).catch(() => null)) {
             if (Date.now() - started > 5000) throw new Error('The previous browser did not stop.');
             await delay(50);
           }
@@ -870,7 +878,9 @@ export function createAgentBrowserComputer(options: {
         return undefined;
       const state = stateFor(id);
       state.saved = saved;
-      state.socket = resolve(info.socketDir, `${browserSessionId(id)}.sock`);
+      /* The directory the daemon keeps its files in, not the address: on Windows the daemon
+         listens on a TCP port that is written beside them and changes with every start. */
+      state.socket = info.socketDir;
       state.recovered = true;
       state.started = !saved.navigationFailed;
       return state;
@@ -879,7 +889,10 @@ export function createAgentBrowserComputer(options: {
     }
   }
 
-  async function daemonSocket(state: BrowserState, signal?: AbortSignal): Promise<string> {
+  /* Where the daemon keeps its files. On Windows the daemon listens on a TCP port written beside
+     them and changes with every start, so the directory is remembered and the address is read for
+     each command (see daemonAddressFor). */
+  async function daemonDir(state: BrowserState, signal?: AbortSignal): Promise<string> {
     if (state.socket) return state.socket;
     const result = await run(
       executable,
@@ -909,8 +922,13 @@ export function createAgentBrowserComputer(options: {
       typeof info.socketDir !== 'string'
     )
       throw new Error('The browser session is no longer available.');
-    state.socket = resolve(info.socketDir, `${browserSessionId(state.id)}.sock`);
-    return state.socket;
+    const dir: string = info.socketDir;
+    state.socket = dir;
+    return dir;
+  }
+
+  async function daemonSocket(state: BrowserState, signal?: AbortSignal): Promise<string> {
+    return daemonAddressFor(await daemonDir(state, signal), browserSessionId(state.id), platform);
   }
 
   async function observe(

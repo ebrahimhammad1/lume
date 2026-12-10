@@ -531,7 +531,46 @@ export function createAgentBrowserComputer(options: {
         error instanceof BrowserActionError
       )
         throw error;
+      /* A daemon that stopped answering is replaced, not trusted: the session is closed the way an
+         interrupted one always was (the daemon is killed, the screen falls back to its last known
+         picture, the session stays open for a new daemon), and the action is given a new daemon by
+         its caller instead of being left failing the page. */
       await closeInterruptedBrowser(state);
+      throw error;
+    }
+  }
+
+  /* The daemon behind the remembered socket is gone, and the page it was on is still open in front
+     of the owner: only the daemon that could read it was lost. A new daemon is put on that page,
+     once, and the action is sent again. A ref belongs to the daemon that took it, so an action that
+     names one fails on the new daemon instead of landing somewhere else. */
+  async function restartAndRetry(
+    state: BrowserState,
+    request: Record<string, unknown>,
+    options: { signal?: AbortSignal; maxBytes?: number; timeoutMs?: number },
+  ): Promise<Record<string, unknown>> {
+    if (!state.saved.resumeUrl)
+      throw new Error('Reopen this page before continuing browser actions.');
+    await command(
+      state,
+      { action: 'navigate', url: state.saved.resumeUrl },
+      { signal: options.signal },
+    ).catch(() => undefined);
+    const fresh = state.socket;
+    if (!fresh) throw new Error('Reopen this page before continuing browser actions.');
+    /* The page is open again on a daemon that answers, so the session is a live one again. */
+    state.started = true;
+    state.saved.navigationFailed = false;
+    try {
+      return await requestDaemon(
+        fresh,
+        request,
+        options.signal,
+        options.timeoutMs,
+        options.maxBytes,
+      );
+    } catch (error) {
+      if (error instanceof DaemonTransportError) state.socket = undefined;
       throw error;
     }
   }
@@ -562,12 +601,16 @@ export function createAgentBrowserComputer(options: {
         }
         return result;
       } catch (error) {
-        if (!(error instanceof DaemonTransportError) || action !== 'navigate') throw error;
+        if (!(error instanceof DaemonTransportError) || action === 'close') throw error;
         state.socket = undefined;
+        /* A connection that died is a daemon to replace. A command that ran out of time, or one the
+           owner cancelled, is a daemon that is still there: starting it again would throw the page
+           away and run an action that was already cancelled. */
+        if (error.kind === 'timeout' || error.kind === 'aborted') throw error;
+        if (action !== 'navigate') return restartAndRetry(state, request, options);
       }
     }
-    if (action !== 'navigate' && action !== 'close')
-      throw new Error('Reopen this page before continuing browser actions.');
+    if (action !== 'navigate' && action !== 'close') return restartAndRetry(state, request, options);
     await mkdir(runtimeRoot, { recursive: true, mode: 0o700 });
     const config = resolve(runtimeRoot, 'browser-config.json');
     await writeFile(config, '{}', { mode: 0o600 });
@@ -996,10 +1039,13 @@ export function createAgentBrowserComputer(options: {
     const savedProfile = input.action === 'open' ? await screens.load(id) : null;
     if (input.action === 'open' && !browsers.has(id)) await recoverBrowser(id, true);
     const existing = input.action === 'open' ? browsers.get(id) : undefined;
+    /* A session recovered from disk whose daemon answers is a working browser, and closing it
+       before opening the page again is what took a second open away from a browser that was
+       already open. Only a session that is really finished, or whose page failed to load, is
+       closed here. */
     if (
       existing &&
-      (existing.recovered ||
-        existing.closed ||
+      (existing.closed ||
         existing.closing ||
         existing.saved.navigationFailed ||
         existing.privateDocument)
@@ -1292,7 +1338,19 @@ export function createAgentBrowserComputer(options: {
         }
       }
       if (input.waitMs && input.action !== 'wait') await delay(input.waitMs, undefined, { signal });
-      return observe(state, signal, input);
+      return observe(state, signal, input).catch((error: unknown) => {
+        /* The page opened and only reading it failed. An open that put the page in front of the
+           owner is not an open that failed: the address is reported, and the next action reads the
+           page again on a daemon that answers. */
+        if (input.action !== 'open' || !(error instanceof DaemonTransportError)) throw error;
+        const opened = state.saved.resumeUrl
+          ? redactBrowserUrl(state.saved.resumeUrl, state.secrets)
+          : '';
+        return {
+          url: opened,
+          text: `Opened ${opened}. The page is open in the browser, but it could not be read yet; take a snapshot to read it.`,
+        };
+      });
     }).catch((error: unknown) => {
       if (error instanceof DaemonCommandError)
         throw new BrowserActionError(

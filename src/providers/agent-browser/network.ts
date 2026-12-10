@@ -288,26 +288,33 @@ const chromeAttachSteps = [
   'Lume opens a second Chrome on a copy of your profile, with your logins, and works in a tab there. Your own Chrome stays open and untouched.',
 ] as const;
 
-function chromeExecutable(
+export function chromeExecutable(
   env: Record<string, string | undefined>,
   platform: NodeJS.Platform,
+  exists: (path: string) => boolean = existsSync,
 ): string | undefined {
   const override = env.NOD_CHROME_EXECUTABLE?.trim();
   if (override) return override;
   if (platform === 'win32') {
+    /* Windows installs a machine-wide Chrome into one of two fixed folders. Lume starts the
+       engine with a short list of environment variables and ProgramFiles is not on that list, so
+       a Chrome installed the ordinary way has to be found without asking the environment where
+       its folder is. */
     const candidates = [
       env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe') : '',
       env.PROGRAMFILES ? join(env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe') : '',
       env['PROGRAMFILES(X86)']
         ? join(env['PROGRAMFILES(X86)'], 'Google', 'Chrome', 'Application', 'chrome.exe')
         : '',
+      'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+      'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
     ];
-    return candidates.find((candidate) => candidate !== '' && existsSync(candidate));
+    return candidates.find((candidate) => candidate !== '' && exists(candidate));
   }
   if (platform === 'darwin')
     return '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   return ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt/google/chrome/chrome'].find(
-    (candidate) => existsSync(candidate),
+    (candidate) => exists(candidate),
   );
 }
 
@@ -337,7 +344,11 @@ function chromeProfileRoots(
   const override = env.NOD_CHROME_USER_DATA_DIR?.trim();
   if (override) return [{ name: 'Chrome', dir: override }];
   if (platform === 'win32') {
-    const local = env.LOCALAPPDATA?.trim();
+    /* LOCALAPPDATA is one of the variables the engine is started with; USERPROFILE is the
+       fallback for a caller that passes only what Windows itself would have given. */
+    const local =
+      env.LOCALAPPDATA?.trim() ||
+      (env.USERPROFILE?.trim() ? join(env.USERPROFILE.trim(), 'AppData', 'Local') : '');
     if (!local) return [];
     return [
       { name: 'Chrome', dir: join(local, 'Google', 'Chrome', 'User Data') },

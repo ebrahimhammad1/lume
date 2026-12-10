@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createAgentBrowserComputer } from '../src/providers/agent-browser/index.ts';
 import { DaemonTransportError } from '../src/providers/agent-browser/screens.ts';
-import { liveDebuggerEndpoint } from '../src/providers/agent-browser/network.ts';
+import { liveDebuggerEndpoint, chromeExecutable } from '../src/providers/agent-browser/network.ts';
 import { createBrowserFixture } from './browser-fixture.ts';
 import { stagedLoginBrowser } from './login-fixture.ts';
 
@@ -174,6 +174,155 @@ test('a daemon that stopped answering is replaced, not left failing the page', a
       url: 'https://1.1.1.1/login',
     });
     assert.equal(again.url, 'https://1.1.1.1/login');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('a Chrome that Windows installed for the machine is found without the folder it lives in', () => {
+  const installed = 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe';
+  /* The engine is started with this much of the environment and no more: ProgramFiles is not in
+     it, and the only folder it names holds no Chrome. */
+  const engineEnvironment = { LOCALAPPDATA: 'C:\\Users\\pc1\\AppData\\Local' };
+  assert.equal(
+    chromeExecutable(engineEnvironment, 'win32', (path) => path === installed),
+    installed,
+  );
+  assert.equal(chromeExecutable(engineEnvironment, 'win32', () => false), undefined);
+  /* A Chrome the environment does name is still the one that is used. */
+  const named = chromeExecutable(
+    { LOCALAPPDATA: 'C:\\Users\\pc1\\AppData\\Local' },
+    'win32',
+    (path) => path.startsWith('C:\\Users\\pc1\\AppData\\Local'),
+  );
+  assert.equal(named?.startsWith('C:\\Users\\pc1\\AppData\\Local'), true);
+  assert.equal(named?.endsWith('chrome.exe'), true);
+  assert.equal(
+    chromeExecutable({ NOD_CHROME_EXECUTABLE: 'D:\\chrome.exe' }, 'win32', () => false),
+    'D:\\chrome.exe',
+  );
+});
+
+test('an action whose daemon stopped answering is retried on a new daemon', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nod-daemon-retry-'));
+  const fixture = stagedLoginBrowser();
+  let failures = 0;
+  const computer = createBrowserFixture(
+    {
+      dataRoot: directory,
+      run: async (executable, args, input) => fixture.run(executable, args, input),
+      onDaemonCommand: (command) => {
+        if (command.action !== 'snapshot' || failures > 0) return;
+        /* The daemon that could read the page is gone. The page it opened is still there. */
+        failures += 1;
+        throw new DaemonTransportError('socket_closed');
+      },
+    },
+    true,
+  );
+  try {
+    const opened = await computer.act('retry', { action: 'open', url: 'https://1.1.1.1/login' });
+    assert.equal(opened.url, 'https://1.1.1.1/login');
+    assert.equal(failures, 1);
+    assert.equal(opened.text.includes('Sign in'), true);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('a page that opened is not reported as failed when reading it fails, and the session stays open', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nod-daemon-reading-'));
+  const fixture = stagedLoginBrowser();
+  let down = true;
+  const computer = createBrowserFixture(
+    {
+      dataRoot: directory,
+      run: async (executable, args, input) => fixture.run(executable, args, input),
+      onDaemonCommand: (command) => {
+        if (command.action === 'snapshot' && down)
+          throw new DaemonTransportError('socket_closed');
+      },
+    },
+    true,
+  );
+  try {
+    const opened = await computer.act('reading', {
+      action: 'open',
+      url: 'https://1.1.1.1/login',
+    });
+    assert.equal(opened.url, 'https://1.1.1.1/login');
+    assert.equal(opened.text.includes('could not be read yet'), true);
+
+    /* Nothing was declared closed while the browser is open: the next action reads the page. */
+    down = false;
+    const read = await computer.act('reading', { action: 'snapshot' });
+    assert.equal(read.text.includes('Sign in'), true);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('opening the same page again keeps the browser that is already open', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nod-daemon-repeat-'));
+  const fixture = stagedLoginBrowser();
+  const actions: string[] = [];
+  const computer = createBrowserFixture(
+    {
+      dataRoot: directory,
+      run: async (executable, args, input) => fixture.run(executable, args, input),
+      onDaemonCommand: (command) => {
+        actions.push(String(command.action));
+      },
+    },
+    true,
+  );
+  try {
+    const first = await computer.act('repeat', { action: 'open', url: 'https://1.1.1.1/login' });
+    assert.equal(first.url, 'https://1.1.1.1/login');
+    const second = await computer.act('repeat', { action: 'open', url: 'https://1.1.1.1/login' });
+    assert.equal(second.url, 'https://1.1.1.1/login');
+    /* The second open was sent to the daemon that was already running, and nothing closed the
+       session underneath it: one navigate reached the daemon, and no close did. */
+    assert.equal(actions.includes('close'), false);
+    assert.equal(actions.filter((action) => action === 'navigate').length, 1);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('a page that is opened is read back as its own text, and the next action works', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nod-daemon-content-'));
+  const fixture = stagedLoginBrowser();
+  const computer = createBrowserFixture(
+    {
+      dataRoot: directory,
+      run: async (executable, args, input) => fixture.run(executable, args, input),
+    },
+    true,
+  );
+  try {
+    const opened = await computer.act('content', {
+      action: 'open',
+      url: 'https://1.1.1.1/login',
+    });
+    assert.equal(opened.url, 'https://1.1.1.1/login');
+    /* The page itself: its heading, its fields, and the refs a later action names. */
+    assert.equal(opened.text.includes('Sign in identifier'), true);
+    assert.equal(opened.text.includes('[ref='), true);
+
+    const read = await computer.act('content', { action: 'snapshot' });
+    assert.equal(read.text.includes('Sign in identifier'), true);
+
+    /* An action after the read lands on the same page and is read back with the page. */
+    const filled = await computer.act('content', {
+      action: 'fill',
+      selector: '@e1',
+      text: 'owner@example.com',
+    });
+    assert.equal(filled.text.includes('owner@example.com'), true);
+
+    const again = await computer.act('content', { action: 'snapshot' });
+    assert.equal(again.text.includes('owner@example.com'), true);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -280,7 +280,6 @@ export interface ChromeAttach {
   readonly steps: readonly string[];
   status(): Promise<ChromeAttachStatus>;
   endpoint(): Promise<string>;
-  clear(): Promise<void>;
 }
 
 /* The owner does nothing: Lume opens its own Chrome on a copy of their profile, and their own
@@ -751,6 +750,17 @@ export function createChromeAttach(
     let exited = false;
     child.once('exit', () => {
       exited = true;
+      /* The browser this launch started is gone, so the port it wrote down is no longer an answer
+         and leaving it behind only makes the next start try a port nothing listens on. Removed only
+         while the record is still this launch's own, so a copy another Chrome took over keeps it. */
+      void setTimeout(async () => {
+        const active = await readDevToolsActivePort(target);
+        if (active && (await portAnswers(active.port))) return;
+        if (pidFile && (await readFile(pidFile, 'utf8').catch(() => '')) !== String(child.pid))
+          return;
+        await rm(join(target, 'DevToolsActivePort'), { force: true }).catch(() => {});
+        if (pidFile) await rm(pidFile, { force: true }).catch(() => {});
+      }, 500);
     });
     const started = Date.now();
     const deadline = started + 60_000;
@@ -795,18 +805,6 @@ export function createChromeAttach(
   return {
     steps: chromeAttachSteps,
     status,
-    /* Called when the browser a session used is closed: a copy that is still answering keeps its
-       files, because another session may be in it, and one that is gone leaves nothing behind that
-       a later start would read as a browser. */
-    async clear() {
-      const dir = copyDir();
-      if (!dir) return;
-      const active = await readDevToolsActivePort(dir);
-      if (active && (await portAnswers(active.port))) return;
-      await clearCopy(dir);
-      copyPort = undefined;
-      copyEndpoint = undefined;
-    },
     async endpoint() {
       const current = await status();
       if (current.available && current.endpoint) return current.endpoint;

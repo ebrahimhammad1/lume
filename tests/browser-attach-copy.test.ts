@@ -69,10 +69,6 @@ test('a copy left running by an earlier Lume is used as it is, without a second 
     assert.equal(status.userDataDir, copy);
     assert.equal(await attach.endpoint(), `ws://127.0.0.1:${cdp.port}/devtools/browser/fixture`);
     await assert.rejects(stat(marker), 'nothing was launched on a copy that answers');
-    /* A browser that still answers keeps its files when the session is closed: another session may
-       be in it. */
-    await attach.clear();
-    assert.equal((await stat(join(copy, 'DevToolsActivePort'))).isFile(), true);
   } finally {
     await cdp.close();
     await rm(root, { recursive: true, force: true });
@@ -114,8 +110,9 @@ test('a copy that left a dead port is cleared, and a launch that stops fails fas
        engine process. */
     assert.match(await readFile(args, 'utf8'), /--remote-debugging-port=0/);
     await assert.rejects(stat(join(copy, 'DevToolsActivePort')), 'the dead port file was cleared');
-    /* The dead pid is replaced by the one this launch recorded. */
-    assert.notEqual(await readFile(join(launchRoot, 'profile-copy.pid'), 'utf8'), '999999');
+    /* The dead pid is not left behind as the record of the copy. */
+    const recorded = await readFile(join(launchRoot, 'profile-copy.pid'), 'utf8').catch(() => '');
+    assert.notEqual(recorded.trim(), '999999');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -154,18 +151,35 @@ test('a copy of Lume own that holds the folder without answering is ended first'
   }
 });
 
-test('closing the browser removes what a copy that is gone left behind', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'lume-copy-clear-'));
+test('a launch that stops takes the port file it wrote with it', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lume-copy-exit-'));
   const launchRoot = join(root, 'chrome-launch');
   const copy = join(launchRoot, 'profile-copy');
   await mkdir(copy, { recursive: true });
-  await writeFile(join(copy, 'DevToolsActivePort'), `${await deadPort()}\n/devtools/browser/gone`);
-  await writeFile(join(launchRoot, 'profile-copy.pid'), '999999');
-  const attach = createChromeAttach({ env: {}, platform: 'linux', launchRoot });
+  const dead = await deadPort();
+  const executable = await fakeChrome(
+    root,
+    `printf '%s\\n%s\\n' '${dead}' /devtools/browser/gone > '${copy}/DevToolsActivePort'\nexit 0`,
+  );
+  const attach = createChromeAttach({
+    env: { NOD_CHROME_EXECUTABLE: executable, NOD_CHROME_USER_DATA_DIR: await profileRoot(root) },
+    platform: 'linux',
+    launchRoot,
+  });
   try {
-    await attach.clear();
-    await assert.rejects(stat(join(copy, 'DevToolsActivePort')));
-    await assert.rejects(stat(join(launchRoot, 'profile-copy.pid')));
+    await attach.endpoint().catch(() => undefined);
+    assert.equal((await stat(join(copy, 'DevToolsActivePort')).catch(() => undefined))?.isFile(), undefined);
+    await new Promise((done) => setTimeout(done, 1000));
+    assert.equal(
+      (await stat(join(copy, 'DevToolsActivePort')).catch(() => undefined))?.isFile(),
+      undefined,
+      'the port a browser that stopped wrote is removed',
+    );
+    assert.equal(
+      (await stat(join(launchRoot, 'profile-copy.pid')).catch(() => undefined))?.isFile(),
+      undefined,
+      'and the record of its pid with it',
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

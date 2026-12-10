@@ -250,9 +250,6 @@ export function createAgentBrowserComputer(options: {
   run?: typeof runProcess;
   daemonCommand?: typeof existingDaemonCommand;
   privateNetwork?: boolean;
-  /* Told when a session's browser is gone, so whatever Lume started for it on this computer can be
-     cleaned up (a Chrome of Lume's own copy leaves files a later start would read as a browser). */
-  onClosed?(): void | Promise<void>;
   onDiagnostic?(event: BrowserDiagnostic): void;
 }): Computer & { canCheckpoint(): boolean } {
   const browsers = new Map<string, BrowserState>();
@@ -2484,7 +2481,6 @@ export function createAgentBrowserComputer(options: {
          cleanup Windows refused left a closed session behind, and every later action on it said
          the session had expired until Lume was restarted. */
       await browserGone(state);
-      await options.onClosed?.();
       state.closed = true;
       await state.proxy?.dispose();
       await saveState(state);

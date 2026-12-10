@@ -118,7 +118,7 @@ test('a copy that left a dead port is cleared, and a launch that stops fails fas
   }
 });
 
-test('a copy of Lume own that holds the folder without answering is ended first', async () => {
+test('a copy an earlier engine started, holding the folder without answering, is ended first', async () => {
   const root = await mkdtemp(join(tmpdir(), 'lume-copy-stale-'));
   const launchRoot = join(root, 'chrome-launch');
   const copy = join(launchRoot, 'profile-copy');
@@ -131,7 +131,9 @@ test('a copy of Lume own that holds the folder without answering is ended first'
     stdio: 'ignore',
   });
   await new Promise((done) => setTimeout(done, 300));
-  await writeFile(join(launchRoot, 'profile-copy.pid'), String(holder.pid));
+  /* The record belongs to another engine's launch, so the pid it names is not the one holding the
+     folder: the holder is found by the folder on its own command line. */
+  await writeFile(join(launchRoot, 'profile-copy.pid'), '999999');
   const marker = join(root, 'launched');
   const executable = await fakeChrome(root, `echo run >> ${marker}\nexit 0`);
   const attach = createChromeAttach({
@@ -142,7 +144,10 @@ test('a copy of Lume own that holds the folder without answering is ended first'
   try {
     await attach.endpoint().catch(() => undefined);
     assert.equal((await stat(marker)).isFile(), true, 'a launch was attempted');
-    assert.throws(() => process.kill(holder.pid!, 0), 'the copy that could not be talked to was ended');
+    assert.throws(
+      () => process.kill(holder.pid!, 0),
+      'the copy that could not be talked to was ended even though the pid file named another process',
+    );
   } finally {
     try {
       process.kill(holder.pid!, 'SIGKILL');
@@ -179,6 +184,31 @@ test('a launch that stops takes the port file it wrote with it', async () => {
       (await stat(join(launchRoot, 'profile-copy.pid')).catch(() => undefined))?.isFile(),
       undefined,
       'and the record of its pid with it',
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('the last line Chrome wrote is read in the code page it wrote in', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lume-copy-log-'));
+  const launchRoot = join(root, 'chrome-launch');
+  const copy = join(launchRoot, 'profile-copy');
+  await mkdir(copy, { recursive: true });
+  /* Chrome's own words in the code page an Arabic Windows hands it, which is not UTF-8. */
+  const executable = await fakeChrome(root, `printf '\\312\\332\\320\\321\\n' >&2\nexit 0`);
+  const attach = createChromeAttach({
+    env: { NOD_CHROME_EXECUTABLE: executable, NOD_CHROME_USER_DATA_DIR: await profileRoot(root) },
+    platform: 'linux',
+    launchRoot,
+  });
+  try {
+    await assert.rejects(
+      () => attach.endpoint(),
+      (error: Error) => {
+        assert.match(error.message, /Chrome said: .*\u062a\u0639\u0630\u0631/);
+        return true;
+      },
     );
   } finally {
     await rm(root, { recursive: true, force: true });

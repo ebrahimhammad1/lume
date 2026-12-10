@@ -11,6 +11,7 @@ import {
   createProjectSession,
   sessionFiles,
   type ProjectSession,
+  type SharedFolderStore,
   type SharedProject,
 } from './project-session.ts';
 
@@ -23,29 +24,68 @@ export interface ModeStore {
   set(mode: LinkMode): void;
 }
 
+/* One small file holds what the link keeps between runs: the mode the chat is in and the folder the
+   user shared. It is read and written whole, so a change to one leaves the other alone. */
+interface LinkState {
+  mode?: unknown;
+  folder?: { path?: unknown; since?: unknown };
+}
+
+function readLinkState(file: string): LinkState {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as LinkState;
+  } catch {
+    return {};
+  }
+}
+
+function writeLinkState(file: string, next: LinkState): void {
+  mkdirSync(nodePath.dirname(file), { recursive: true });
+  const temporary = `${file}.${process.pid}.tmp`;
+  writeFileSync(temporary, JSON.stringify(next), { mode: 0o600 });
+  renameSync(temporary, file);
+}
+
 export function createModeStore(
   file: string | undefined,
   initial: LinkMode = 'instinct',
 ): ModeStore {
   let mode: LinkMode = initial;
   if (file) {
-    try {
-      const saved = (JSON.parse(readFileSync(file, 'utf8')) as { mode?: unknown }).mode;
-      if (saved === 'instinct' || saved === 'nod') mode = saved;
-    } catch {
-      mode = initial;
-    }
+    const saved = readLinkState(file).mode;
+    if (saved === 'instinct' || saved === 'nod') mode = saved;
   }
   return {
     get: () => mode,
     set(next) {
-      if (file) {
-        mkdirSync(nodePath.dirname(file), { recursive: true });
-        const temporary = `${file}.${process.pid}.tmp`;
-        writeFileSync(temporary, JSON.stringify({ mode: next }), { mode: 0o600 });
-        renameSync(temporary, file);
-      }
+      if (file) writeLinkState(file, { ...readLinkState(file), mode: next });
       mode = next;
+    },
+  };
+}
+
+/* The shared folder is kept beside the mode, so a restart or a patch does not make the user share
+   the same folder again. Closing the share removes the record, which is how it ends for good. */
+export function createFolderStore(file: string | undefined): SharedFolderStore | undefined {
+  if (!file) return undefined;
+  return {
+    read() {
+      const folder = readLinkState(file).folder;
+      if (!folder || typeof folder.path !== 'string' || folder.path === '') return undefined;
+      return {
+        path: folder.path,
+        since: typeof folder.since === 'number' ? folder.since : Date.now(),
+      };
+    },
+    write(shared) {
+      writeLinkState(file, {
+        ...readLinkState(file),
+        folder: { path: shared.path, since: shared.since },
+      });
+    },
+    clear() {
+      const { folder: _folder, ...rest } = readLinkState(file);
+      writeLinkState(file, rest);
     },
   };
 }
@@ -373,9 +413,13 @@ export async function createInstinctRouteFromEnvironment(
     args = parsed;
   }
   const approvals = createApprovals();
-  // The env folder is only suggested in the UI: nothing is shared until the user turns the
-  // mode on, and the share ends with the chat, the switch back to Lume's model, or a restart.
-  const folder = await createProjectSession({ approve: approvals.approve, suggested: root });
+  // The env folder is only suggested in the UI: nothing is shared until the user shares one, and a
+  // folder already shared is opened again from the record the link keeps beside its mode.
+  const folder = await createProjectSession({
+    approve: approvals.approve,
+    suggested: root,
+    store: createFolderStore(stateFile),
+  });
   const late: { reply?: (text: string) => Promise<unknown> } = {};
   const control: { current?: Control } = {};
   const link = createInstinctLink({

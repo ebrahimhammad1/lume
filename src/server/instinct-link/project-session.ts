@@ -4,14 +4,22 @@ import type { Approver } from '../../ports/instinct-link.ts';
 import { ProjectFileError, createProjectFiles, type ProjectFiles } from './project-files.ts';
 
 /**
- * One folder, shared on purpose and only for now. The share lives in memory: it is never
- * written anywhere, it ends when the user closes it, when the chat switches back to Lume's
- * model, or when the server restarts. There is no permanent grant to revoke.
+ * One folder, shared on purpose. The share is written beside the link's own state so a restart, a
+ * patch or a switch back to Lume's model does not make the user share the same folder again. It
+ * ends when the user closes the share, which also removes the record: closing is the way to end it
+ * for good.
  */
 export interface SharedProject {
   name: string;
   path: string;
   since: number;
+}
+
+/** Where the share is kept between runs. */
+export interface SharedFolderStore {
+  read(): { path: string; since: number } | undefined;
+  write(shared: SharedProject): void;
+  clear(): void;
 }
 
 export interface ProjectSession {
@@ -28,6 +36,7 @@ export async function createProjectSession(options: {
   suggested?: string;
   now?: () => number;
   makeFiles?: (root: string, approve: Approver) => Promise<ProjectFiles>;
+  store?: SharedFolderStore;
 }): Promise<ProjectSession> {
   const makeFiles =
     options.makeFiles ??
@@ -35,7 +44,7 @@ export async function createProjectSession(options: {
   const now = options.now ?? (() => Date.now());
   let current: { shared: SharedProject; files: ProjectFiles } | undefined;
 
-  async function open(raw: string): Promise<SharedProject> {
+  async function open(raw: string, since?: number): Promise<SharedProject> {
     const wanted = raw.trim();
     if (!wanted || wanted.includes('\0') || wanted.length > 4096)
       throw new ProjectFileError('Name the folder to share.');
@@ -49,14 +58,27 @@ export async function createProjectSession(options: {
     if (nodePath.dirname(path) === path)
       throw new ProjectFileError('Sharing a whole drive is refused. Choose a folder inside it.');
     const files = await makeFiles(path, options.approve);
-    current = { shared: { name: nodePath.basename(path), path, since: now() }, files };
+    current = { shared: { name: nodePath.basename(path), path, since: since ?? now() }, files };
+    options.store?.write(current.shared);
     return current.shared;
+  }
+
+  /* A folder shared before this run is opened again on the same terms as one shared now. A record
+     whose folder has moved or gone is dropped instead of being kept as a share that cannot work. */
+  const saved = options.store?.read();
+  if (saved) {
+    try {
+      await open(saved.path, saved.since);
+    } catch {
+      options.store?.clear();
+    }
   }
 
   return {
     open,
     close() {
       current = undefined;
+      options.store?.clear();
     },
     state: () => current?.shared ?? null,
     suggested: () => options.suggested ?? null,

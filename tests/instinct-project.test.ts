@@ -1,7 +1,7 @@
 /* Project-folder mode: one folder shared on purpose, for now, with the file tools following
    it and the share ending when the user closes it. Real folders in a temp dir, no Telegram. */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import nodePath from 'node:path';
 import test from 'node:test';
@@ -9,6 +9,7 @@ import Fastify from 'fastify';
 import type { InstinctTransport } from '../src/ports/instinct-link.ts';
 import {
   createApprovals,
+  createFolderStore,
   createInstinctRoute,
   createModeStore,
   sharedPrompt,
@@ -172,4 +173,51 @@ test('switching back to the Nod model ends the share too', async () => {
   assert.equal(switched.json().shared, null);
   assert.equal(session.state(), null);
   await app.close();
+});
+
+test('a shared folder is open again after a restart, and closing the share ends it for good', async () => {
+  const { base, alpha } = await folders();
+  const file = nodePath.join(base, 'instinct-link.json');
+  const stores = () => createFolderStore(file);
+
+  const first = await createProjectSession({ approve: async () => true, store: stores() });
+  const shared = await first.open(alpha);
+  assert.equal(shared.path, alpha);
+
+  /* A new session, the way the engine comes back after a restart or a patch. */
+  const second = await createProjectSession({ approve: async () => true, store: stores() });
+  assert.equal(second.state()?.path, alpha);
+  assert.equal(second.state()?.since, shared.since);
+  assert.equal(await sessionFiles(second).read('notes.txt'), 'alpha notes');
+
+  /* Closing the share removes the record, so the next session starts with nothing shared. */
+  second.close();
+  const third = await createProjectSession({ approve: async () => true, store: stores() });
+  assert.equal(third.state(), null);
+  await assert.rejects(async () => third.files().read('notes.txt'), /No folder is shared/);
+});
+
+test('a record whose folder has gone is dropped instead of kept as a share that cannot work', async () => {
+  const { base, alpha } = await folders();
+  const file = nodePath.join(base, 'instinct-link.json');
+  const first = await createProjectSession({ approve: async () => true, store: createFolderStore(file) });
+  await first.open(alpha);
+  await rm(alpha, { recursive: true, force: true });
+
+  const second = await createProjectSession({ approve: async () => true, store: createFolderStore(file) });
+  assert.equal(second.state(), null);
+  assert.equal(createFolderStore(file)?.read(), undefined);
+});
+
+test('the mode and the shared folder are kept in the same file without losing each other', async () => {
+  const { base, alpha } = await folders();
+  const file = nodePath.join(base, 'instinct-link.json');
+  const mode = createModeStore(file);
+  mode.set('nod');
+  const session = await createProjectSession({ approve: async () => true, store: createFolderStore(file) });
+  await session.open(alpha);
+  assert.equal(createModeStore(file).get(), 'nod');
+  assert.equal(createFolderStore(file)?.read()?.path, alpha);
+  createModeStore(file).set('instinct');
+  assert.equal(createFolderStore(file)?.read()?.path, alpha);
 });

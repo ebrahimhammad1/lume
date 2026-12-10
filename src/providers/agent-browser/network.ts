@@ -1,11 +1,13 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import * as dns from 'node:dns';
 import { lookup } from 'node:dns/promises';
 import { existsSync, openSync } from 'node:fs';
-import { copyFile, cp, lstat, mkdir, readFile, readlink, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, lstat, mkdir, readdir, readFile, readlink, rm, writeFile } from 'node:fs/promises';
 import { createServer, request, type OutgoingHttpHeaders } from 'node:http';
 import { connect, isIP, type LookupFunction, type Socket } from 'node:net';
 import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
+import { TextDecoder } from 'node:util';
 import { isPublicIpv4Address } from '../../shared/public-address.ts';
 
 export type AddressResolver = (host: string) => Promise<Array<{ address: string; family: number }>>;
@@ -316,6 +318,93 @@ export function chromeExecutable(
   return ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt/google/chrome/chrome'].find(
     (candidate) => exists(candidate),
   );
+}
+
+
+const runCommand = promisify(execFile);
+
+async function command(file: string, args: string[]): Promise<string> {
+  const { stdout } = await runCommand(file, args, { windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
+  return stdout;
+}
+
+/* Chrome writes to the handle it inherits in the code page Windows gives it rather than in UTF-8,
+   so a log read as UTF-8 turns an Arabic message into question marks. Strict UTF-8 first, then the
+   code pages a Windows install of Lume is most likely to hand Chrome. */
+function decodeChromeLog(bytes: Buffer): string {
+  const decode = (label: string, fatal: boolean) => {
+    try {
+      return new TextDecoder(label, { fatal }).decode(bytes);
+    } catch {
+      return undefined;
+    }
+  };
+  return (
+    decode('utf-8', true) ??
+    decode('windows-1256', false) ??
+    decode('ibm850', false) ??
+    bytes.toString('latin1')
+  );
+}
+
+/* Every process whose command line names this folder as its profile. The pid Lume writes down names
+   the copy this engine started and nothing else, so a copy an earlier Lume started is found here
+   instead: Chrome carries the folder it was given on its own command line, which outlives the
+   engine that launched it. */
+async function copyHolders(platform: NodeJS.Platform, dir: string): Promise<number[]> {
+  const flag = `--user-data-dir=${dir}`;
+  const found = new Set<number>();
+  if (platform === 'linux') {
+    for (const entry of await readdir('/proc').catch(() => [] as string[])) {
+      const pid = Number(entry);
+      if (!Number.isSafeInteger(pid) || pid <= 1) continue;
+      const cmdline = await readFile(`/proc/${entry}/cmdline`, 'utf8').catch(() => '');
+      if (cmdline.includes(flag)) found.add(pid);
+    }
+    return [...found];
+  }
+  if (platform === 'darwin') {
+    const listed = await command('ps', ['-ax', '-o', 'pid=,command=']).catch(() => '');
+    for (const line of listed.split('\n')) {
+      if (!line.includes(flag)) continue;
+      const pid = Number(line.trim().split(/\s+/)[0]);
+      if (Number.isSafeInteger(pid) && pid > 1) found.add(pid);
+    }
+    return [...found];
+  }
+  /* Windows: a process list carrying each Chrome's own command line. PowerShell is asked first and
+     wmic second, because either one can be missing from an install. */
+  const script = [
+    '[Console]::OutputEncoding=[Text.Encoding]::UTF8;',
+    'Get-CimInstance Win32_Process -Filter "name=\'chrome.exe\'" |',
+    'ForEach-Object { "$($_.ProcessId)`t$($_.CommandLine)" }',
+  ].join(' ');
+  const listed = await command('powershell', ['-NoProfile', '-NonInteractive', '-Command', script]).catch(
+    () => '',
+  );
+  if (listed.trim() !== '') {
+    for (const line of listed.split(/\r?\n/)) {
+      if (!line.includes(flag)) continue;
+      const pid = Number(line.split('\t')[0]);
+      if (Number.isSafeInteger(pid) && pid > 1) found.add(pid);
+    }
+    return [...found];
+  }
+  const csv = await command('wmic', [
+    'process',
+    'where',
+    "name='chrome.exe'",
+    'get',
+    'ProcessId,CommandLine',
+    '/format:csv',
+  ]).catch(() => '');
+  for (const line of csv.split(/\r?\n/)) {
+    if (!line.includes(flag)) continue;
+    const parts = line.split(',');
+    const pid = Number(parts.pop());
+    if (Number.isSafeInteger(pid) && pid > 1) found.add(pid);
+  }
+  return [...found];
 }
 
 /* Chrome names the profile lock after the process that holds it, so a lock naming a live
@@ -641,13 +730,23 @@ export function createChromeAttach(
     const active = await readDevToolsActivePort(dir);
     const pidFile = copyPidFile();
     const recorded = Number((pidFile ? await readFile(pidFile, 'utf8').catch(() => '') : '').trim());
-    if (Number.isSafeInteger(recorded) && recorded > 1 && (await ownsCopy(recorded, dir))) {
+    const holders = new Set<number>();
+    if (Number.isSafeInteger(recorded) && recorded > 1 && (await ownsCopy(recorded, dir)))
+      holders.add(recorded);
+    /* The record names only the copy this engine started. A copy an earlier Lume started holds the
+       folder just as tightly and is found by the folder on its own command line. */
+    for (const pid of await copyHolders(platform, dir)) holders.add(pid);
+    for (const pid of holders) {
       try {
-        process.kill(recorded, 'SIGKILL');
+        /* A browser ends its children with it, and the tree is ended here for the same reason: a
+           renderer left behind holds the folder open. */
+        if (platform === 'win32') await command('taskkill', ['/PID', String(pid), '/T', '/F']);
+        else process.kill(pid, 'SIGKILL');
       } catch {}
-      for (let waited = 0; waited < 5000 && running(recorded); waited += 100)
-        await new Promise((resolve) => setTimeout(resolve, 100));
     }
+    for (const pid of holders)
+      for (let waited = 0; waited < 5000 && running(pid); waited += 100)
+        await new Promise((resolve) => setTimeout(resolve, 100));
     for (const file of [
       'DevToolsActivePort',
       'SingletonLock',
@@ -663,7 +762,8 @@ export function createChromeAttach(
      happened instead of only that nothing answered. */
   async function launchLogTail(): Promise<string> {
     if (!options.launchRoot) return '';
-    const log = await readFile(join(options.launchRoot, 'chrome-launch.log'), 'utf8').catch(() => '');
+    const bytes = await readFile(join(options.launchRoot, 'chrome-launch.log')).catch(() => undefined);
+    const log = bytes ? decodeChromeLog(bytes) : '';
     const line = log
       .split('\n')
       .map((entry) => entry.trim())
@@ -747,13 +847,14 @@ export function createChromeAttach(
     const pidFile = copyPidFile();
     if (pidFile && child.pid)
       await writeFile(pidFile, String(child.pid), { mode: 0o600 }).catch(() => {});
-    let exited = false;
-    child.once('exit', () => {
-      exited = true;
-      /* The browser this launch started is gone, so the port it wrote down is no longer an answer
-         and leaving it behind only makes the next start try a port nothing listens on. Removed only
-         while the record is still this launch's own, so a copy another Chrome took over keeps it. */
+    /* The browser this launch started is gone, so the port it wrote down is no longer an answer and
+       leaving it behind only makes the next start try a port nothing listens on. Removed only while
+       the record is still this launch's own, so a copy another Chrome took over keeps it. */
+    let tidied = false;
+    const tidy = () =>
       void setTimeout(async () => {
+        if (tidied) return;
+        tidied = true;
         const active = await readDevToolsActivePort(target);
         if (active && (await portAnswers(active.port))) return;
         if (pidFile && (await readFile(pidFile, 'utf8').catch(() => '')) !== String(child.pid))
@@ -761,6 +862,13 @@ export function createChromeAttach(
         await rm(join(target, 'DevToolsActivePort'), { force: true }).catch(() => {});
         if (pidFile) await rm(pidFile, { force: true }).catch(() => {});
       }, 500);
+    /* Whether the process is gone is asked of the process itself as well as of the exit event: the
+       wait below must not outlive a browser that has already stopped, and an event that arrives late
+       would keep it waiting. */
+    let exited = false;
+    child.once('exit', () => {
+      exited = true;
+      tidy();
     });
     const started = Date.now();
     const deadline = started + 60_000;
@@ -790,6 +898,10 @@ export function createChromeAttach(
       /* A Chrome that stops within moments of starting either handed the command to a browser that
          already holds the folder or gave up on it. Either way no port is coming, and waiting the
          full minute only makes the failure slower to report. */
+      if (!exited && (!child.pid || !running(child.pid))) {
+        exited = true;
+        tidy();
+      }
       if (exited && Date.now() - started > 5000) break;
       await new Promise((resolve) => setTimeout(resolve, 400));
     }

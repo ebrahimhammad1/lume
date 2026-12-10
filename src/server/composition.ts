@@ -531,6 +531,7 @@ export function createDefaultAdapters(
       dataRoot: join(dataRoot, 'chrome-attach'),
       cdpUrl: () => chromeAttach.endpoint(),
       headless: false,
+      onClosed: () => chromeAttach.clear(),
     });
     /* The separate Kasm browser is the KasmVNC session already running on this computer. Its
        address comes from the environment when it is set and from the default loopback ports

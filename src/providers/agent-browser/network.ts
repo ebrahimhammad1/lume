@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import * as dns from 'node:dns';
 import { lookup } from 'node:dns/promises';
 import { existsSync, openSync } from 'node:fs';
-import { copyFile, cp, lstat, mkdir, readFile, readlink, rm } from 'node:fs/promises';
+import { copyFile, cp, lstat, mkdir, readFile, readlink, rm, writeFile } from 'node:fs/promises';
 import { createServer, request, type OutgoingHttpHeaders } from 'node:http';
 import { connect, isIP, type LookupFunction, type Socket } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -280,6 +280,7 @@ export interface ChromeAttach {
   readonly steps: readonly string[];
   status(): Promise<ChromeAttachStatus>;
   endpoint(): Promise<string>;
+  clear(): Promise<void>;
 }
 
 /* The owner does nothing: Lume opens its own Chrome on a copy of their profile, and their own
@@ -463,18 +464,6 @@ export async function liveDebuggerEndpoint(
   return undefined;
 }
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      const port = typeof address === 'object' && address ? address.port : 0;
-      server.close(() => resolve(port));
-    });
-  });
-}
-
 /* What a copy needs to keep the owner signed in: the cookies (Chrome 96 and later keep them in
    Network/Cookies), the saved logins, and the site storage that holds session state. Caches,
    history and code caches are left behind: they are most of the size and none of the sign-in. */
@@ -566,6 +555,15 @@ export function createChromeAttach(
         port: copyPort,
         endpoint: copyEndpoint,
       };
+    /* The copy Lume started keeps its port in the folder it was given, so a browser left running
+       by an earlier Lume is found here instead of a second Chrome being started on the same
+       folder. It is looked at before the owner's own Chrome: it is the browser this session is
+       meant to be in. */
+    const copy = copyDir();
+    if (copy) {
+      const live = await liveCopy(copy);
+      if (live) return live;
+    }
     let stale: ChromeAttachStatus | undefined;
     for (const candidate of chromeProfileRoots(env, platform)) {
       if (!(await lstat(candidate.dir).catch(() => undefined))) continue;
@@ -590,6 +588,91 @@ export function createChromeAttach(
     );
   }
 
+  /* The folder Lume's own copy of the owner's profile lives in, and the pid file it writes beside
+     it so a later Lume knows which process it started. */
+  const copyDir = () => (options.launchRoot ? join(options.launchRoot, 'profile-copy') : undefined);
+  const copyPidFile = () =>
+    options.launchRoot ? join(options.launchRoot, 'profile-copy.pid') : undefined;
+
+  /* A copy that answers on the port it wrote down is this session's browser, whatever started it.
+     The file outlives the engine process that launched it, which is what makes a browser left
+     running by an earlier Lume usable instead of a second Chrome being started on its folder. */
+  async function liveCopy(dir: string): Promise<ChromeAttachStatus | undefined> {
+    const active = await readDevToolsActivePort(dir);
+    if (!active || !(await portAnswers(active.port))) return undefined;
+    copyPort = active.port;
+    copyEndpoint = `ws://127.0.0.1:${active.port}${active.path}`;
+    return {
+      available: true,
+      connected: true,
+      launched: true,
+      copied: true,
+      browser: 'Chrome copy',
+      userDataDir: dir,
+      port: active.port,
+      endpoint: copyEndpoint,
+    };
+  }
+
+  function running(pid: number): boolean {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /* Only the Chrome Lume started on this folder is ended: the pid is the one Lume wrote itself,
+     and on Linux its command line names the folder as well. The owner's own Chrome is never
+     touched, because Lume did not start it and has no pid for it. */
+  async function ownsCopy(pid: number, dir: string): Promise<boolean> {
+    if (!running(pid)) return false;
+    if (platform !== 'linux') return true;
+    const cmdline = await readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '');
+    return cmdline.includes(`--user-data-dir=${dir}`);
+  }
+
+  /* What the last copy left behind is cleared before a new one is launched. A Chrome of Lume's own
+     that still holds the folder without answering is ended, and the files that named it are
+     removed: a launch on a folder another Chrome holds is handed to that Chrome, which never opens
+     the port it was given, and the wait then fails with nothing to show for it. The port the last
+     copy wrote is returned, so a browser that is still there is tried once more. */
+  async function clearCopy(dir: string): Promise<number | undefined> {
+    const active = await readDevToolsActivePort(dir);
+    const pidFile = copyPidFile();
+    const recorded = Number((pidFile ? await readFile(pidFile, 'utf8').catch(() => '') : '').trim());
+    if (Number.isSafeInteger(recorded) && recorded > 1 && (await ownsCopy(recorded, dir))) {
+      try {
+        process.kill(recorded, 'SIGKILL');
+      } catch {}
+      for (let waited = 0; waited < 5000 && running(recorded); waited += 100)
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    for (const file of [
+      'DevToolsActivePort',
+      'SingletonLock',
+      'SingletonCookie',
+      'SingletonSocket',
+    ])
+      await rm(join(dir, file), { force: true }).catch(() => {});
+    if (pidFile) await rm(pidFile, { force: true }).catch(() => {});
+    return active?.port;
+  }
+
+  /* Chrome's own words about a launch that did not come up, on one line, so a failure says what
+     happened instead of only that nothing answered. */
+  async function launchLogTail(): Promise<string> {
+    if (!options.launchRoot) return '';
+    const log = await readFile(join(options.launchRoot, 'chrome-launch.log'), 'utf8').catch(() => '');
+    const line = log
+      .split('\n')
+      .map((entry) => entry.trim())
+      .filter((entry) => entry !== '')
+      .pop();
+    return line ? ` Chrome said: ${line.slice(-300)}` : '';
+  }
+
   /* The copy carries the owner's cookies, so the sites they are signed in to are signed in
      here. Copying is cheap next to the browser it starts, and it runs again on every start so
      a login the owner made in their own Chrome since the last session comes with it. */
@@ -597,6 +680,12 @@ export function createChromeAttach(
     if (!options.launchRoot) return undefined;
     const executable = chromeExecutable(env, platform);
     if (!executable) return undefined;
+    const target = join(options.launchRoot, 'profile-copy');
+    /* A copy that answers is used as it is, before anything is copied over it. */
+    const runningCopy = await liveCopy(target);
+    if (runningCopy) return runningCopy;
+    /* Nothing answers on that folder: whatever the last copy left there is cleared first. */
+    const previous = await clearCopy(target);
     let source: { name: string; dir: string } | undefined;
     for (const candidate of chromeProfileRoots(env, platform)) {
       if (await lstat(join(candidate.dir, 'Local State')).catch(() => undefined)) {
@@ -610,23 +699,7 @@ export function createChromeAttach(
         connected: false,
         reason: 'Lume could not find a Chrome profile on this computer.',
       };
-    const target = join(options.launchRoot, 'profile-copy');
     const name = `${source.name} copy`;
-    if (await profileHeldByRunningChrome(target)) {
-      const active = await readDevToolsActivePort(target);
-      if (active && (await portAnswers(active.port))) {
-        copyPort = active.port;
-        copyEndpoint = `ws://127.0.0.1:${active.port}${active.path}`;
-        return answered(name, target, active, { launched: true, copied: true });
-      }
-      return {
-        available: false,
-        connected: false,
-        browser: name,
-        userDataDir: target,
-        reason: 'The Chrome Lume opened earlier is still running without a debugging port. Close that Chrome window and ask me again.',
-      };
-    }
     const profile = await profileNameOf(source.dir);
     const from = join(source.dir, profile);
     if (!(await lstat(from).catch(() => undefined)))
@@ -651,7 +724,6 @@ export function createChromeAttach(
     for (const file of ['SingletonLock', 'SingletonCookie', 'SingletonSocket'])
       await rm(join(target, file), { force: true }).catch(() => {});
 
-    const port = await freePort();
     /* Chrome's own words about a launch that did not come up, kept where a person can read
        them instead of thrown away. */
     const launchLog = openSync(join(options.launchRoot, 'chrome-launch.log'), 'a');
@@ -660,7 +732,10 @@ export function createChromeAttach(
       [
         `--user-data-dir=${target}`,
         `--profile-directory=${profile}`,
-        `--remote-debugging-port=${port}`,
+        /* Chrome chooses the port and writes it to DevToolsActivePort inside the folder it was
+           given. That file is the only record of the port that outlives the engine process, and a
+           port given on this line leaves no such file behind. */
+        '--remote-debugging-port=0',
         '--no-first-run',
         '--no-default-browser-check',
         /* Chrome cannot sandbox itself inside the Linux container Lume runs in, the same
@@ -670,14 +745,18 @@ export function createChromeAttach(
       { detached: true, stdio: ['ignore', launchLog, launchLog] },
     );
     child.unref();
-    const deadline = Date.now() + 60_000;
+    const pidFile = copyPidFile();
+    if (pidFile && child.pid)
+      await writeFile(pidFile, String(child.pid), { mode: 0o600 }).catch(() => {});
+    let exited = false;
+    child.once('exit', () => {
+      exited = true;
+    });
+    const started = Date.now();
+    const deadline = started + 60_000;
     while (Date.now() < deadline) {
-      /* Chrome can ignore the port on its command line and choose one itself, in which case that
-         line reads 0 and the port that is really listening is the first line of
-         DevToolsActivePort inside the profile Chrome was given. Both are tried, the file first,
-         because that one cannot be stale about its own browser. */
       const active = await readDevToolsActivePort(target);
-      const candidates = [active?.port, port].filter(
+      const candidates = [active?.port, previous].filter(
         (value): value is number =>
           typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 65535,
       );
@@ -698,6 +777,10 @@ export function createChromeAttach(
           };
         }
       }
+      /* A Chrome that stops within moments of starting either handed the command to a browser that
+         already holds the folder or gave up on it. Either way no port is coming, and waiting the
+         full minute only makes the failure slower to report. */
+      if (exited && Date.now() - started > 5000) break;
       await new Promise((resolve) => setTimeout(resolve, 400));
     }
     return {
@@ -705,13 +788,25 @@ export function createChromeAttach(
       connected: false,
       browser: name,
       userDataDir: target,
-      reason: `${source.name} started on a copy of your profile but did not answer on its debugging port.`,
+      reason: `${source.name} started on a copy of your profile but did not answer on its debugging port.${await launchLogTail()}`,
     };
   }
 
   return {
     steps: chromeAttachSteps,
     status,
+    /* Called when the browser a session used is closed: a copy that is still answering keeps its
+       files, because another session may be in it, and one that is gone leaves nothing behind that
+       a later start would read as a browser. */
+    async clear() {
+      const dir = copyDir();
+      if (!dir) return;
+      const active = await readDevToolsActivePort(dir);
+      if (active && (await portAnswers(active.port))) return;
+      await clearCopy(dir);
+      copyPort = undefined;
+      copyEndpoint = undefined;
+    },
     async endpoint() {
       const current = await status();
       if (current.available && current.endpoint) return current.endpoint;

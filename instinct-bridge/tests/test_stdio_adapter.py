@@ -1,4 +1,4 @@
-import os, sys, threading, time, unittest
+import json, os, sys, threading, time, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from nodbridge.protocol import peek_id
 from nodbridge.stdio_adapter import (CUT_MARK, MAX_PARTS, Adapter, escape, fit_parts,
@@ -280,6 +280,17 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(out.wait(lambda l: l.startswith(f"NOD#{RID} TEXT ")))
         self.assertIn(f"NOD#{RID} TEXT Opened example.com.", out.lines)
         self.assertFalse(any("unknown status" in l for l in out.lines))
+
+
+    def test_a_file_answer_closes_the_question_it_came_from(self):
+        import tempfile, os
+        path = os.path.join(tempfile.mkdtemp(), "notes.txt")
+        open(path, "w").write("hi")
+        a, t, out = make(lambda s: [])
+        a.handle_line(f"NOD#{RID} ASK send me the notes")
+        a.handle_line(f"NOD#{RID} FILE " + json.dumps({"path": path, "name": "notes.txt", "size": 2}))
+        self.assertTrue(out.wait(lambda l: l == f"NOD#{RID} TEXT notes.txt (2 bytes)"))
+        self.assertNotIn(RID, a.active)
 
 
 if __name__ == "__main__":

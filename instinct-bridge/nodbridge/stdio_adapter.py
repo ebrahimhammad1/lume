@@ -189,6 +189,9 @@ class Adapter:
             return self._fail(rid, f"could not send the file to Telegram: {e}")
         with self.lock:
             self.active.pop(rid, None)
+        # The file itself and its caption have gone to the chat, so the question that asked for
+        # it is answered: without this line Nod waits out its whole answer window for nothing.
+        self._say(rid, "TEXT", f"{name} ({size} bytes)")
 
     def _photo(self, rid, path):
         """Nod took a screenshot and left it at `path`; the picture goes to the chat itself,

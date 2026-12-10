@@ -524,7 +524,7 @@ test('a refused control frame closes the message with the reason instead of leav
     },
   };
   const link = createInstinctLink({ transport: mock.transport, files: {} as never, control });
-  void link.ask('open a page', signal()).catch(() => {});
+  const asked = link.ask('open a page', signal());
   await tick();
   const id = parseFrame(mock.sent[0]!)!.id;
   mock.receive(`NOD#${id} BROWSER {"op":"open","url":"https://example.com"}`);
@@ -535,4 +535,7 @@ test('a refused control frame closes the message with the reason instead of leav
     mock.sent.some((line) => line === `NOD#${id} TEXT The owner did not approve the browser.`),
     'the message is closed with the reason the command was refused',
   );
+  // Close the question the command came from, so the pending ask and its timer do not outlive the test.
+  mock.receive(`NOD#${id} TEXT done`);
+  assert.equal(await asked, 'done');
 });

@@ -386,6 +386,8 @@ test('a picture answer sends RESULT and then PHOTO on the same id', async () => 
   assert.deepEqual(answer.slice(1), [
     `NOD#${id} RESULT Screenshot saved.`,
     `NOD#${id} PHOTO /tmp/shot.png`,
+    /* And a short line that closes the message the command came from. */
+    `NOD#${id} TEXT Screenshot saved.`,
   ]);
   abort.abort();
 });
@@ -402,7 +404,14 @@ test('an answer bigger than the chat carries comes back cut, not as a failed tur
   const id = parseFrame(mock.sent[0]!)!.id;
   mock.receive(`NOD#${id} BROWSER {"op":"read"}`);
   await tick();
-  const lines = mock.sent.filter((line) => line.startsWith(`NOD#${id} `)).slice(1);
+  const sent = mock.sent.filter((line) => line.startsWith(`NOD#${id} `)).slice(1);
+  /* The closing line is its own short frame; the answer is what has to fit the chat. */
+  const closing = sent.filter((line) => line.startsWith(`NOD#${id} TEXT `));
+  assert.ok(
+    closing.every((line) => Buffer.byteLength(line) <= 400),
+    'the line that closes the message stays short',
+  );
+  const lines = sent.filter((line) => !line.startsWith(`NOD#${id} TEXT `));
   const payload = lines.map((line) => line.split(' ').slice(2).join(' ')).join('');
   assert.ok(lines.length > 0);
   assert.ok(
@@ -486,4 +495,44 @@ test('a browser read forwards its selector and offset, and a scroll can name how
     direction: 'up',
     amount: 1200,
   });
+});
+
+test('a control frame also closes the message it came from, not only the command', async () => {
+  const mock = mockTransport();
+  const control = { handle: async () => 'Opened example.com.' };
+  const link = createInstinctLink({ transport: mock.transport, files: {} as never, control });
+  const asked = link.ask('open example.com', signal());
+  await tick();
+  const id = parseFrame(mock.sent[0]!)!.id;
+  mock.receive(`NOD#${id} BROWSER {"op":"open","url":"https://example.com"}`);
+  await tick();
+  await tick();
+  assert.ok(mock.sent.some((line) => line === `NOD#${id} RESULT Opened example.com.`));
+  assert.ok(
+    mock.sent.some((line) => line === `NOD#${id} TEXT Opened example.com.`),
+    'the message the command came from is closed with a TEXT on the same id',
+  );
+  mock.receive(`NOD#${id} TEXT done`);
+  assert.equal(await asked, 'done');
+});
+
+test('a refused control frame closes the message with the reason instead of leaving it waiting', async () => {
+  const mock = mockTransport();
+  const control = {
+    handle: async () => {
+      throw new ApprovalDenied('The owner did not approve the browser.');
+    },
+  };
+  const link = createInstinctLink({ transport: mock.transport, files: {} as never, control });
+  void link.ask('open a page', signal()).catch(() => {});
+  await tick();
+  const id = parseFrame(mock.sent[0]!)!.id;
+  mock.receive(`NOD#${id} BROWSER {"op":"open","url":"https://example.com"}`);
+  await tick();
+  await tick();
+  assert.ok(mock.sent.some((line) => line === `NOD#${id} DENIED The owner did not approve the browser.`));
+  assert.ok(
+    mock.sent.some((line) => line === `NOD#${id} TEXT The owner did not approve the browser.`),
+    'the message is closed with the reason the command was refused',
+  );
 });

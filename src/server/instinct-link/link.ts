@@ -151,7 +151,12 @@ export function createInstinctLink(options: {
     else if (isControlKind(frame.kind)) void respondControl(frame, entry.signal);
   });
 
+  /* A control frame is answered twice. The result answers the command, and a short line on the same
+     id answers the message the command came from: that message is still a question in the chat
+     until a TEXT closes it, and without the second answer the chat sits waiting with its send
+     button locked until the question times out. */
   async function respondControl(frame: Frame, signal: AbortSignal) {
+    let closing = 'Done.';
     try {
       if (!options.control) throw new ProjectFileError('This Lume build has no control channel.');
       const answer = await options.control.handle(frame, signal);
@@ -160,13 +165,19 @@ export function createInstinctLink(options: {
       // A picture travels as its path: the bridge reads the file and sends it to Telegram.
       if (typeof answer !== 'string' && answer.photo)
         await sendFrames(frame.id, 'PHOTO', fit(answer.photo));
+      if (text.trim() !== '') closing = text;
     } catch (error) {
       const denied = error instanceof ApprovalDenied;
       const reason = denied || error instanceof ProjectFileError
         ? error.message
         : `The request failed: ${error instanceof Error ? error.message : 'unknown error'}`;
       await sendFrames(frame.id, 'DENIED', fit(reason)).catch(() => {});
+      closing = reason;
     }
+    /* Short on purpose: the result has already been sent, and a second full copy would cost the
+       chat another message and a second trip through the same size limit. */
+    const line = closing.trim() === '' ? 'Done.' : closing.trim().split('\n')[0]!.slice(0, 200);
+    await sendFrames(frame.id, 'TEXT', fit(line)).catch(() => {});
   }
 
   async function request(id: string, text: string, signal: AbortSignal) {

@@ -2350,6 +2350,33 @@ export function createAgentBrowserComputer(options: {
     });
   }
 
+  /* Cleanup is never a reason to fail the owner's action or to leave a session half closed.
+     Windows refuses to delete a file a browser still holds, so the delete is retried for a
+     moment and then left for the next start; the directory is per browser id and nothing reads
+     it again. */
+  async function removePath(path: string): Promise<void> {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        await rm(path, { recursive: true, force: true });
+        return;
+      } catch {
+        if (attempt === 4) return;
+        await delay(200 * (attempt + 1));
+      }
+    }
+  }
+
+  /* A browser that is still running owns its profile and its cache. Its SingletonLock is the
+     file Chrome writes when it takes the profile and removes when it exits, so its absence is
+     what "the browser is gone" means here, waited for a bounded two seconds. */
+  async function browserGone(state: BrowserState): Promise<void> {
+    const lock = resolve(profilePath(state), 'SingletonLock');
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      if (!(await stat(lock).catch(() => undefined))) return;
+      await delay(200);
+    }
+  }
+
   async function closeBrowser(id: string, idleAt?: number): Promise<void> {
     const state = browsers.get(threadIdentity(id)) ?? (await recoverBrowser(id, true));
     if (!state) return;
@@ -2361,16 +2388,20 @@ export function createAgentBrowserComputer(options: {
       state.closing = true;
       if (state.started && !state.closed && !state.injecting)
         await captureScreen(state).catch(() => {});
-      state.closed = true;
       if (state.started || state.saved.navigationFailed) await shutDown(state);
       state.started = false;
+      /* The session is over only once the browser is gone. Marking it closed first meant a
+         cleanup Windows refused left a closed session behind, and every later action on it said
+         the session had expired until Lume was restarted. */
+      await browserGone(state);
+      state.closed = true;
       await state.proxy?.dispose();
       await saveState(state);
       state.secrets.clear();
       delete state.sealedDocument;
-      for (const directory of state.uploads) await rm(directory, { recursive: true, force: true });
+      for (const directory of state.uploads) await removePath(directory);
       state.uploads.clear();
-      await rm(cachePath(state), { recursive: true, force: true });
+      await removePath(cachePath(state));
       if (browsers.get(id) === state) browsers.delete(id);
       screenStatuses.set(
         id,

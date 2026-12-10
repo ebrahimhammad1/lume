@@ -84,6 +84,35 @@ test('the daemon is handed the endpoint the browser is on now', async () => {
   }
 });
 
+test('an endpoint given as a function is asked for its address when the session starts', async () => {
+  const { server, port } = await liveBrowser();
+  const dataRoot = await mkdtemp(join(tmpdir(), 'nod-daemon-lazy-'));
+  const cdp: string[] = [];
+  let asked = 0;
+  const computer = createAgentBrowserComputer({
+    dataRoot,
+    sandbox: false,
+    headless: true,
+    cdpUrl: async () => {
+      asked += 1;
+      return `http://127.0.0.1:${port}`;
+    },
+    run: async (_executable, args) => {
+      const at = args.indexOf('--cdp');
+      if (at >= 0) cdp.push(String(args[at + 1]));
+      return { exitCode: 1, stderr: 'connection attempt failed', stdout: '' };
+    },
+  });
+  try {
+    await computer.act('lazy', { action: 'open', url: 'https://example.com' }).catch(() => {});
+    assert.equal(asked, 1);
+    assert.deepEqual(cdp, [`ws://127.0.0.1:${port}/devtools/browser/live-one`]);
+  } finally {
+    server.close();
+    await rm(dataRoot, { recursive: true, force: true });
+  }
+});
+
 test("a daemon that answers nothing leaves its own words in the log", async () => {
   const dataRoot = await mkdtemp(join(tmpdir(), 'nod-daemon-stderr-'));
   const computer = createAgentBrowserComputer({

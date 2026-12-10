@@ -12,7 +12,12 @@ import rateLimit from '@fastify/rate-limit';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { SpeechService } from './speech.ts';
-import { browserBackend, readBrowserBackend, writeBrowserBackend } from './browser-backend.ts';
+import {
+  browserBackend,
+  readBrowserBackend,
+  resolveBrowserView,
+  writeBrowserBackend,
+} from './browser-backend.ts';
 import { probeKasmvncBrowser, resolveBrowserBackend } from '../providers/kasmvnc-browser/index.ts';
 import type { ChromeAttach } from '../providers/agent-browser/network.ts';
 import { messageInput, registerAudioMessages } from './audio-messages.ts';
@@ -900,43 +905,27 @@ export async function createApp(dependencies: AppDependencies = {}) {
   });
   app.get('/api/browser/view', async () => {
     const backend = await readBrowserBackend(dataRoot);
-    if (backend === 'kasm' && kasmBrowser.backend === 'kasmvnc') {
-      /* A browser Lume attaches to has a viewer only when one is running beside it: the owner's own
-         Chrome draws its own window. Ask the viewer once and fall back to screenshots rather than
-         frame an address that is not answering. */
-      try {
-        const response = await fetch(kasmBrowser.viewerUrl, {
-          signal: AbortSignal.timeout(1500),
-        });
-        if (!response.ok) throw new Error(`it answered with status ${response.status}`);
-        return { url: kasmBrowser.viewerUrl, backend };
-      } catch {
-        return {
-          url: null,
-          backend,
-          error:
-            'Lume is using a browser that has its own window, so there is no live view here. Showing screenshots; it checks again every few seconds.',
-        };
-      }
-    }
-    const viewer = process.env.BROWSER_VIEW_URL?.trim() || null;
-    if (!viewer) return { url: null, backend };
-    /* The live view is a separate server in the browser container. Ask it once before the page
-       frames it: a viewer that is not answering used to show as a blank frame with no error.
-       Without an answer the page falls back to the screenshot view and says why. The viewer starts
-       with the browser on first use, so a miss before that is expected and is asked again. */
-    try {
-      const response = await fetch(viewer, { signal: AbortSignal.timeout(1500) });
-      if (!response.ok) throw new Error(`it answered with status ${response.status}`);
-      return { url: viewer, backend };
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : 'unknown error';
-      return {
-        url: null,
-        backend,
-        error: `The live browser view is not answering at ${viewer} (${detail}). Showing screenshots; it checks again every few seconds.`,
-      };
-    }
+    /* Only a browser that has a viewer beside it is framed, and only the container's viewer is
+       expected to answer. The owner's own Chrome and the Kasm session keep the screenshot view
+       without an error line about a port that was never meant to answer. */
+    return resolveBrowserView({
+      backend,
+      viewerUrl: process.env.BROWSER_VIEW_URL?.trim() || null,
+      kasmViewer: kasmBrowser.backend === 'kasmvnc' ? kasmBrowser.viewerUrl : null,
+      probe: async (url) => {
+        try {
+          const response = await fetch(url, { signal: AbortSignal.timeout(1500) });
+          if (!response.ok)
+            return { ok: false as const, detail: `it answered with status ${response.status}` };
+          return { ok: true as const };
+        } catch (error) {
+          return {
+            ok: false as const,
+            detail: error instanceof Error ? error.message : 'unknown error',
+          };
+        }
+      },
+    });
   });
   async function credentialEntryOpen(threadId: string, sessionId: string) {
     const latest = await pool.query(

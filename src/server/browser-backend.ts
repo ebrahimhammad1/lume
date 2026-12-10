@@ -65,3 +65,33 @@ export function chooseBrowserComputer(options: {
     onFallback: options.onFallback,
   });
 }
+
+/* Which browser has a live viewer beside it, and what the page should frame. Only the browser
+   that runs inside Lume has one: the owner's own Chrome draws its own window, and the Kasm
+   session may have a viewer of its own but is not a failure when it does not. Asking the
+   container's viewer for a browser that was never in the container reported a port that was
+   never meant to answer, and showed it as an error over the screenshots. */
+export type BrowserView = { url: string | null; backend: BrowserBackend; error?: string };
+
+export async function resolveBrowserView(options: {
+  backend: BrowserBackend;
+  viewerUrl: string | null;
+  kasmViewer: string | null;
+  probe: (url: string) => Promise<{ ok: true } | { ok: false; detail: string }>;
+}): Promise<BrowserView> {
+  const { backend } = options;
+  if (backend === 'chrome') return { url: null, backend };
+  const viewer = backend === 'kasm' ? options.kasmViewer : options.viewerUrl;
+  if (!viewer) return { url: null, backend };
+  const answer = await options.probe(viewer).catch(() => ({ ok: false as const, detail: 'unknown error' }));
+  if (answer.ok) return { url: viewer, backend };
+  /* The container's viewer is expected to answer, so its silence is worth saying. A Kasm viewer
+     that is not there is not an error: the screenshots already show the session. */
+  return backend === 'lume'
+    ? {
+        url: null,
+        backend,
+        error: `The live browser view is not answering at ${viewer} (${answer.detail}). Showing screenshots; it checks again every few seconds.`,
+      }
+    : { url: null, backend };
+}

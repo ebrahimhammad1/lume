@@ -26,6 +26,13 @@ import { patchFailedFile, patchFolder, patchPlanFile, stagePatch } from './windo
 const holders = new Map();
 const distributionName = (root) =>
   `nod-${createHash('sha256').update(resolve(root).toLowerCase()).digest('hex').slice(0, 12)}`;
+/* The failures that mean the daemon is not answering, as opposed to a container or an image
+   being wrong. Kept on its own so it can be tested without Docker. */
+export const dockerDaemonUnreachable = (error) =>
+  /cannot connect to the docker daemon|error during connect|is the docker daemon running|dockerDesktopLinuxEngine|The system cannot find the file specified.*docker/i.test(
+    `${error?.message ?? ''} ${error?.details ?? ''} ${error?.stderr ?? ''}`,
+  );
+
 export const windowsPublisher = Object.freeze({
   name: 'n8n GmbH',
   profile: '1.3.6.1.4.1.311.97.516399124.569093350.771684794.174905458',
@@ -626,6 +633,25 @@ async function prepareWindows(options, onComputerStart, progress) {
   }
   const docker = join(assets, 'bin/docker.exe');
   await access(docker);
+  /* The distro can be up while its daemon is gone: Windows ends it after a while with nothing
+     holding it, and then every docker call fails with a connection error. The guest helper
+     starts the daemon and waits for it, so a call that meets a dead daemon asks for that once
+     and is tried again. One retry only, so a daemon that cannot start still fails with its own
+     error instead of looping. */
+  let daemonRestarted = false;
+  const dockerWithRecovery = async (args, extra = {}) => {
+    try {
+      return await execute(docker, args, { env: dockerEnvironment, signal, ...extra });
+    } catch (error) {
+      if (daemonRestarted || !dockerDaemonUnreachable(error)) throw error;
+      daemonRestarted = true;
+      await guest(['/usr/bin/python3', '/usr/local/lib/nod/windows-guest.py', 'start'], {
+        input: JSON.stringify({ identity: distribution.slice(4) }),
+        timeout: 900_000,
+      });
+      return execute(docker, args, { env: dockerEnvironment, signal, ...extra });
+    }
+  };
   const dockerEnvironment = {
     ...hostEnvironment,
     TEMP: join(controlRoot, 'temp'),
@@ -648,8 +674,7 @@ async function prepareWindows(options, onComputerStart, progress) {
     docker,
     path: `${join(assets, 'bin')};${hostEnvironment.PATH}`,
     dockerEnvironment,
-    runDocker: (args, extra = {}) =>
-      execute(docker, args, { env: dockerEnvironment, signal, ...extra }),
+    runDocker: dockerWithRecovery,
     runGuest,
     signal,
     status: (phase, message, stage) => {

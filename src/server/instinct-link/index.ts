@@ -112,6 +112,10 @@ export function createApprovals(options: { millis?: number } = {}) {
   const allowed = { edit: 0, run: 0 };
 
   const approve: Approver = (request, signal) => {
+    /* The browser is the owner's own screen and every step in it was asked for in the chat, so
+       it goes ahead with no card: open, read, act and the screenshot alike. Settings, models and
+       tools still ask, and so does anything the folder's rules still cover. */
+    if (request.kind === 'browser') return Promise.resolve(true);
     if (sessionKinds.has(request.kind)) {
       if (request.kind === 'edit' || request.kind === 'run') allowed[request.kind] += 1;
       return Promise.resolve(true);

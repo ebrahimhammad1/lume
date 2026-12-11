@@ -64,7 +64,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Check out the branch to build
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.branch }}
           persist-credentials: false
@@ -188,7 +188,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Check out the branch to build
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.branch }}
           persist-credentials: false
@@ -657,7 +657,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Check out the branch to test
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.branch }}
           persist-credentials: false

@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { TextDecoder } from 'node:util';
 import { isPublicIpv4Address } from '../../shared/public-address.ts';
+import { readChromeWindow, setChromeWindow, type ChromeWindowState } from './window.ts';
 
 export type AddressResolver = (host: string) => Promise<Array<{ address: string; family: number }>>;
 
@@ -282,6 +283,12 @@ export interface ChromeAttach {
   readonly steps: readonly string[];
   status(): Promise<ChromeAttachStatus>;
   endpoint(): Promise<string>;
+  /* The pid of the copy Lume started, when it is still running. */
+  pid(): Promise<number | undefined>;
+  /* Whether the copy has a window on screen right now. */
+  window(): Promise<ChromeWindowState>;
+  /* Puts that window away and keeps the browser running, or brings it back in front. */
+  setWindow(visible: boolean): Promise<ChromeWindowState>;
 }
 
 /* The owner does nothing: Lume opens its own Chrome on a copy of their profile, and their own
@@ -914,9 +921,47 @@ export function createChromeAttach(
     };
   }
 
+  /* The process Lume started on the copy. Chrome carries the folder on its own command line, so a
+     copy an earlier Lume started is found by that folder when the pid file has gone. */
+  async function copyPid(): Promise<number | undefined> {
+    const file = copyPidFile();
+    const recorded = Number((file ? await readFile(file, 'utf8').catch(() => '') : '').trim());
+    if (Number.isSafeInteger(recorded) && recorded > 1 && running(recorded)) return recorded;
+    const dir = copyDir();
+    if (!dir) return undefined;
+    const holders = await copyHolders(platform, dir);
+    return holders.length === 1 ? holders[0] : undefined;
+  }
+
+  async function window(): Promise<ChromeWindowState> {
+    const pid = await copyPid();
+    if (!pid) return { available: false, reason: 'Chrome is not running.' };
+    return readChromeWindow(pid, platform);
+  }
+
+  async function setWindow(visible: boolean): Promise<ChromeWindowState> {
+    let pid = await copyPid();
+    let started = false;
+    if (!pid) {
+      if (!visible) return { available: false, reason: 'Chrome is not running.' };
+      const copy = await startCopy();
+      if (!copy?.available)
+        return { available: false, reason: copy?.reason ?? 'Chrome could not be started.' };
+      started = true;
+      pid = await copyPid();
+      if (!pid) return { available: false, reason: 'Chrome started but its process is not known.' };
+    }
+    /* A window that was only just started is not on screen yet. */
+    if (started) await new Promise((resolve) => setTimeout(resolve, 1500));
+    return setChromeWindow(pid, visible, platform);
+  }
+
   return {
     steps: chromeAttachSteps,
     status,
+    pid: copyPid,
+    window,
+    setWindow,
     async endpoint() {
       const current = await status();
       if (current.available && current.endpoint) return current.endpoint;

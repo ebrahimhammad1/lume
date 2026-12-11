@@ -290,6 +290,9 @@ export async function createApp(dependencies: AppDependencies = {}) {
     forceCloseConnections: true,
   });
   const streams = new Set<ServerResponse>();
+  /* Threads whose browser the owner opened from the panel, and when. The session outlives the
+     panel: nothing here closes a browser. */
+  const manualBrowsers = new Map<string, string>();
   const browserFrameAcks = new Map<
     string,
     { turnId: string; browserId: string; acknowledge(): void }
@@ -849,7 +852,18 @@ export async function createApp(dependencies: AppDependencies = {}) {
       [ownerId, thread.id],
     );
     const row = latest.rows[0];
-    if (!row) return undefined;
+    if (!row) {
+      /* The owner opened the browser from the panel, so there is no turn to point at: the session
+         is the thread's own, and it stays after the panel closes. */
+      if (manualBrowsers.has(thread.id))
+        return {
+          browserId: thread.id,
+          title: 'Your Chrome',
+          status: 'running',
+          lastActivityAt: manualBrowsers.get(thread.id),
+        };
+      return undefined;
+    }
     return {
       browserId: row.browserId as string,
       title: row.title,
@@ -893,6 +907,56 @@ export async function createApp(dependencies: AppDependencies = {}) {
         return reply.code(409).send({ error: 'Start the Kasm browser first, then switch to it.' });
     }
     return { backend: await writeBrowserBackend(dataRoot, body.data.backend) };
+  });
+  /* The browser in the panel: the owner's Chrome on a copy of their profile, opened by the panel
+     itself rather than by a task. The session belongs to the thread, so closing the panel only
+     closes a view of it. */
+  app.post('/api/browser/open', async (_request, reply) => {
+    const attach = dependencies.chromeAttach;
+    const computer = dependencies.computer;
+    if (!attach || !computer)
+      return reply.code(409).send({ error: 'Your Chrome is not available in this build.' });
+    const thread = await activeThread(pool);
+    try {
+      await attach.endpoint();
+    } catch (error) {
+      return reply
+        .code(409)
+        .send({ error: error instanceof Error ? error.message : 'Chrome could not be started.' });
+    }
+    await writeBrowserBackend(dataRoot, 'chrome');
+    /* A session that is already open is the panel's browser: opening another page in it would take
+       the page out from under whoever is using it. */
+    const open = await readCurrentBrowser();
+    if (open) {
+      manualBrowsers.set(thread.id, open.lastActivityAt ?? new Date().toISOString());
+      return { backend: 'chrome', browserId: open.browserId };
+    }
+    try {
+      await computer.act(thread.id, { action: 'open', url: 'https://www.google.com/' });
+    } catch (error) {
+      return reply
+        .code(409)
+        .send({ error: error instanceof Error ? error.message : 'The browser did not open.' });
+    }
+    manualBrowsers.set(thread.id, new Date().toISOString());
+    return { backend: 'chrome', browserId: thread.id };
+  });
+  /* The Chrome window the panel is a view of. Hiding it keeps the browser and its tabs running;
+     showing it puts the same window back in front. */
+  app.get('/api/browser/window', async () => {
+    const attach = dependencies.chromeAttach;
+    if (!attach) return { available: false, reason: 'Your Chrome is not available in this build.' };
+    return attach.window();
+  });
+  app.post('/api/browser/window', async (request, reply) => {
+    const attach = dependencies.chromeAttach;
+    if (!attach) return reply.code(409).send({ error: 'Your Chrome is not available in this build.' });
+    const body = z.object({ action: z.enum(['show', 'hide']) }).strict().safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: 'Choose show or hide.' });
+    const state = await attach.setWindow(body.data.action === 'show');
+    if (!state.available) return reply.code(409).send({ error: state.reason ?? 'Chrome has no window to move.' });
+    return state;
   });
   /* The owner's own Chrome: whether Chrome's debugging endpoint is there right now, and the
      steps that turn it on. The switch in Chrome and the Allow dialog are the only things the

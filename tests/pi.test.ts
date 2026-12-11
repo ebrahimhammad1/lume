@@ -26,6 +26,7 @@ import {
   calculateCost,
   createAssistantMessageEventStream,
   type AssistantMessage,
+  type JsonObject,
 } from '@earendil-works/pi-ai';
 import { fauxAssistantMessage } from '@earendil-works/pi-ai/providers/faux';
 import {
@@ -13589,7 +13590,7 @@ test('a guessed browser_open call opens the page instead of failing', async (t) 
     t.after(() => rm(directory, { recursive: true, force: true }));
     const url = 'https://pr.social/';
     const opened: Array<Record<string, unknown>> = [];
-    const calls: Array<[string, Record<string, unknown>]> = [
+    const calls: Array<[string, JsonObject]> = [
       ['nod_tool', { name: 'browser_open', args: { url } }],
     ];
     let step = 0;
@@ -13673,7 +13674,7 @@ test('a search for an exact tool name loads that tool', async (t) => {
     const url = 'https://pr.social/';
     const opened: Array<Record<string, unknown>> = [];
     const active: string[][] = [];
-    const calls: Array<[string, Record<string, unknown>]> = [
+    const calls: Array<[string, JsonObject]> = [
       ['nod_browser', { action: 'open', url }],
     ];
     let step = 0;

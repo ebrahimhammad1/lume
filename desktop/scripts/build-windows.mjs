@@ -67,6 +67,22 @@ await mkdir(engine, { recursive: true });
 await mkdir(output, { recursive: true });
 await copyEngineSource({ root, target: engine, platform: 'win32' });
 await copyEngineDependencies({ root, target: engine, platform: 'win32', arch: 'x64' });
+/* agent-browser 0.43.0's postinstall leaves the Windows binary inside its platform package
+   instead of linking it into agent-browser/bin, so the engine copy above has nothing to pick
+   up. Place it where the engine expects it before the check below. */
+const platformBrowser = join(
+  root,
+  'node_modules/@agent-browser/cli-win32-x64-msvc/bin/agent-browser.exe',
+);
+const platformBrowserBytes = await stat(platformBrowser).catch(() => null);
+if (platformBrowserBytes && platformBrowserBytes.size >= 1_000_000) {
+  const destination = join(
+    engine,
+    'node_modules/agent-browser/bin/agent-browser-win32-x64.exe',
+  );
+  await mkdir(dirname(destination), { recursive: true });
+  await cp(platformBrowser, destination);
+}
 /* The engine spawns agent-browser's native binary for every browser session, and that file
    comes from a platform optional dependency rather than from this repository. A build that
    misses it ships a browser that answers "The required runtime executable is unavailable."

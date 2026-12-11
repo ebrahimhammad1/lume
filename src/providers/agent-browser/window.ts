@@ -10,6 +10,8 @@ export interface ChromeWindowState {
   available: boolean;
   visible?: boolean;
   reason?: string;
+  /* Whether pressing the control can start a browser when there is no window to move. */
+  canStart?: boolean;
 }
 
 const runCommand = promisify(execFile);
@@ -79,7 +81,8 @@ export async function readChromeWindow(
   platform: NodeJS.Platform,
   run: WindowRunner = powershell,
 ): Promise<ChromeWindowState> {
-  if (platform !== 'win32') return { available: false, reason: 'This works on Windows only.' };
+  if (platform !== 'win32')
+    return { available: false, reason: 'This works on Windows only.', canStart: false };
   try {
     return parse(await run(script(pid)));
   } catch (error) {
@@ -96,7 +99,8 @@ export async function setChromeWindow(
   platform: NodeJS.Platform,
   run: WindowRunner = powershell,
 ): Promise<ChromeWindowState> {
-  if (platform !== 'win32') return { available: false, reason: 'This works on Windows only.' };
+  if (platform !== 'win32')
+    return { available: false, reason: 'This works on Windows only.', canStart: false };
   try {
     return parse(await run(script(pid, visible)));
   } catch (error) {

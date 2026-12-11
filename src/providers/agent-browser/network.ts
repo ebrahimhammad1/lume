@@ -935,7 +935,9 @@ export function createChromeAttach(
 
   async function window(): Promise<ChromeWindowState> {
     const pid = await copyPid();
-    if (!pid) return { available: false, reason: 'Chrome is not running.' };
+    /* No copy is running: the panel can start one, so it is told so rather than left with a note
+       and nothing to press. */
+    if (!pid) return { available: false, reason: 'Chrome is not running.', canStart: true };
     return readChromeWindow(pid, platform);
   }
 
@@ -943,13 +945,22 @@ export function createChromeAttach(
     let pid = await copyPid();
     let started = false;
     if (!pid) {
-      if (!visible) return { available: false, reason: 'Chrome is not running.' };
+      if (!visible) return { available: false, reason: 'Chrome is not running.', canStart: true };
       const copy = await startCopy();
       if (!copy?.available)
-        return { available: false, reason: copy?.reason ?? 'Chrome could not be started.' };
+        return {
+          available: false,
+          reason: copy?.reason ?? 'Chrome could not be started.',
+          canStart: true,
+        };
       started = true;
       pid = await copyPid();
-      if (!pid) return { available: false, reason: 'Chrome started but its process is not known.' };
+      if (!pid)
+        return {
+          available: false,
+          reason: 'Chrome started but its process is not known.',
+          canStart: true,
+        };
     }
     /* A window that was only just started is not on screen yet. */
     if (started) await new Promise((resolve) => setTimeout(resolve, 1500));

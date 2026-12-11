@@ -58,7 +58,8 @@ export function BrowserPanel({ open, onClose }: { open: boolean; onClose(): void
       <header className="browser-panel-header">
         <Monitor size={16} />
         <span className="browser-panel-title">Browser</span>
-        {data && !browserId ? <OpenBrowser onOpened={viewer.refresh} /> : <ChromeWindow />}
+        {data &&
+          (browserId ? <ChromeWindow /> : <OpenBrowser onOpened={viewer.refresh} />)}
         <Button variant="ghost" size="sm" onClick={() => navigate('/browser')}>
           Open full page
         </Button>

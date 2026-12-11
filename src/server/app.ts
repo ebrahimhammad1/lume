@@ -19,6 +19,7 @@ import {
   writeBrowserBackend,
 } from './browser-backend.ts';
 import { probeKasmvncBrowser, resolveBrowserBackend } from '../providers/kasmvnc-browser/index.ts';
+import { createManualBrowsers } from './manual-browser.ts';
 import type { ChromeAttach } from '../providers/agent-browser/network.ts';
 import { messageInput, registerAudioMessages } from './audio-messages.ts';
 import { messageTooLongError } from '../shared/message-limits.ts';
@@ -292,7 +293,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
   const streams = new Set<ServerResponse>();
   /* Threads whose browser the owner opened from the panel, and when. The session outlives the
      panel: nothing here closes a browser. */
-  const manualBrowsers = new Map<string, string>();
+  const manualBrowsers = createManualBrowsers();
   const browserFrameAcks = new Map<
     string,
     { turnId: string; browserId: string; acknowledge(): void }
@@ -853,15 +854,17 @@ export async function createApp(dependencies: AppDependencies = {}) {
     );
     const row = latest.rows[0];
     if (!row) {
-      /* The owner opened the browser from the panel, so there is no turn to point at: the session
-         is the thread's own, and it stays after the panel closes. */
-      if (manualBrowsers.has(thread.id))
-        return {
-          browserId: thread.id,
-          title: 'Your Chrome',
-          status: 'running',
-          lastActivityAt: manualBrowsers.get(thread.id),
-        };
+      /* The owner opened the browser from the panel, so there is no turn to point at. The browser
+         is the process Lume started on the copy of the profile, and the session is reported only
+         while that process is there: once it has gone the panel is told there is no browser, so it
+         offers to open one again instead of streaming a session that no longer exists. */
+      if (manualBrowsers.has(thread.id)) {
+        const attach = dependencies.chromeAttach;
+        /* No attach in this build means nothing can ask, and the session is left alone. */
+        const alive = attach ? (await attach.pid().catch(() => undefined)) !== undefined : true;
+        const manual = manualBrowsers.session(thread.id, alive);
+        if (manual) return manual;
+      }
       return undefined;
     }
     return {
@@ -929,7 +932,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
        the page out from under whoever is using it. */
     const open = await readCurrentBrowser();
     if (open) {
-      manualBrowsers.set(thread.id, open.lastActivityAt ?? new Date().toISOString());
+      manualBrowsers.mark(thread.id, open.lastActivityAt);
       return { backend: 'chrome', browserId: open.browserId };
     }
     try {
@@ -939,7 +942,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
         .code(409)
         .send({ error: error instanceof Error ? error.message : 'The browser did not open.' });
     }
-    manualBrowsers.set(thread.id, new Date().toISOString());
+    manualBrowsers.mark(thread.id);
     return { backend: 'chrome', browserId: thread.id };
   });
   /* The Chrome window the panel is a view of. Hiding it keeps the browser and its tabs running;
@@ -954,8 +957,12 @@ export async function createApp(dependencies: AppDependencies = {}) {
     if (!attach) return reply.code(409).send({ error: 'Your Chrome is not available in this build.' });
     const body = z.object({ action: z.enum(['show', 'hide']) }).strict().safeParse(request.body);
     if (!body.success) return reply.code(400).send({ error: 'Choose show or hide.' });
-    const state = await attach.setWindow(body.data.action === 'show');
+    const show = body.data.action === 'show';
+    const state = await attach.setWindow(show);
     if (!state.available) return reply.code(409).send({ error: state.reason ?? 'Chrome has no window to move.' });
+    /* The window the owner just brought forward is the browser a task should use, so the choice is
+       written the same way the switch writes it. Hiding a window changes nothing about the choice. */
+    if (show) await writeBrowserBackend(dataRoot, 'chrome');
     return state;
   });
   /* The owner's own Chrome: whether Chrome's debugging endpoint is there right now, and the

@@ -62,5 +62,12 @@ test('another platform is refused before anything runs', async () => {
   });
   assert.equal(ran, false);
   assert.equal(state.available, false);
+  assert.equal(state.canStart, false);
   assert.match(state.reason ?? '', /Windows only/);
+});
+
+test('a window that cannot be moved says it cannot be started here either', async () => {
+  const state = await setChromeWindow(4242, true, 'linux', async () => ok(true));
+  assert.equal(state.available, false);
+  assert.equal(state.canStart, false);
 });

@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { desktopCallAvailable, openDesktopCall } from '../lib/desktop';
 import { EditorContent, useEditor } from '@tiptap/react';
 import type { JSONContent } from '@tiptap/core';
 import {
@@ -1228,6 +1229,18 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                   <Square size={16} solid />
                 </Button>
               </span>
+            )}
+            {desktopCallAvailable() && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Start a voice call"
+                title="Start a voice call"
+                onClick={() => void openDesktopCall()}
+              >
+                <Mic size={16} />
+              </Button>
             )}
             <Button
               ref={sendButton}

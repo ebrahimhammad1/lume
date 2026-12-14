@@ -1,3 +1,4 @@
+import { callThreads } from './speech-settings.ts';
 import { LinkFailure } from './instinct-link/link.ts';
 import {
   presentationImages,
@@ -2494,6 +2495,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
       ...(checkIn ? { checkIn } : {}),
       ...(limit ? { spendingLimitReached: { monthlyUsd: limit.monthlyUsd } } : {}),
       currentMessageId: loaded.sourceMessageId ?? undefined,
+      ...(callThreads.has(threadId) ? { callMode: true } : {}),
       automatic:
         !loaded.sourceMessageId &&
         (turn.source !== 'resume' || String(turn.source_id).startsWith('task-check:')),

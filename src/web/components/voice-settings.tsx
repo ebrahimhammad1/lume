@@ -30,6 +30,8 @@ interface SpeechSettings {
   speechReply: 'auto' | 'voice' | 'always' | 'never';
   local?: LocalVoiceStatus;
   localInput?: LocalVoiceStatus;
+  kemetone?: { state: 'missing' | 'downloading' | 'ready' | 'failed'; progress: number; error?: string };
+  callOrb?: number;
 }
 
 export function VoiceSettings({ onBusyChange }: { onBusyChange(busy: boolean): void }) {
@@ -56,6 +58,7 @@ export function VoiceSettings({ onBusyChange }: { onBusyChange(busy: boolean): v
   const [discardConnection, setDiscardConnection] = useState(false);
   const [error, setError] = useState('');
   const [preparationError, setPreparationError] = useState('');
+  const [kemeError, setKemeError] = useState('');
   const [preparing, setPreparing] = useState(false);
   const [catalogRefreshing, setCatalogRefreshing] = useState(false);
   const [catalogError, setCatalogError] = useState('');
@@ -165,6 +168,36 @@ export function VoiceSettings({ onBusyChange }: { onBusyChange(busy: boolean): v
           void refresh();
         }
       }
+    }
+  }
+  async function downloadKeme() {
+    setKemeError('');
+    try {
+      await api('/api/speech/kemetone/download', { method: 'POST', body: '{}' });
+      for (let attempt = 0; attempt < 900; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        const state = await api<{ state: string; progress: number; error?: string }>(
+          '/api/speech/kemetone',
+        );
+        if (!mounted.current) return;
+        await refresh();
+        if (state.state === 'ready') break;
+        if (state.state === 'failed') {
+          setKemeError(state.error || 'The download failed.');
+          break;
+        }
+      }
+      await refresh();
+    } catch (cause) {
+      if (mounted.current) setKemeError(errorMessage(cause));
+    }
+  }
+  async function saveOrb(mode: number) {
+    try {
+      await api('/api/speech/call-orb', { method: 'POST', body: JSON.stringify({ mode }) });
+      await refresh();
+    } catch (cause) {
+      if (mounted.current) setKemeError(errorMessage(cause));
     }
   }
   function refreshVoices(fresh = false): Promise<SpeechSettings | undefined> {
@@ -417,6 +450,48 @@ export function VoiceSettings({ onBusyChange }: { onBusyChange(busy: boolean): v
               />
             </div>
           </div>
+          <div className="account-preference-row">
+            <span id={`${id}-kemetone`}>KemeTone voice</span>
+            <div className="voice-settings-choice">
+              {data.kemetone?.state === 'ready' ? (
+                <p className="field-hint">Model downloaded · the voice call speaks with it</p>
+              ) : data.kemetone?.state === 'downloading' ? (
+                <p className="field-hint" role="status">
+                  {`Downloading the voice model · ${Math.round(data.kemetone.progress ?? 0)}%`}
+                </p>
+              ) : (
+                <Button type="button" size="sm" onClick={() => void downloadKeme()}>
+                  {data.kemetone?.state === 'failed' ? 'Retry model download' : 'Download model'}
+                </Button>
+              )}
+            </div>
+          </div>
+          <div className="account-preference-row">
+            <span id={`${id}-orb`}>Call shape</span>
+            <div className="voice-settings-choice">
+              {[
+                { mode: 0, label: 'Mass' },
+                { mode: 1, label: 'Halo' },
+                { mode: 2, label: 'Arcs' },
+              ].map((choice) => (
+                <Button
+                  key={choice.mode}
+                  type="button"
+                  size="sm"
+                  variant={(data.callOrb ?? 1) === choice.mode ? 'primary' : 'ghost'}
+                  aria-pressed={(data.callOrb ?? 1) === choice.mode}
+                  onClick={() => void saveOrb(choice.mode)}
+                >
+                  {choice.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+          {kemeError && (
+            <p className="field-hint" role="alert">
+              {kemeError}
+            </p>
+          )}
           {data.speechVoice && !selectedVoice && (
             <p className="field-hint" role="status">
               Your saved voice is unavailable. Check its connection or choose another voice.

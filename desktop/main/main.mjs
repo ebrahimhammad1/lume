@@ -1990,6 +1990,83 @@ async function useOwnBrowser() {
   }
 }
 
+/* The voice call: one frameless, transparent window that sits on top of Lume's own
+   window and loads /call from the engine, so the page runs on the engine origin where
+   the microphone is already allowed and its requests carry the desktop token. It is
+   owned by the main window (never parented to the page), so it follows it around. */
+let callWindow;
+function closeCallOverlay() {
+  const window = callWindow;
+  callWindow = undefined;
+  if (window && !window.isDestroyed()) window.destroy();
+  return { open: false };
+}
+
+function callOverlayBounds() {
+  if (!engineWindow || engineWindow.isDestroyed()) return undefined;
+  const bounds = engineWindow.getContentBounds();
+  return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+}
+
+function openCallOverlay() {
+  if (!engineOrigin) return { open: false };
+  if (callWindow && !callWindow.isDestroyed()) {
+    callWindow.show();
+    callWindow.focus();
+    return { open: true };
+  }
+  const bounds = callOverlayBounds();
+  if (!bounds) return { open: false };
+  const window = new BrowserWindow({
+    ...bounds,
+    parent: engineWindow,
+    show: false,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    title: 'Lume call',
+    webPreferences: {
+      preload: join(desktopRoot, 'preload', 'engine.cjs'),
+      ...rendererSecurity,
+      partition: clientPartition,
+    },
+  });
+  callWindow = window;
+  engineWindows.add(window);
+  if (process.platform === 'win32') overlayWindows.add(window);
+  protectWindow(window, engineOrigin);
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const follow = () => {
+    if (window.isDestroyed()) return;
+    const next = callOverlayBounds();
+    if (next) window.setBounds(next);
+  };
+  if (engineWindow && !engineWindow.isDestroyed()) {
+    engineWindow.on('resize', follow);
+    engineWindow.on('move', follow);
+  }
+  window.on('closed', () => {
+    if (callWindow === window) callWindow = undefined;
+    engineWindows.delete(window);
+    if (engineWindow && !engineWindow.isDestroyed()) {
+      engineWindow.removeListener('resize', follow);
+      engineWindow.removeListener('move', follow);
+    }
+  });
+  window.once('ready-to-show', () => {
+    if (!window.isDestroyed()) window.show();
+  });
+  void window.loadURL(`${engineOrigin}/call`).catch(() => {});
+  return { open: true };
+}
+
 function authenticationHeaders() {
   return remoteConnection
     ? { Authorization: `Bearer ${authToken}` }
@@ -3772,6 +3849,11 @@ else {
         window: () => engineWindow,
         icon: join(desktopRoot, 'assets/lume-macos.png'),
       });
+      ipcMain.handle('nod:call:open', (event) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        return openCallOverlay();
+      });
+      ipcMain.handle('nod:call:close', () => closeCallOverlay());
       ipcMain.handle('nod:renderer-ready', (event) => {
         const window = isSetup(event)
           ? setupWindow

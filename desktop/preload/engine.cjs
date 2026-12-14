@@ -57,7 +57,13 @@ const localRuntime = remote
       reconcileSetup: () => invoke('nod:setup:reconcile'),
     };
 
+contextBridge.exposeInMainWorld('lumeCall', {
+  close: () => invoke('nod:call:close'),
+});
+
 contextBridge.exposeInMainWorld('nodDesktop', {
+  openCall: () => invoke('nod:call:open'),
+  closeCall: () => invoke('nod:call:close'),
   protocolVersion: 1,
   mode: remote ? 'remote' : 'local',
   ...(localRuntime

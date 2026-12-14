@@ -146,6 +146,20 @@ const delimitedTools = new Set([
   'codemode',
   'flights',
 ]);
+/* The tools a turn gets. A voice call keeps all of them: the call's own instruction tells the
+   model to read and search freely and to ask aloud before anything that changes the world. */
+export function toolsForTurn(
+  context: RuntimeContext,
+  turn: Turn,
+  skills: SkillLibrary | undefined,
+  dependencies: { documentation?: Documentation; flights?: FlightSearch },
+): NodTool[] {
+  return [
+    ...nodTools(turn, skills, dependencies.documentation, dependencies.flights),
+    ...(context.proactivity ? [] : connectedTools(turn)),
+  ];
+}
+
 export function webTarget(name: string, params: unknown, redact: (text: string) => string) {
   const input = (params ?? {}) as Record<string, unknown>;
   const first = (one: unknown, many: unknown) =>
@@ -841,10 +855,7 @@ export function createAgentRuntime(dependencies: {
           return admitted ? pending.finally(admitted.settle) : pending;
         };
       const bind = (turn: Turn, take: () => Promise<unknown>): AgentTool[] =>
-        [
-          ...nodTools(turn, skills, dependencies.documentation, dependencies.flights),
-          ...(context.proactivity ? [] : connectedTools(turn)),
-        ]
+        toolsForTurn(context, turn, skills, dependencies)
           .filter(
             (tool) =>
               !context.proactivity ||
@@ -945,6 +956,7 @@ export function createAgentRuntime(dependencies: {
           context.background,
           false,
           terse,
+          context.callMode === true,
         );
       const compactInstructions = {
         systemPrompt:
@@ -956,6 +968,7 @@ export function createAgentRuntime(dependencies: {
             context.background,
             true,
             terse,
+            context.callMode === true,
           ),
         ownerContext: compactOwnerContext(context),
       };

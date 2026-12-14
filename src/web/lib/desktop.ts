@@ -99,6 +99,8 @@ type DesktopWindow = Window & {
     localRuntime?: LocalRuntime;
     remote?: boolean;
     ready?(): Promise<void>;
+    openCall?(): Promise<{ open: boolean }>;
+    closeCall?(): Promise<{ open: boolean }>;
     getSettings(): Promise<
       DesktopSettings & { onboardingPreferenceStep?: LocalSetup['preferenceStep'] }
     >;
@@ -209,6 +211,14 @@ export function desktopSetup() {
 
 export function completeDesktopPreferences() {
   return localRuntime().completePreferences();
+}
+
+export function openDesktopCall() {
+  return (window as DesktopWindow).nodDesktop?.openCall?.();
+}
+
+export function desktopCallAvailable() {
+  return typeof (window as DesktopWindow).nodDesktop?.openCall === 'function';
 }
 
 export function desktopSettingsAvailable() {

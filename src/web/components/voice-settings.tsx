@@ -30,7 +30,8 @@ interface SpeechSettings {
   speechReply: 'auto' | 'voice' | 'always' | 'never';
   local?: LocalVoiceStatus;
   localInput?: LocalVoiceStatus;
-  kemetone?: { state: 'missing' | 'downloading' | 'ready' | 'failed'; progress: number; error?: string };
+  kemetone?: { state: 'missing' | 'needs_token' | 'downloading' | 'ready' | 'failed'; progress: number; error?: string };
+  callToken?: { set: boolean };
   callOrb?: number;
 }
 
@@ -59,6 +60,7 @@ export function VoiceSettings({ onBusyChange }: { onBusyChange(busy: boolean): v
   const [error, setError] = useState('');
   const [preparationError, setPreparationError] = useState('');
   const [kemeError, setKemeError] = useState('');
+  const [tokenDraft, setTokenDraft] = useState('');
   const [preparing, setPreparing] = useState(false);
   const [catalogRefreshing, setCatalogRefreshing] = useState(false);
   const [catalogError, setCatalogError] = useState('');
@@ -168,6 +170,19 @@ export function VoiceSettings({ onBusyChange }: { onBusyChange(busy: boolean): v
           void refresh();
         }
       }
+    }
+  }
+  async function saveToken() {
+    setKemeError('');
+    try {
+      await api('/api/speech/call-token', {
+        method: 'POST',
+        body: JSON.stringify({ token: tokenDraft.trim() }),
+      });
+      setTokenDraft('');
+      await refresh();
+    } catch (cause) {
+      if (mounted.current) setKemeError(errorMessage(cause));
     }
   }
   async function downloadKeme() {
@@ -460,8 +475,17 @@ export function VoiceSettings({ onBusyChange }: { onBusyChange(busy: boolean): v
                   {`Downloading the voice model · ${Math.round(data.kemetone.progress ?? 0)}%`}
                 </p>
               ) : (
-                <Button type="button" size="sm" onClick={() => void downloadKeme()}>
-                  {data.kemetone?.state === 'failed' ? 'Retry model download' : 'Download model'}
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!data.callToken?.set}
+                  onClick={() => void downloadKeme()}
+                >
+                  {data.kemetone?.state === 'needs_token' || !data.callToken?.set
+                    ? 'Token required'
+                    : data.kemetone?.state === 'failed'
+                      ? 'Retry model download'
+                      : 'Download model'}
                 </Button>
               )}
             </div>
@@ -485,6 +509,28 @@ export function VoiceSettings({ onBusyChange }: { onBusyChange(busy: boolean): v
                   {choice.label}
                 </Button>
               ))}
+            </div>
+          </div>
+          <div className="account-preference-row">
+            <span id={`${id}-token`}>GitHub token</span>
+            <div className="voice-settings-choice">
+              <input
+                type="password"
+                className="field"
+                aria-labelledby={`${id}-token`}
+                placeholder={data.callToken?.set ? 'Saved' : 'Read-only token for the model'}
+                value={tokenDraft}
+                onChange={(event) => setTokenDraft(event.target.value)}
+                autoComplete="off"
+              />
+              <Button
+                type="button"
+                size="sm"
+                disabled={!tokenDraft.trim()}
+                onClick={() => void saveToken()}
+              >
+                Save token
+              </Button>
             </div>
           </div>
           {kemeError && (

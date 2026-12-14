@@ -702,13 +702,42 @@ function kemeVoiceDir() {
   return root ? join(root, 'speech', 'kemetone') : '';
 }
 
-/* Read-only, one repository, one asset: it can fetch the model and nothing else. */
-const kemeModelToken = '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';
+/* The download needs the owner's own GitHub token for the private release. It is typed into
+   the voice settings and kept in a file next to the profile, readable only by the owner. */
+function kemeTokenFile() {
+  const root = process.env.NOD_DATA_ROOT?.trim();
+  return root ? join(root, 'call-voice-token') : '';
+}
+
+async function kemeReadToken() {
+  const file = kemeTokenFile();
+  if (!file) return '';
+  return readFile(file, 'utf8')
+    .then((text) => text.trim())
+    .catch(() => '');
+}
+
+async function kemeWriteToken(token: string) {
+  const file = kemeTokenFile();
+  if (!file) throw new Error('No folder is set for the call voice.');
+  if (!token) {
+    await rm(file, { force: true });
+    return false;
+  }
+  await mkdir(join(file, '..'), { recursive: true });
+  await writeFile(file, token, { encoding: 'utf8', mode: 0o600 });
+  return true;
+}
+
 const kemeModelName = 'kemetone_fp16.onnx';
 const kemeModelBytes = 163_844_270;
 const kemeModelSha256 = 'ad2f36886a658ab8ce541a8a050b756ced1998ffe15ba369b0ae51753bcd1f13';
 
-type KemeStatus = { state: 'missing' | 'downloading' | 'ready' | 'failed'; progress: number; error?: string };
+type KemeStatus = {
+  state: 'missing' | 'needs_token' | 'downloading' | 'ready' | 'failed';
+  progress: number;
+  error?: string;
+};
 let kemeStatusValue: KemeStatus = { state: 'missing', progress: 0 };
 let kemeDownloading: Promise<void> | undefined;
 
@@ -727,7 +756,7 @@ async function kemeModelReady() {
   return size === kemeModelBytes;
 }
 
-async function kemeDownloadModel() {
+async function kemeDownloadModel(token: string) {
   const dir = kemeVoiceDir();
   if (!dir) throw new Error('No folder is set for the call voice.');
   await mkdir(dir, { recursive: true });
@@ -737,7 +766,7 @@ async function kemeDownloadModel() {
     'https://api.github.com/repos/ebrahimhammad1/egyptian-voice-model/releases/assets/877592012',
     {
       headers: {
-        Authorization: 'Bearer ' + kemeModelToken,
+        Authorization: 'Bearer ' + token,
         Accept: 'application/octet-stream',
       },
       redirect: 'follow',
@@ -753,14 +782,14 @@ async function kemeDownloadModel() {
     for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
       hash.update(chunk);
       written += chunk.length;
-      if (!out.write(chunk)) await new Promise((resolve) => out.once('drain', resolve));
+      if (!out.write(chunk)) await new Promise<void>((resolve) => out.once('drain', () => resolve()));
       kemeStatusValue = {
         state: 'downloading',
         progress: Math.min(99, Math.round((written / kemeModelBytes) * 100)),
       };
     }
   } finally {
-    await new Promise((resolve) => out.end(resolve));
+    await new Promise<void>((resolve) => out.end(() => resolve()));
   }
   if (written !== kemeModelBytes) {
     await rm(partial, { force: true });
@@ -773,10 +802,15 @@ async function kemeDownloadModel() {
   await rename(partial, target);
 }
 
-function kemeStartDownload() {
+async function kemeStartDownload() {
   if (kemeDownloading) return kemeDownloading;
+  const token = await kemeReadToken();
+  if (!token) {
+    kemeStatusValue = { state: 'needs_token', progress: 0 };
+    return;
+  }
   kemeStatusValue = { state: 'downloading', progress: 0 };
-  const running = kemeDownloadModel()
+  const running = kemeDownloadModel(token)
     .then(() => {
       kemeStatusValue = { state: 'ready', progress: 100 };
     })
@@ -928,6 +962,7 @@ export function registerSpeechSettings(
         ? { local: options.local.status(), localInput: options.local.transcriptionStatus() }
         : {}),
       kemetone: kemeStatus(),
+      callToken: { set: Boolean(await kemeReadToken()) },
       callOrb: await readCallOrb(),
       ...(transcriptionFormat ? { transcriptionFormat } : {}),
     };
@@ -966,12 +1001,26 @@ export function registerSpeechSettings(
       if (ready) kemeStatusValue = { state: 'ready', progress: 100 };
     })
     .catch(() => {});
+  app.get('/api/speech/call-token', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    return { set: Boolean(await kemeReadToken()) };
+  });
+  app.post('/api/speech/call-token', async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const { token } = z
+      .object({ token: z.string().trim().max(400) })
+      .strict()
+      .parse(request.body ?? {});
+    const set = await kemeWriteToken(token);
+    if (!set) kemeStatusValue = { state: 'needs_token', progress: 0 };
+    return { set };
+  });
   app.get('/api/speech/kemetone', async (_request, reply) =>
     reply.header('Cache-Control', 'no-store').send(kemeStatus()),
   );
   app.post('/api/speech/kemetone/download', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
-    void kemeStartDownload();
+    await kemeStartDownload();
     return kemeStatus();
   });
   app.post('/api/call/hear', async (request, reply) => {

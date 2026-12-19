@@ -57,7 +57,26 @@ const localRuntime = remote
       reconcileSetup: () => invoke('nod:setup:reconcile'),
     };
 
+contextBridge.exposeInMainWorld('lumeCall', {
+  close: () => invoke('nod:call:close'),
+});
+
 contextBridge.exposeInMainWorld('nodDesktop', {
+  openCall: () => invoke('nod:call:open'),
+  nativeStatus: () => invoke('nod:native:status'),
+  nativeInject: (text, delayMs) => invoke('nod:native:inject', text, delayMs),
+  nativeKey: (combo) => invoke('nod:native:key', combo),
+  nativeFocus: () => invoke('nod:native:focus'),
+  nativeWatch: (vk) => invoke('nod:native:watch', vk),
+  nativeUnwatch: () => invoke('nod:native:unwatch'),
+  nativeClipboard: (op, text) => invoke('nod:native:clipboard', op, text),
+  nativeDictate: (text) => invoke('nod:native:dictate', text),
+  onNativeKey: (listener) => {
+    const receive = (_event, value) => listener(value);
+    ipcRenderer.on('nod:native:key', receive);
+    return () => ipcRenderer.removeListener('nod:native:key', receive);
+  },
+  closeCall: () => invoke('nod:call:close'),
   protocolVersion: 1,
   mode: remote ? 'remote' : 'local',
   ...(localRuntime

@@ -22,10 +22,12 @@ import {
   utilityProcess,
 } from 'electron';
 import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { appendFile, mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
+import { createInterface } from 'node:readline';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -38,7 +40,6 @@ import {
   setupResource,
 } from './settings.mjs';
 import { createDesktopAnalytics } from './analytics.mjs';
-import { NativeHelper, resolveHelperPath } from './native-helper.mjs';
 import {
   assistantNotificationPreview,
   createReadinessNotice,
@@ -73,11 +74,184 @@ trustSystemCertificates();
 const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /* The Windows native helper: SendInput text injection, the low level keyboard hook,
-   UI Automation focus reads and the unicode clipboard. macOS and Linux keep their own
-   paths, so the helper stays unavailable there and the IPC answers say so. */
-const nativeHelper = new NativeHelper({
-  exePath: resolveHelperPath({ appRoot: desktopRoot, resourcesPath: process.resourcesPath }),
-});
+   UI Automation focus reads and the unicode clipboard. It is a small Win32 program that
+   cannot travel inside a patch (a patch only replaces files that already exist), so it is
+   downloaded once from the release, checked against the hash below and kept beside the
+   app's own data. Until it is there the helper reports itself unavailable and dictation
+   stays off; nothing else in the app waits for it. */
+const nativeHelperRelease = {
+  url: 'https://github.com/ebrahimhammad1/lume-downloads/releases/download/patches/lume-native.exe',
+  sha256: 'd5eaebd04c60280eeb3896df2eaf0a62bd42809b1b719d3e4acca855367f243d',
+  size: 276480,
+  version: '1.0.0',
+};
+
+function nativeHelperPath() {
+  if (process.platform !== 'win32') return null;
+  return join(app.getPath('userData'), 'native', `lume-native-${nativeHelperRelease.version}.exe`);
+}
+
+const sha256Of = (buffer) => createHash('sha256').update(buffer).digest('hex');
+
+class NativeHelper extends EventEmitter {
+  constructor({ exePath }) {
+    super();
+    this.exePath = exePath;
+    this.child = null;
+    this.pending = new Map();
+    this.nextId = 1;
+    this.closed = false;
+  }
+
+  get running() {
+    return Boolean(this.child && this.child.exitCode === null && !this.child.killed);
+  }
+
+  start() {
+    if (this.running) return this;
+    const child = spawn(this.exePath, ['serve'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    this.child = child;
+    createInterface({ input: child.stdout }).on('line', (line) => this.handleLine(line));
+    child.stderr.on('data', () => {});
+    child.on('exit', () => {
+      this.child = null;
+      for (const [, entry] of this.pending) entry.reject(new Error('the native helper exited'));
+      this.pending.clear();
+    });
+    child.on('error', () => {
+      this.child = null;
+    });
+    return this;
+  }
+
+  handleLine(line) {
+    const text = line.trim();
+    if (!text) return;
+    let message;
+    try {
+      message = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (message.id && this.pending.has(message.id)) {
+      const entry = this.pending.get(message.id);
+      this.pending.delete(message.id);
+      clearTimeout(entry.timer);
+      if (message.evt === 'error') entry.reject(new Error(message.message || message.code || 'native helper error'));
+      else entry.resolve(message);
+      return;
+    }
+    if (message.evt === 'key') this.emit('key', message);
+  }
+
+  request(command, timeoutMs = 5000) {
+    if (!this.running) this.start();
+    const id = String(this.nextId++);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`the native helper did not answer ${command.cmd} within ${timeoutMs}ms`));
+      }, timeoutMs);
+      this.pending.set(id, { resolve, reject, timer });
+      this.child.stdin.write(`${JSON.stringify({ ...command, id })}\n`, (error) => {
+        if (!error) return;
+        clearTimeout(timer);
+        this.pending.delete(id);
+        reject(error);
+      });
+    });
+  }
+
+  injectText(text, delayMs = 0) {
+    return this.request({ cmd: 'inject', text: String(text), delay_ms: delayMs });
+  }
+
+  pressKeys(combo) {
+    return this.request({ cmd: 'key', keys: String(combo) });
+  }
+
+  readFocus() {
+    return this.request({ cmd: 'focus' });
+  }
+
+  watchKey(vk) {
+    return this.request({ cmd: 'watch', vk: Number(vk) });
+  }
+
+  unwatch() {
+    return this.request({ cmd: 'unwatch' });
+  }
+
+  clipboardGet() {
+    return this.request({ cmd: 'clipboard', op: 'get' }).then((answer) => answer.text ?? '');
+  }
+
+  clipboardSet(text) {
+    return this.request({ cmd: 'clipboard', op: 'set', text: String(text) });
+  }
+
+  dispose() {
+    this.closed = true;
+    const child = this.child;
+    this.child = null;
+    if (!child) return;
+    try {
+      child.stdin.write('{"cmd":"quit"}\n');
+    } catch {
+      // the pipe may already be gone
+    }
+    setTimeout(() => {
+      if (child.exitCode === null) child.kill();
+    }, 500).unref?.();
+  }
+}
+
+let nativeHelperInstance;
+let nativeHelperPending;
+
+/* One download, one process. A failed download clears the pending promise so the next
+   call can try again; a successful one leaves the file on disk and is never repeated. */
+async function ensureNativeHelper() {
+  if (nativeHelperInstance) return nativeHelperInstance;
+  if (!nativeHelperPending) {
+    nativeHelperPending = (async () => {
+      const target = nativeHelperPath();
+      if (!target) return null;
+      const existing = await readFile(target).catch(() => undefined);
+      if (existing && existing.length === nativeHelperRelease.size && sha256Of(existing) === nativeHelperRelease.sha256) {
+        return target;
+      }
+      const response = await fetch(nativeHelperRelease.url, { redirect: 'follow' });
+      if (!response.ok) throw new Error(`the native helper download answered ${response.status}`);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length !== nativeHelperRelease.size || sha256Of(bytes) !== nativeHelperRelease.sha256) {
+        throw new Error('the native helper download did not match its checksum');
+      }
+      await mkdir(dirname(target), { recursive: true });
+      const partial = `${target}.part`;
+      await writeFile(partial, bytes);
+      await rename(partial, target);
+      return target;
+    })()
+      .then((exePath) => {
+        if (!exePath) return null;
+        const helper = new NativeHelper({ exePath });
+        helper.on('key', (message) => {
+          if (callWindow && !callWindow.isDestroyed()) callWindow.webContents.send('nod:native:key', message);
+        });
+        nativeHelperInstance = helper;
+        return helper;
+      })
+      .catch(() => null)
+      .finally(() => {
+        nativeHelperPending = undefined;
+      });
+  }
+  return nativeHelperPending;
+}
+
+/* Quietly ready at startup, so the first press of the key does not wait for a download. */
+void ensureNativeHelper();
 const engineRoot = app.isPackaged
   ? join(process.resourcesPath, 'engine')
   : resolve(desktopRoot, '..');
@@ -2022,9 +2196,7 @@ async function useOwnBrowser() {
    the microphone is already allowed and its requests carry the desktop token. It is
    owned by the main window (never parented to the page), so it follows it around. */
 let callWindow;
-nativeHelper.on('key', (message) => {
-  if (callWindow && !callWindow.isDestroyed()) callWindow.webContents.send('nod:native:key', message);
-});
+
 function closeCallOverlay() {
   const window = callWindow;
   callWindow = undefined;
@@ -3897,40 +4069,53 @@ else {
         return openCallOverlay();
       });
       ipcMain.handle('nod:call:close', () => closeCallOverlay());
-      ipcMain.handle('nod:native:status', (event) => {
+      ipcMain.handle('nod:native:status', async (event) => {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
-        return { available: nativeHelper.available, running: nativeHelper.running };
+        const helper = nativeHelperInstance ?? (await ensureNativeHelper().catch(() => null));
+        return { available: Boolean(helper), running: Boolean(helper && helper.running) };
       });
       ipcMain.handle('nod:native:inject', async (event, text, delayMs) => {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
-        return nativeHelper.injectText(String(text ?? ''), Number(delayMs) || 0);
+        const helper = await ensureNativeHelper();
+        if (!helper) throw new Error('The Windows native helper is not available yet.');
+        return helper.injectText(String(text ?? ''), Number(delayMs) || 0);
       });
       ipcMain.handle('nod:native:key', async (event, combo) => {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
-        return nativeHelper.pressKeys(String(combo ?? ''));
+        const helper = await ensureNativeHelper();
+        if (!helper) throw new Error('The Windows native helper is not available yet.');
+        return helper.pressKeys(String(combo ?? ''));
       });
       ipcMain.handle('nod:native:focus', async (event) => {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
-        return nativeHelper.readFocus();
+        const helper = await ensureNativeHelper();
+        if (!helper) throw new Error('The Windows native helper is not available yet.');
+        return helper.readFocus();
       });
       ipcMain.handle('nod:native:watch', async (event, vk) => {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
-        return nativeHelper.watchKey(Number(vk));
+        const helper = await ensureNativeHelper();
+        if (!helper) throw new Error('The Windows native helper is not available yet.');
+        return helper.watchKey(Number(vk));
       });
       ipcMain.handle('nod:native:unwatch', async (event) => {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
-        return nativeHelper.unwatch();
+        const helper = await ensureNativeHelper();
+        if (!helper) throw new Error('The Windows native helper is not available yet.');
+        return helper.unwatch();
       });
       ipcMain.handle('nod:native:dictate', async (event, text) => {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
         /* The overlay owns the focus while it is open, so it steps aside for the injection and
            comes back afterwards: the words land in the app that had focus, not in the overlay. */
+        const helper = await ensureNativeHelper();
+        if (!helper) throw new Error('The Windows native helper is not available yet.');
         const overlay = callWindow && !callWindow.isDestroyed() ? callWindow : null;
         const visible = overlay ? overlay.isVisible() : false;
         if (visible) overlay.hide();
         await new Promise((resolve) => setTimeout(resolve, 140));
         try {
-          return await nativeHelper.injectText(String(text ?? ''), 0);
+          return await helper.injectText(String(text ?? ''), 0);
         } finally {
           if (visible && overlay && !overlay.isDestroyed()) {
             overlay.showInactive();
@@ -3939,8 +4124,10 @@ else {
       });
       ipcMain.handle('nod:native:clipboard', async (event, op, text) => {
         if (!isEngine(event)) throw new Error('This action is unavailable.');
-        if (op === 'set') return nativeHelper.clipboardSet(String(text ?? ''));
-        return { text: await nativeHelper.clipboardGet() };
+        const helper = await ensureNativeHelper();
+        if (!helper) throw new Error('The Windows native helper is not available yet.');
+        if (op === 'set') return helper.clipboardSet(String(text ?? ''));
+        return { text: await helper.clipboardGet() };
       });
       ipcMain.handle('nod:renderer-ready', (event) => {
         const window = isSetup(event)

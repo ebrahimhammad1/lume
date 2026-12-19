@@ -674,6 +674,24 @@ static HRESULT ReadFocused(FocusInfo* info) {
     value->Release();
   }
 
+  /* Editors that do not expose a value (Notepad's RichEdit, browsers) still publish their
+     text through the text pattern, so the dictation context is not empty there. */
+  if (info->value.empty()) {
+    IUIAutomationTextPattern* text = nullptr;
+    if (SUCCEEDED(element->GetCurrentPattern(UIA_TextPatternId, (IUnknown**)&text)) && text) {
+      IUIAutomationTextRange* range = nullptr;
+      if (SUCCEEDED(text->get_DocumentRange(&range)) && range) {
+        BSTR bstr = nullptr;
+        if (SUCCEEDED(range->GetText(4000, &bstr)) && bstr) {
+          info->value = Utf8FromWide(bstr);
+          SysFreeString(bstr);
+        }
+        range->Release();
+      }
+      text->Release();
+    }
+  }
+
   UIA_HWND hwnd = 0;
   if (SUCCEEDED(element->get_CurrentNativeWindowHandle((UIA_HWND*)&hwnd)) && hwnd) {
     wchar_t title[512] = {};
@@ -718,6 +736,84 @@ static std::string FocusJson(const FocusInfo& info) {
                      "\",\"automation_id\":\"" + JsonEscape(info.automation_id) + "\",\"pid\":" +
                      std::to_string(info.pid) + ",\"window\":\"" + JsonEscape(info.window) + "\"}";
   return line;
+}
+
+// ---------------------------------------------------------------- windows
+
+struct FindWindowState {
+  std::wstring process;
+  std::wstring title;
+  HWND found;
+};
+
+static bool ProcessNameOf(HWND hwnd, std::wstring* out) {
+  DWORD pid = 0;
+  GetWindowThreadProcessId(hwnd, &pid);
+  if (!pid) return false;
+  HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  if (!process) return false;
+  wchar_t path[1024] = {};
+  DWORD size = 1023;
+  bool ok = QueryFullProcessImageNameW(process, 0, path, &size) != 0;
+  CloseHandle(process);
+  if (!ok) return false;
+  std::wstring full = path;
+  size_t slash = full.find_last_of(L"\\/");
+  *out = slash == std::wstring::npos ? full : full.substr(slash + 1);
+  for (wchar_t& c : *out) c = (wchar_t)towlower(c);
+  return true;
+}
+
+static BOOL CALLBACK FindWindowProc(HWND hwnd, LPARAM param) {
+  FindWindowState* state = (FindWindowState*)param;
+  if (!IsWindowVisible(hwnd)) return TRUE;
+  if (GetWindow(hwnd, GW_OWNER)) return TRUE;
+  if (state->process.empty() && state->title.empty()) return TRUE;
+  if (!state->process.empty()) {
+    std::wstring name;
+    if (!ProcessNameOf(hwnd, &name) || name != state->process) return TRUE;
+  }
+  if (!state->title.empty()) {
+    wchar_t title[512] = {};
+    GetWindowTextW(hwnd, title, 511);
+    std::wstring text = title;
+    for (wchar_t& c : text) c = (wchar_t)towlower(c);
+    if (text.find(state->title) == std::wstring::npos) return TRUE;
+  }
+  state->found = hwnd;
+  return FALSE;
+}
+
+/* Brings another program's window forward so a following injection lands in it. */
+static bool FocusWindow(const std::wstring& process, const std::wstring& title, std::string* err) {
+  FindWindowState state;
+  state.found = nullptr;
+  state.title = title;
+  for (wchar_t& c : state.title) c = (wchar_t)towlower(c);
+  state.process = process;
+  for (wchar_t& c : state.process) c = (wchar_t)towlower(c);
+  EnumWindows(FindWindowProc, (LPARAM)&state);
+  if (!state.found) {
+    if (err) *err = "no visible window matched";
+    return false;
+  }
+  HWND hwnd = state.found;
+  if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+  DWORD target = GetWindowThreadProcessId(hwnd, nullptr);
+  DWORD self = GetCurrentThreadId();
+  if (target && target != self) {
+    /* Attaching to the foreground thread is what lets SetForegroundWindow win. */
+    AttachThreadInput(self, target, TRUE);
+  }
+  bool ok = SetForegroundWindow(hwnd) != 0;
+  SetFocus(hwnd);
+  if (target && target != self) AttachThreadInput(self, target, FALSE);
+  if (!ok) {
+    if (err) *err = "SetForegroundWindow refused";
+    return false;
+  }
+  Sleep(60);
+  return GetForegroundWindow() == hwnd;
 }
 
 // ---------------------------------------------------------------- selftest
@@ -1065,6 +1161,23 @@ static void HandleCommand(const std::map<std::string, JValue>& cmd) {
       g_hook = nullptr;
     }
     EmitEvent("{\"evt\":\"ok\",\"what\":\"unwatch\"");
+    return;
+  }
+  if (name == "focuswindow") {
+    auto process = cmd.find("process");
+    auto title = cmd.find("title");
+    std::wstring processName = process != cmd.end() && process->second.isStr() ? WideFromUtf8(process->second.s) : std::wstring();
+    std::wstring titleText = title != cmd.end() && title->second.isStr() ? WideFromUtf8(title->second.s) : std::wstring();
+    if (processName.empty() && titleText.empty()) {
+      EmitError("bad_request", "focuswindow needs process or title");
+      return;
+    }
+    std::string err;
+    if (!FocusWindow(processName, titleText, &err)) {
+      EmitError("focuswindow_failed", err);
+      return;
+    }
+    EmitEvent("{\"evt\":\"ok\",\"what\":\"focuswindow\"");
     return;
   }
   if (name == "quit") {

@@ -38,6 +38,7 @@ import {
   setupResource,
 } from './settings.mjs';
 import { createDesktopAnalytics } from './analytics.mjs';
+import { NativeHelper, resolveHelperPath } from './native-helper.mjs';
 import {
   assistantNotificationPreview,
   createReadinessNotice,
@@ -70,6 +71,13 @@ import { createTelegramLogin } from './telegram-login.mjs';
 trustSystemCertificates();
 
 const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+/* The Windows native helper: SendInput text injection, the low level keyboard hook,
+   UI Automation focus reads and the unicode clipboard. macOS and Linux keep their own
+   paths, so the helper stays unavailable there and the IPC answers say so. */
+const nativeHelper = new NativeHelper({
+  exePath: resolveHelperPath({ appRoot: desktopRoot, resourcesPath: process.resourcesPath }),
+});
 const engineRoot = app.isPackaged
   ? join(process.resourcesPath, 'engine')
   : resolve(desktopRoot, '..');
@@ -923,7 +931,26 @@ function isEngine(event) {
   );
 }
 
+/* The call screen is the one page Lume frames inside its own window. It counts as trusted only
+   when the frame itself is /call on the engine origin and the window holding it is a Lume window
+   showing a trusted page, so no other frame inherits the app's permissions. */
+function isCallFrame(sender, details) {
+  if (!engineBound || !details || details.isMainFrame !== false) return false;
+  try {
+    const frame = new URL(details.requestingUrl ?? '');
+    if (frame.origin !== engineOrigin || frame.pathname !== '/call') return false;
+    /* Electron hands the security origin over with a trailing slash, so compare origins. */
+    if (details.securityOrigin !== undefined) {
+      if (new URL(details.securityOrigin).origin !== engineOrigin) return false;
+    }
+  } catch {
+    return false;
+  }
+  return isEngine({ sender, senderFrame: sender?.mainFrame });
+}
+
 function isTrustedAppFrame(sender, details) {
+  if (isCallFrame(sender, details)) return true;
   return Boolean(
     engineBound &&
     details?.isMainFrame === true &&
@@ -1990,6 +2017,86 @@ async function useOwnBrowser() {
   }
 }
 
+/* The voice call: one frameless, transparent window that sits on top of Lume's own
+   window and loads /call from the engine, so the page runs on the engine origin where
+   the microphone is already allowed and its requests carry the desktop token. It is
+   owned by the main window (never parented to the page), so it follows it around. */
+let callWindow;
+nativeHelper.on('key', (message) => {
+  if (callWindow && !callWindow.isDestroyed()) callWindow.webContents.send('nod:native:key', message);
+});
+function closeCallOverlay() {
+  const window = callWindow;
+  callWindow = undefined;
+  if (window && !window.isDestroyed()) window.destroy();
+  return { open: false };
+}
+
+function callOverlayBounds() {
+  if (!engineWindow || engineWindow.isDestroyed()) return undefined;
+  const bounds = engineWindow.getContentBounds();
+  return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+}
+
+function openCallOverlay() {
+  if (!engineOrigin) return { open: false };
+  if (callWindow && !callWindow.isDestroyed()) {
+    callWindow.show();
+    callWindow.focus();
+    return { open: true };
+  }
+  const bounds = callOverlayBounds();
+  if (!bounds) return { open: false };
+  const window = new BrowserWindow({
+    ...bounds,
+    parent: engineWindow,
+    show: false,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    title: 'Lume call',
+    webPreferences: {
+      preload: join(desktopRoot, 'preload', 'engine.cjs'),
+      ...rendererSecurity,
+      partition: clientPartition,
+    },
+  });
+  callWindow = window;
+  engineWindows.add(window);
+  if (process.platform === 'win32') overlayWindows.add(window);
+  protectWindow(window, engineOrigin);
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const follow = () => {
+    if (window.isDestroyed()) return;
+    const next = callOverlayBounds();
+    if (next) window.setBounds(next);
+  };
+  if (engineWindow && !engineWindow.isDestroyed()) {
+    engineWindow.on('resize', follow);
+    engineWindow.on('move', follow);
+  }
+  window.on('closed', () => {
+    if (callWindow === window) callWindow = undefined;
+    engineWindows.delete(window);
+    if (engineWindow && !engineWindow.isDestroyed()) {
+      engineWindow.removeListener('resize', follow);
+      engineWindow.removeListener('move', follow);
+    }
+  });
+  window.once('ready-to-show', () => {
+    if (!window.isDestroyed()) window.show();
+  });
+  void window.loadURL(`${engineOrigin}/call`).catch(() => {});
+  return { open: true };
+}
+
 function authenticationHeaders() {
   return remoteConnection
     ? { Authorization: `Bearer ${authToken}` }
@@ -2041,11 +2148,24 @@ function configureAppSession() {
       details.frame?.routingId === main.routingId &&
       details.frame?.processId === main.processId &&
       trustedAppURL(main.url);
+    /* The call screen runs in a frame of that same window, so its own requests to the engine
+       carry the token too, but only when that frame is /call on the engine origin. */
+    let callFrame = false;
+    if (main && trustedAppURL(main.url)) {
+      try {
+        const frame = new URL(details.frame?.url ?? '');
+        callFrame = frame.origin === engineOrigin && frame.pathname === '/call';
+      } catch {
+        callFrame = false;
+      }
+    }
     if (
       engineBound &&
       new URL(details.url).origin === engineOrigin &&
       window &&
-      ((details.resourceType === 'mainFrame' && trustedAppURL(details.url)) || trustedFrame)
+      ((details.resourceType === 'mainFrame' && trustedAppURL(details.url)) ||
+        trustedFrame ||
+        callFrame)
     )
       Object.assign(headers, authenticationHeaders());
     callback({ requestHeaders: headers });
@@ -3771,6 +3891,56 @@ else {
         headers: authenticationHeaders,
         window: () => engineWindow,
         icon: join(desktopRoot, 'assets/lume-macos.png'),
+      });
+      ipcMain.handle('nod:call:open', (event) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        return openCallOverlay();
+      });
+      ipcMain.handle('nod:call:close', () => closeCallOverlay());
+      ipcMain.handle('nod:native:status', (event) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        return { available: nativeHelper.available, running: nativeHelper.running };
+      });
+      ipcMain.handle('nod:native:inject', async (event, text, delayMs) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        return nativeHelper.injectText(String(text ?? ''), Number(delayMs) || 0);
+      });
+      ipcMain.handle('nod:native:key', async (event, combo) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        return nativeHelper.pressKeys(String(combo ?? ''));
+      });
+      ipcMain.handle('nod:native:focus', async (event) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        return nativeHelper.readFocus();
+      });
+      ipcMain.handle('nod:native:watch', async (event, vk) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        return nativeHelper.watchKey(Number(vk));
+      });
+      ipcMain.handle('nod:native:unwatch', async (event) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        return nativeHelper.unwatch();
+      });
+      ipcMain.handle('nod:native:dictate', async (event, text) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        /* The overlay owns the focus while it is open, so it steps aside for the injection and
+           comes back afterwards: the words land in the app that had focus, not in the overlay. */
+        const overlay = callWindow && !callWindow.isDestroyed() ? callWindow : null;
+        const visible = overlay ? overlay.isVisible() : false;
+        if (visible) overlay.hide();
+        await new Promise((resolve) => setTimeout(resolve, 140));
+        try {
+          return await nativeHelper.injectText(String(text ?? ''), 0);
+        } finally {
+          if (visible && overlay && !overlay.isDestroyed()) {
+            overlay.showInactive();
+          }
+        }
+      });
+      ipcMain.handle('nod:native:clipboard', async (event, op, text) => {
+        if (!isEngine(event)) throw new Error('This action is unavailable.');
+        if (op === 'set') return nativeHelper.clipboardSet(String(text ?? ''));
+        return { text: await nativeHelper.clipboardGet() };
       });
       ipcMain.handle('nod:renderer-ready', (event) => {
         const window = isSetup(event)

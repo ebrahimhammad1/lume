@@ -113,3 +113,5 @@ jobs:
           if-no-files-found: warn
 
 # The workflow runs on the public repository so the minutes stay free.
+
+# The app side of the dictation lives in desktop/main/native-helper.mjs and desktop/preload/engine.cjs.

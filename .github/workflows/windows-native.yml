@@ -63,6 +63,13 @@ jobs:
           desktop\native\windows\lume-native.exe --selftest
           if errorlevel 1 exit /b 1
 
+      - name: Test the Electron side bridge against the built helper
+        shell: cmd
+        run: |
+          set "LUME_NATIVE_EXE=%CD%\desktop\native\windows\lume-native.exe"
+          node --test desktop\native\windows\bridge.test.mjs
+          if errorlevel 1 exit /b 1
+
       - name: Check the JSON line protocol end to end
         shell: cmd
         run: |
@@ -88,3 +95,5 @@ jobs:
             desktop/native/windows/lume-native.exe
             serve-out.txt
           if-no-files-found: warn
+
+# The workflow runs on the public repository so the minutes stay free.

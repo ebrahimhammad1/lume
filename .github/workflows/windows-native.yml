@@ -71,19 +71,19 @@ jobs:
           if errorlevel 1 exit /b 1
 
       - name: Install Electron for the end to end test
-        shell: cmd
+        shell: pwsh
         run: |
-          if not exist .ci-electron mkdir .ci-electron
-          cd .ci-electron
-          call npm init -y >nul
-          call npm install electron --no-save --no-audit --no-fund
-          if errorlevel 1 exit /b 1
+          New-Item -ItemType Directory -Force -Path ci-electron | Out-Null
+          Set-Content -Path ci-electron/package.json -Value '{"name":"lume-ci-electron","version":"1.0.0","private":true}'
+          Push-Location ci-electron
+          npm install electron --no-save --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Run the Electron end to end test
         shell: cmd
         run: |
           set "LUME_NATIVE_EXE=%CD%\desktop\native\windows\lume-native.exe"
-          .ci-electron\node_modules\.bin\electron.cmd desktop\native\windows\electron.e2e.cjs
+          ci-electron\node_modules\.bin\electron.cmd desktop\native\windows\electron.e2e.cjs
           if errorlevel 1 exit /b 1
 
       - name: Check the JSON line protocol end to end
